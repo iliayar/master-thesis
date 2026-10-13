@@ -1,0 +1,15 @@
+field f: Int
+
+method client(a: Ref)
+  // requires acc(a.f)
+{
+  // a.f := 1
+  set(a, 4)
+  set(a, 5)
+}
+
+method set(x: Ref, i: Int)
+{
+  inhale acc(x.f)
+  x.f := i
+}
