@@ -32,6 +32,7 @@
   "R1.12": "open",
   "R1.13": "open",
 )
+#let global-issues = ("R1.1", "R1.2")
 #let issue-color(status) = if status == "closed" { rgb("#18703a") } else { rgb("#b42318") }
 #let issue(id, kind: "question", body) = {
   let status = issue-statuses.at(id)
@@ -50,8 +51,11 @@
 #let related(ids, body) = {
   let ids = if type(ids) == str { (ids,) } else { ids }
   let statuses = ids.map(id => issue-statuses.at(id))
-  let color = issue-color(if statuses.contains("open") { "open" } else { "closed" })
-  highlight(fill: color.lighten(90%), body)
+  if ids.any(id => issue-statuses.at(id) == "open" and not global-issues.contains(id)) {
+    highlight(fill: issue-color("open").lighten(90%), body)
+  } else {
+    body
+  }
   super(ids.zip(statuses).map(((id, status)) =>
     text(fill: issue-color(status), link(label("review-" + id), [#id]))
   ).join([, ]))
