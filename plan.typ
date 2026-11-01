@@ -36,6 +36,9 @@
 #let issue-color(status) = if status == "closed" { rgb("#18703a") } else { rgb("#b42318") }
 #let issue(id, kind: "question", summary: none, body) = {
   let status = issue-statuses.at(id)
+  if status == "closed" and not expand-closed-issues {
+    return [#metadata((status: status))#label("review-" + id)]
+  }
   let color = issue-color(status)
   block(width: 100%, inset: 0.7em, stroke: 0.5pt + color, breakable: true)[
     #set text(fill: color)
@@ -43,10 +46,8 @@
     #metadata((status: status))#label("review-" + id)
     *Review #id — #kind — #status*
     #if summary != none { block(summary) }
-    #if status != "closed" or expand-closed-issues [
 
-      #body
-    ]
+    #body
   ]
 }
 #let related(ids, body) = {
