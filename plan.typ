@@ -63,43 +63,9 @@
 
 = Abstract
 
-#related("R1.1")[The formal verification becoming relatively cheap in terms of work with LLMs are progressing. This may allow to spread the usage of code verification by offloading all hard work to LLMs.] #related("R1.10")[The main part of it is allow any user who is unfamiliar with verification to user. The work is gaoing to do it by keeping the proofs and some conditions, preconditions separate from the actual code.]
+#related("R1.1")[The formal verification becoming relatively cheap in terms of proving work with LLMs are progressing. This may allow to spread the usage of code verification by offloading all proof related work to LLMs, while developer only need to specify high level contract.] #related("R1.10")[The main part of it is allow any user who is unfamiliar with practical verification to gain benefits from it. The current work is going to do it by keeping the proofs and some conditions, preconditions separate from the actual code.]
 
-Also we try to tackle the another problem: proofs maintaining. #related("R1.2")[The general idea is propagate source code changes to proof language level and adapting new preconditions and postconditions to old ones, thus avoiding the need to modify proofs of all dependent.]
-
-#issue("R1.1", kind: "hole")[
-  *What result will demonstrate cheaper proof maintenance?*
-  The abstract assumes that LLMs make verification cheap, but separates neither
-  initial specification work from maintenance nor human effort from model cost.
-  What is the primary measurable claim, the comparison baseline, and the set of
-  source changes on which it will be evaluated? Count failed repairs and human
-  specification decisions as well as successful automated repairs. How will
-  correctness requirements be held fixed so that weakening them cannot count as
-  cheaper maintenance?
-  #options[
-    + Compare manual and LLM-assisted repair under the same verification pipeline.
-    + Compare the proposed contract-preserving repair with full dependent
-      re-verification, recording human intervention and verification work.
-  ]
-  #answer[]
-]
-
-#issue("R1.2", kind: "hole")[
-  *When is adapting a changed contract to the old contract actually possible?*
-  For the value-only case, an unchanged caller relying on an old contract needs
-  the replacement to accept every previously allowed input and preserve every
-  promised outcome. For example, changing a precondition from `x >= 0` to `x > 0`
-  breaks a caller passing zero; no proof-only adaptation fixes that behavior.
-  State the compatibility obligation (including effects once classes exist)
-  and what happens when it fails.
-  #options[
-    + Preserve a stable public contract and repair only internal proofs; reject
-      incompatible changes unless the user explicitly revises the contract.
-    + Permit contract evolution and invalidate the affected dependent proofs;
-      avoiding dependent repair is then conditional, not universal.
-  ]
-  #answer[]
-]
+Also we try to tackle the another problem: proofs maintaining. #related("R1.2")[The general idea is propagate source code changes to proof language level and adapting new preconditions and postconditions to old ones as much as possible, thus avoiding the need to modify proofs of all dependent.]
 
 = Design
 
@@ -296,3 +262,83 @@ FormalCangjie will additional have compared to Cangjie:
   #answer[]
 ]
 
+// BEGIN AGENT GLOBAL ISSUES
+= Global issues for future sections
+
+These open issues are explicitly deferred and do not block the current review
+cycle. They will be revisited when their destination sections are written.
+The groups below track review obligations, not thesis content.
+
+== Evaluation
+
+#issue("R1.1", kind: "hole")[
+  *What result will demonstrate cheaper proof maintenance?*
+  The abstract assumes that LLMs make verification cheap, but separates neither
+  initial specification work from maintenance nor human effort from model cost.
+  What is the primary measurable claim, the comparison baseline, and the set of
+  source changes on which it will be evaluated? Count failed repairs and human
+  specification decisions as well as successful automated repairs. How will
+  correctness requirements be held fixed so that weakening them cannot count as
+  cheaper maintenance?
+  #options[
+    + Compare manual and LLM-assisted repair under the same verification pipeline.
+    + Compare the proposed contract-preserving repair with full dependent
+      re-verification, recording human intervention and verification work.
+  ]
+  #answer[I don't think this is a question to cover in abstract (is it?), this part is for evaluation. But answering the question we are moving to completely removing human interaction with proofs itself, original contracts off-course are written by human (or at least reviewed). And yes for the maintenance we will need to compare with reverification of failed proofs without knowledge about previous specific function's contracts]
+  #followup[
+    *Deferred to Evaluation — open, nonblocking.*
+    Agreed: the evaluation protocol does not belong in the abstract. The revised
+    text now distinguishes proof work delegated to the LLM from high-level
+    contracts supplied by the developer, consistent with your answer. Treat
+    eliminating human proof interaction as the research objective, not an
+    already established result.
+
+    Your proposed comparison is recorded: repair without knowledge of the
+    changed function's previous contracts. When writing Evaluation, specify
+    exactly what source, contracts, prior proofs, and resources each approach
+    receives, and how failed proofs are identified. Define the change set,
+    human intervention and model-cost measures, failure reporting, and fixed
+    correctness requirements. These remaining questions are deferred, not
+    requests for additional abstract detail.
+  ]
+  #answer[]
+]
+
+== Implementation
+
+#issue("R1.2", kind: "hole")[
+  *When is adapting a changed contract to the old contract actually possible?*
+  For the value-only case, an unchanged caller relying on an old contract needs
+  the replacement to accept every previously allowed input and preserve every
+  promised outcome. For example, changing a precondition from `x >= 0` to `x > 0`
+  breaks a caller passing zero; no proof-only adaptation fixes that behavior.
+  State the compatibility obligation (including effects once classes exist)
+  and what happens when it fails.
+  #options[
+    + Preserve a stable public contract and repair only internal proofs; reject
+      incompatible changes unless the user explicitly revises the contract.
+    + Permit contract evolution and invalidate the affected dependent proofs;
+      avoiding dependent repair is then conditional, not universal.
+  ]
+  #answer[I also don't think this is a question for abstract, but more for the implementation. Regarding the question I've added "as much as possible". Off-course we cannot fix any dependent proof when contracts changes, but we gonna try to minimize it. This is actually hypothesis we gonna test]
+  #followup[
+    *Deferred to Implementation — open, nonblocking.*
+    Agreed: the compatibility rule and failure policy need not be detailed in
+    the abstract. Your “as much as possible” qualification is consistent with
+    minimizing dependent-proof changes rather than guaranteeing their
+    elimination. This is a hypothesis whose effectiveness belongs in Evaluation
+    (R1.1), not a resolved compatibility result.
+
+    When writing the contract-maintenance part of Implementation, define when
+    an old caller contract remains valid and what happens when compatibility
+    cannot be established: dependent re-verification/repair, rejection of the
+    change, or a user-approved contract revision. A failed attempt to prove
+    compatibility need not mean that the change is actually incompatible.
+    Keep the explanation at the level of obligations and workflow, consistent
+    with this document's exclusion of implementation details. No choice among
+    these policies has been inferred from your answer.
+  ]
+  #answer[]
+]
+// END AGENT GLOBAL ISSUES
