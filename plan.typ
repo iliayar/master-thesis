@@ -20,7 +20,7 @@
 #let issue-statuses = (
   "R1.1": "open",
   "R1.2": "open",
-  "R1.3": "open",
+  "R1.3": "closed",
   "R1.4": "open",
   "R1.5": "open",
   "R1.6": "open",
@@ -173,6 +173,17 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
     level. The detailed translation obligations remain in R1.11 and R1.12.
   ]
   #answer[]
+  #followup[
+    *Closed at the design level.*
+    The revised dialect list and paragraph now explicitly require soundness
+    with respect to Cangjie semantics and identify the predefined constructions
+    as a trusted base whose formal justification is outside this work.
+    Together with the prohibition on new axioms or assumptions and the
+    overview's prohibition on changing predefined axioms, this resolves R1.3.
+    The guarantee is conditional on that trusted base, not a claim that this
+    work proves its soundness. The broader trust boundary and translation
+    obligations remain tracked separately in R1.4, R1.11, and R1.12.
+  ]
 ]
 
 #issue("R1.4", kind: "hole")[
@@ -246,10 +257,10 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 
 FormalCangjie will additional have compared to Cangjie:
 - Loop invariants, assertions
-- #related("R1.3")[Consistent set of predefined axioms]
+- #related("R1.3")[Sound set of predefined axioms with respect to Cangjie semantics]
 - #related(("R1.9", "R1.10"))[Functions preconditions, postconditions, classes invariants.]
 
- #related("R1.3")[Agent must not be able to introduce new axioms or other kinds of assumptions. Proofs will be done only with predefined and human checked constructions, which consistency ideally should be prooved separately, but this is not a scope of actual work.]
+ #related("R1.3")[Agent must not be able to introduce new axioms or other kinds of assumptions. Proofs will be done only with predefined and constructions, which are sound with respect to Cangjie language semantics. These ideally should be proved separately, but this is not a scope of actual work and remains a trusted base.]
 
 #issue("R1.8", kind: "hole")[
   *Who owns each obligation, and what makes that ownership authoritative?*
