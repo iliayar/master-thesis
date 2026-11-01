@@ -16,15 +16,46 @@
 ]
 
 // BEGIN AGENT REVIEW HELPERS
-#let issue(id, kind: "question", status: "open", body) = block(
-  width: 100%, inset: 0.7em, stroke: 0.5pt + gray, breakable: true,
-)[
-  #set text(fill: if status == "closed" { gray } else { black })
-  #set par(justify: false)
-  *Review #id — #kind — #status*
+#let expand-closed-issues = false
+#let issue-statuses = (
+  "R1.1": "open",
+  "R1.2": "open",
+  "R1.3": "open",
+  "R1.4": "open",
+  "R1.5": "open",
+  "R1.6": "open",
+  "R1.7": "open",
+  "R1.8": "open",
+  "R1.9": "open",
+  "R1.10": "open",
+  "R1.11": "open",
+  "R1.12": "open",
+  "R1.13": "open",
+)
+#let issue-color(status) = if status == "closed" { rgb("#18703a") } else { rgb("#b42318") }
+#let issue(id, kind: "question", body) = {
+  let status = issue-statuses.at(id)
+  let color = issue-color(status)
+  block(width: 100%, inset: 0.7em, stroke: 0.5pt + color, breakable: true)[
+    #set text(fill: color)
+    #set par(justify: false)
+    #metadata((status: status))#label("review-" + id)
+    *Review #id — #kind — #status*
+    #if status != "closed" or expand-closed-issues [
 
-  #body
-]
+      #body
+    ]
+  ]
+}
+#let related(ids, body) = {
+  let ids = if type(ids) == str { (ids,) } else { ids }
+  let statuses = ids.map(id => issue-statuses.at(id))
+  let color = issue-color(if statuses.contains("open") { "open" } else { "closed" })
+  highlight(fill: color.lighten(90%), body)
+  super(ids.zip(statuses).map(((id, status)) =>
+    text(fill: issue-color(status), link(label("review-" + id), [#id]))
+  ).join([, ]))
+}
 #let options(body) = [*Alternatives:* #body]
 #let answer(body) = block[*Author answer:* #body]
 #let followup(body) = block[*Reviewer follow-up:* #body]
@@ -32,9 +63,9 @@
 
 = Abstract
 
-The formal verification becoming relatively cheap in terms of work with LLMs are progressing. This may allow to spread the usage of code verification by offloading all hard work to LLMs. The main part of it is allow any user who is unfamiliar with verification to user. The work is gaoing to do it by keeping the proofs and some conditions, preconditions separate from the actual code.
+#related("R1.1")[The formal verification becoming relatively cheap in terms of work with LLMs are progressing. This may allow to spread the usage of code verification by offloading all hard work to LLMs.] #related("R1.10")[The main part of it is allow any user who is unfamiliar with verification to user. The work is gaoing to do it by keeping the proofs and some conditions, preconditions separate from the actual code.]
 
-Also we try to tackle the another problem: proofs maintaining. The general idea is propagate source code changes to proof language level and adapting new preconditions and postconditions to old ones, thus avoiding the need to modify proofs of all dependent. 
+Also we try to tackle the another problem: proofs maintaining. #related("R1.2")[The general idea is propagate source code changes to proof language level and adapting new preconditions and postconditions to old ones, thus avoiding the need to modify proofs of all dependent.]
 
 #issue("R1.1", kind: "hole")[
   *What result will demonstrate cheaper proof maintenance?*
@@ -72,9 +103,9 @@ Also we try to tackle the another problem: proofs maintaining. The general idea 
 
 = Design
 
-We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as intermediate verification language#sidenote[There is a bunch of IVL like Dafny, Why3. Viper has better support for heap through permissions]. While it's seems more straightforward to translate Cangjie directly to Viper, and give the LLM actual Viper code, but it's hard to guarantee that LLM will not introduce extra axioms or `inhale` permissions. So it's been decided to introduce additional level, which is approximately the Cangjie but with post(pre)-conditions, loop invariants, `assert`, `inhale`/`exhale` constructions.
+We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as intermediate verification language#sidenote[There is a bunch of IVL like Dafny, Why3. Viper has better support for heap through permissions]. #related(("R1.3", "R1.4"))[While it's seems more straightforward to translate Cangjie directly to Viper, and give the LLM actual Viper code, but it's hard to guarantee that LLM will not introduce extra axioms or `inhale` permissions. So it's been decided to introduce additional level, which is approximately the Cangjie but with post(pre)-conditions, loop invariants, `assert`, `inhale`/`exhale` constructions.]
 
-To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts#sidenote[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts].
+#related("R1.5")[To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts]#sidenote[#related("R1.5")[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts]].
 
 #issue("R1.3", kind: "inconsistency")[
   *How does FormalCangjie remove the bypass that motivates it?*
@@ -125,11 +156,11 @@ To correctly propagate and avoid unnecessary reproving both the intermediate and
 == Cangjie subset
 
 Off-course supporting all Cangjie features is a huge work, so this work is focused on small subset:
-- Only value-typed variables: primitives and structs.
-- Functions and struct methods
-- Regular constructions `if`, `while`, etc.
+- #related("R1.6")[Only value-typed variables: primitives and structs.]
+- #related("R1.6")[Functions and struct methods]
+- #related("R1.6")[Regular constructions `if`, `while`, etc.]
 
-This is required to firstly test the whole pipeline. The second iteration will also include classes#sidenote[Classes would require to deal with memory permissions which may be quite hard], as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.
+#related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include classes]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
 
 #issue("R1.6", kind: "hole")[
   *What exactly is admitted by the first subset?*
@@ -158,14 +189,14 @@ This is required to firstly test the whole pipeline. The second iteration will a
 
 == Intermediate Cangjie dialect
 
-The Cangjie source code will be firstly translated into FormalCangjie extension which will allow the use of proof related constructions. These must be separated into two categories: the one that users actually wants, these are written in FormalCangjie by hand#sidenote[These are the actual statements about code contract, which user wants to be checked], and the other ones that are generated by translator or LLM#sidenote[These are the technical contracts and invariants that verifier will use]. The statements of the first category can only be modified by user, so it must be indicated as such in some way.
+The Cangjie source code will be firstly translated into FormalCangjie extension which will allow the use of proof related constructions. These must be separated into two categories: the one that users actually wants, these are written in FormalCangjie by hand#sidenote[These are the actual statements about code contract, which user wants to be checked], and #related("R1.9")[the other ones that are generated by translator or LLM]#sidenote[These are the technical contracts and invariants that verifier will use]. #related("R1.8")[The statements of the first category can only be modified by user, so it must be indicated as such in some way.]
 
-FormalCangjie is needed mostly for this separation and as a guardrail for LLM. This will be stored in some structured format. User's annotations can be written as specially formatted comments in Cangjie code.
+#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for LLM.] This will be stored in some structured format. #related("R1.8")[User's annotations can be written as specially formatted comments in Cangjie code.]
 
 FormalCangjie will additional have compared to Cangjie:
 - Loop invariants, assertions
-- Probably will have to have some markers for `inhale`, `exhale`, very questionable.
-- Functions preconditions, postconditions, classes invariants.
+- #related("R1.3")[Probably will have to have some markers for `inhale`, `exhale`, very questionable.]
+- #related(("R1.9", "R1.10"))[Functions preconditions, postconditions, classes invariants.]
 
 #issue("R1.8", kind: "hole")[
   *Who owns each obligation, and what makes that ownership authoritative?*
@@ -216,7 +247,7 @@ FormalCangjie will additional have compared to Cangjie:
   - https://github.com/marcoeilers/nagini. Has a comprehensive paper, also in `assets`.
 ]
 
-The first subset is translated almost as is.
+#related("R1.11")[The first subset is translated almost as is.]
 
 #note[
   How to translate the second subset (classes)?
@@ -235,7 +266,7 @@ The first subset is translated almost as is.
 
 == Translation from FormalCangjie to Viper
 
-The first subset is translated almost as is.
+#related("R1.12")[The first subset is translated almost as is.]
 
 #note[
   How to translate the second subset (classes)?
