@@ -11,9 +11,24 @@
   #title[Cangjie automatic code verification using LLM]
 ]
 
-#let remark(body) = [
+#let note(body) = [
   #box(inset: 0.5em, stroke: gray, width: 100%)[#text(gray)[#body]]
 ]
+
+// BEGIN AGENT REVIEW HELPERS
+#let issue(id, kind: "question", status: "open", body) = block(
+  width: 100%, inset: 0.7em, stroke: 0.5pt + gray, breakable: true,
+)[
+  #set text(fill: if status == "closed" { gray } else { black })
+  #set par(justify: false)
+  *Review #id — #kind — #status*
+
+  #body
+]
+#let options(body) = [*Alternatives:* #body]
+#let answer(body) = block[*Author answer:* #body]
+#let followup(body) = block[*Reviewer follow-up:* #body]
+// END AGENT REVIEW HELPERS
 
 = Abstract
 
@@ -21,11 +36,91 @@ The formal verification becoming relatively cheap in terms of work with LLMs are
 
 Also we try to tackle the another problem: proofs maintaining. The general idea is propagate source code changes to proof language level and adapting new preconditions and postconditions to old ones, thus avoiding the need to modify proofs of all dependent. 
 
+#issue("R1.1", kind: "hole")[
+  *What result will demonstrate cheaper proof maintenance?*
+  The abstract assumes that LLMs make verification cheap, but separates neither
+  initial specification work from maintenance nor human effort from model cost.
+  What is the primary measurable claim, the comparison baseline, and the set of
+  source changes on which it will be evaluated? Count failed repairs and human
+  specification decisions as well as successful automated repairs. How will
+  correctness requirements be held fixed so that weakening them cannot count as
+  cheaper maintenance?
+  #options[
+    + Compare manual and LLM-assisted repair under the same verification pipeline.
+    + Compare the proposed contract-preserving repair with full dependent
+      re-verification, recording human intervention and verification work.
+  ]
+  #answer[]
+]
+
+#issue("R1.2", kind: "hole")[
+  *When is adapting a changed contract to the old contract actually possible?*
+  For the value-only case, an unchanged caller relying on an old contract needs
+  the replacement to accept every previously allowed input and preserve every
+  promised outcome. For example, changing a precondition from `x >= 0` to `x > 0`
+  breaks a caller passing zero; no proof-only adaptation fixes that behavior.
+  State the compatibility obligation (including effects once classes exist)
+  and what happens when it fails.
+  #options[
+    + Preserve a stable public contract and repair only internal proofs; reject
+      incompatible changes unless the user explicitly revises the contract.
+    + Permit contract evolution and invalidate the affected dependent proofs;
+      avoiding dependent repair is then conditional, not universal.
+  ]
+  #answer[]
+]
+
 = Design
 
 We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as intermediate verification language#sidenote[There is a bunch of IVL like Dafny, Why3. Viper has better support for heap through permissions]. While it's seems more straightforward to translate Cangjie directly to Viper, and give the LLM actual Viper code, but it's hard to guarantee that LLM will not introduce extra axioms or `inhale` permissions. So it's been decided to introduce additional level, which is approximately the Cangjie but with post(pre)-conditions, loop invariants, `assert`, `inhale`/`exhale` constructions.
 
 To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts#sidenote[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts].
+
+#issue("R1.3", kind: "inconsistency")[
+  *How does FormalCangjie remove the bypass that motivates it?*
+  The design rejects direct Viper editing because of axioms and `inhale`, yet
+  proposes exposing `inhale` again. An unrestricted `inhale false` makes the
+  remaining path infeasible rather than proving the desired result. Merely
+  changing the surface language does not remove that capability.
+  Which constructs may the LLM propose, and what obligation justifies every
+  added assumption or permission?
+  #options[
+    + Expose proof obligations only to the LLM; reserve assumption-producing
+      operations for trusted translation rules with stated preconditions.
+    + Allow restricted proof constructs whose effects are checked against
+      explicit sound rules; reject arbitrary assumptions and axioms.
+  ]
+  #answer[]
+]
+
+#issue("R1.4", kind: "hole")[
+  *What is trusted, and what can the LLM change?*
+  Define the end-to-end claim: verification success implies which property of
+  which Cangjie program, under which assumptions? Identify the trusted parts
+  (translation, verification backend, external specifications, and the binding
+  to the executed artifact). State whether the LLM may alter executable source,
+  translation rules, dependency specifications, or only proof annotations.
+  A valid proof of a modified program is not a proof of the original program.
+  This needs an authority boundary, not an implementation design.
+  #answer[]
+]
+
+#issue("R1.5", kind: "question")[
+  *Why are both source representations necessary for every library consumer?*
+  Rechecking a library body, repairing its proof, and verifying a caller against
+  its public contract are different tasks. Shipping both representations does
+  not by itself establish that either describes the linked library version.
+  Conversely, a shared library can be accompanied by a contract artifact.
+  Which task requires each artifact, how is it tied to the actual library,
+  and which changes invalidate a caller's previous verification result?
+  #options[
+    + Require verification sources for independently rechecking and repairing
+      dependencies, with an explicit source-to-library correspondence assumption.
+    + Verify consumers modularly against version-bound interface contracts,
+      explicitly stating how library conformance is established or trusted.
+  ]
+  #answer[]
+]
 
 == Cangjie subset
 
@@ -35,6 +130,31 @@ Off-course supporting all Cangjie features is a huge work, so this work is focus
 - Regular constructions `if`, `while`, etc.
 
 This is required to firstly test the whole pipeline. The second iteration will also include classes#sidenote[Classes would require to deal with memory permissions which may be quite hard], as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.
+
+#issue("R1.6", kind: "hole")[
+  *What exactly is admitted by the first subset?*
+  “Primitives”, “structs”, and “etc.” do not define a semantic boundary.
+  Decide which numeric types and overflow behavior, struct copy/mutation
+  behavior, recursion, and abnormal exits are included. State whether structs
+  may contain references, and whether calls to code outside the subset are
+  rejected or depend on explicit trusted specifications. Unsupported constructs
+  must not silently become unconstrained or assumed-correct operations.
+  A small explicit subset with rejection outside it is sufficient; full
+  language support is not required.
+  #answer[]
+]
+
+#issue("R1.7", kind: "question")[
+  *What does the second iteration commit to beyond merely accepting classes?*
+  Classes alone do not establish standard-library coverage: selected APIs may
+  also require other language features and verified or trusted library contracts.
+  Which representative class-based programs or APIs are in scope, and is their
+  support a thesis deliverable or future work? State the intended boundary for
+  aliasing, inheritance/dynamic dispatch, and concurrency; these determine the
+  proof obligations even before a translation strategy is chosen.
+  Detailed class translation proposals can remain deferred to the notes.
+  #answer[]
+]
 
 == Intermediate Cangjie dialect
 
@@ -47,9 +167,50 @@ FormalCangjie will additional have compared to Cangjie:
 - Probably will have to have some markers for `inhale`, `exhale`, very questionable.
 - Functions preconditions, postconditions, classes invariants.
 
+#issue("R1.8", kind: "hole")[
+  *Who owns each obligation, and what makes that ownership authoritative?*
+  An annotation marked “user-owned” is not protected if the LLM can relabel,
+  remove, move, or detach it from the declaration it constrains. Translator
+  obligations and LLM suggestions also have different authority despite sharing
+  the second category. What is the authoritative user specification, how is its
+  association with source preserved across edits, and who approves changed
+  obligations when a declaration is renamed, removed, or split?
+  The answer should define ownership and approval rules, not a storage format.
+  #answer[]
+]
+
+#issue("R1.9", kind: "hole")[
+  *Can generated “technical” contracts change what is being proved?*
+  Protecting the text of a user postcondition is insufficient if the LLM can add
+  `requires false`, strengthen its precondition to exclude failing inputs, or
+  weaken a helper's contract without invalidating callers. Such a proof may
+  succeed while no longer establishing the user's intended claim.
+  Which generated annotations are merely proof aids, which change the accepted
+  interface, and what must be proved before each is accepted? Include entry
+  points without verified callers and contracts for external or bodyless code.
+  #options[
+    + Keep public assumptions and guarantees user-controlled; generated helper
+      contracts require verified bodies and discharge at every relevant call.
+    + Allow inferred public contracts only as proposals requiring explicit user
+      approval before they become part of the verified claim.
+  ]
+  #answer[]
+]
+
+#issue("R1.10", kind: "question")[
+  *What does “verified” promise besides a postcondition on normal return?*
+  Choose whether the claim includes termination, runtime-error freedom, and
+  exceptional exits. Partial correctness alone can admit a diverging function
+  without establishing that it ever returns a result. Also, separation of proof
+  text does not remove the need for someone to specify intended behavior:
+  what must a verification-unfamiliar user supply and approve, and what remains
+  an explicitly trusted assumption rather than a checked property?
+  #answer[]
+]
+
 == Translation from Cangjie to FormalCangjie
 
-#remark[
+#note[
   This is currently the highly underdeveloped part. I suggest taking a look at similar projects that are built on top of Viper:
   - https://github.com/viperproject/gobra. The overview extract from source in `assets` directory. Also has paper but it's not very descriptive.
   - https://github.com/marcoeilers/nagini. Has a comprehensive paper, also in `assets`.
@@ -57,15 +218,50 @@ FormalCangjie will additional have compared to Cangjie:
 
 The first subset is translated almost as is.
 
-#remark[
+#note[
   How to translate the second subset (classes)?
+]
+
+#issue("R1.11", kind: "hole")[
+  *What is preserved by the first translation, including after LLM edits?*
+  “Almost as is” does not state a correctness obligation. Specify how the
+  executable meaning and user obligations of Cangjie relate to FormalCangjie,
+  and why adding proof constructs cannot change executable behavior. Explain
+  what is regenerated or invalidated when source changes so that verification
+  cannot silently refer to a stale body or an obligation attached to the wrong
+  declaration. This is a translation contract, not a request for implementation.
+  #answer[]
 ]
 
 == Translation from FormalCangjie to Viper
 
 The first subset is translated almost as is.
 
-#remark[
+#note[
   How to translate the second subset (classes)?
+]
+
+#issue("R1.12", kind: "hole")[
+  *Which semantic differences must the Viper encoding account for?*
+  Viper's mathematical integers do not automatically model bounded Cangjie
+  integer operations. For example, proving that increment increases a value
+  requires accounting for the source type's boundary behavior. State the
+  relationship between source executions and Viper executions, including
+  numeric operations, struct updates, control flow, and failures admitted by
+  R1.6. Which obligations establish this relationship, and which parts remain
+  trusted? Unsupported semantics should not be justified by textual similarity.
+  #answer[]
+]
+
+#issue("R1.13", kind: "hole")[
+  *What is the acceptance condition for a complete verification run?*
+  Define which bodies, contracts, and generated obligations must succeed, and
+  how success is associated with the current source, dependencies, and
+  specifications. A timeout, backend error, unchecked body, or stale result
+  cannot establish a new verification success. Under what conditions may an
+  earlier result be reused after an edit, and what happens when LLM repair
+  cannot produce an accepted proof? Link this to the dependent-proof
+  invalidation policy in R1.2 and R1.5.
+  #answer[]
 ]
 
