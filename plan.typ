@@ -91,6 +91,40 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
     + Allow restricted proof constructs whose effects are checked against
       explicit sound rules; reject arbitrary assumptions and axioms.
   ]
+  #answer[We will probably have to have some builtin axioms, which off-course must be consisten]
+  #followup[
+    *Still open: built-in axioms are possible, but the bypass boundary is not
+    yet specified.*
+    A fixed, trusted set of built-in axioms is compatible with the goal; the
+    objection is not to all axioms. Your revised dialect bullet makes that
+    direction clearer. Three points remain:
+
+    + *Consistency is not semantic correctness.* A theory in which an
+      uninterpreted model function `f()` equals zero can be consistent while
+      the Cangjie function it is meant to represent returns one. The axioms
+      must be justified for the intended source semantics, not merely have
+      some model or be “non controversial”. State which semantic justification
+      is trusted and which is proved; the detailed axiom catalogue can wait.
+    + *Built-in does not yet define authority.* Can the LLM introduce or alter
+      axioms, their definitions, or arbitrary assumptions? A fixed consistent
+      background theory does not prevent a local `inhale false` from making
+      a path infeasible. Specify whether assumption-producing constructs are
+      reserved for trusted translation rules, or exposed only through
+      restricted constructs with explicit proof obligations.
+    + *The two source passages still disagree in scope.* The dialect list now
+      mentions built-in axioms instead of `inhale`/`exhale`, but the Design
+      paragraph still lists `inhale`/`exhale` as FormalCangjie constructions
+      without restricting who may use them. Clarify both passages: are these
+      translator-only operations or LLM-accessible constructs?
+
+    Recommended boundary: the LLM may propose proof annotations, but may not
+    add or change the trusted axiom theory or inject arbitrary assumptions.
+    Assumption-producing operations arise only from specified sound translation
+    or proof rules. If this is your choice, record it in the author text;
+    alternatively, describe the restricted LLM-facing rules you intend.
+    This authority decision belongs in the current design, even if its
+    implementation and the individual axioms are specified later.
+  ]
   #answer[]
 ]
 
@@ -165,7 +199,7 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 
 FormalCangjie will additional have compared to Cangjie:
 - Loop invariants, assertions
-- #related("R1.3")[Probably will have to have some markers for `inhale`, `exhale`, very questionable.]
+- #related("R1.3")[Consistent and non controversial set of builtin axioms]
 - #related(("R1.9", "R1.10"))[Functions preconditions, postconditions, classes invariants.]
 
 #issue("R1.8", kind: "hole")[
