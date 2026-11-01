@@ -16,7 +16,7 @@
 ]
 
 // BEGIN AGENT REVIEW HELPERS
-#let expand-closed-issues = false
+#let expand-closed-issues = sys.inputs.at("expand-closed-issues", default: "false") == "true"
 #let issue-statuses = (
   "R1.1": "open",
   "R1.2": "open",
@@ -34,7 +34,7 @@
 )
 #let global-issues = ("R1.1", "R1.2")
 #let issue-color(status) = if status == "closed" { rgb("#18703a") } else { rgb("#b42318") }
-#let issue(id, kind: "question", body) = {
+#let issue(id, kind: "question", summary: none, body) = {
   let status = issue-statuses.at(id)
   let color = issue-color(status)
   block(width: 100%, inset: 0.7em, stroke: 0.5pt + color, breakable: true)[
@@ -42,6 +42,7 @@
     #set par(justify: false)
     #metadata((status: status))#label("review-" + id)
     *Review #id — #kind — #status*
+    #if summary != none { block(summary) }
     #if status != "closed" or expand-closed-issues [
 
       #body
@@ -63,6 +64,10 @@
 #let options(body) = [*Alternatives:* #body]
 #let answer(body) = block[*Author answer:* #body]
 #let followup(body) = block[*Reviewer follow-up:* #body]
+#let external-issue(id, kind: "question", summary) = {
+  import ("issues/" + id + ".typ") as issue-file
+  issue(id, kind: kind, summary: summary, issue-file.history(options, answer, followup))
+}
 // END AGENT REVIEW HELPERS
 
 = Abstract
@@ -77,113 +82,10 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 
 #related("R1.5")[To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts]#sidenote[#related("R1.5")[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts]].
 
-#issue("R1.3", kind: "inconsistency")[
-  *How does FormalCangjie remove the bypass that motivates it?*
-  The design rejects direct Viper editing because of axioms and `inhale`, yet
-  proposes exposing `inhale` again. An unrestricted `inhale false` makes the
-  remaining path infeasible rather than proving the desired result. Merely
-  changing the surface language does not remove that capability.
-  Which constructs may the LLM propose, and what obligation justifies every
-  added assumption or permission?
-  #options[
-    + Expose proof obligations only to the LLM; reserve assumption-producing
-      operations for trusted translation rules with stated preconditions.
-    + Allow restricted proof constructs whose effects are checked against
-      explicit sound rules; reject arbitrary assumptions and axioms.
-  ]
-  #answer[We will probably have to have some builtin axioms, which off-course must be consisten]
-  #followup[
-    *Still open: built-in axioms are possible, but the bypass boundary is not
-    yet specified.*
-    A fixed, trusted set of built-in axioms is compatible with the goal; the
-    objection is not to all axioms. Your revised dialect bullet makes that
-    direction clearer. Three points remain:
-
-    + *Consistency is not semantic correctness.* A theory in which an
-      uninterpreted model function `f()` equals zero can be consistent while
-      the Cangjie function it is meant to represent returns one. The axioms
-      must be justified for the intended source semantics, not merely have
-      some model or be “non controversial”. State which semantic justification
-      is trusted and which is proved; the detailed axiom catalogue can wait.
-    + *Built-in does not yet define authority.* Can the LLM introduce or alter
-      axioms, their definitions, or arbitrary assumptions? A fixed consistent
-      background theory does not prevent a local `inhale false` from making
-      a path infeasible. Specify whether assumption-producing constructs are
-      reserved for trusted translation rules, or exposed only through
-      restricted constructs with explicit proof obligations.
-    + *The two source passages still disagree in scope.* The dialect list now
-      mentions built-in axioms instead of `inhale`/`exhale`, but the Design
-      paragraph still lists `inhale`/`exhale` as FormalCangjie constructions
-      without restricting who may use them. Clarify both passages: are these
-      translator-only operations or LLM-accessible constructs?
-
-    Recommended boundary: the LLM may propose proof annotations, but may not
-    add or change the trusted axiom theory or inject arbitrary assumptions.
-    Assumption-producing operations arise only from specified sound translation
-    or proof rules. If this is your choice, record it in the author text;
-    alternatively, describe the restricted LLM-facing rules you intend.
-    This authority decision belongs in the current design, even if its
-    implementation and the individual axioms are specified later.
-  ]
-  #answer[]
-  #followup[
-    *Rechecked against the revised prose: partial resolution; still open.*
-    The original inconsistency is resolved: Design no longer lists
-    `inhale`/`exhale` as available FormalCangjie constructions, and now explicitly
-    prevents the agent from changing predefined axioms. The dialect list agrees
-    with that change. The earlier claim that these passages expose conflicting
-    interfaces is therefore no longer current.
-
-    Two points from the previous review remain; neither requires an axiom
-    catalogue or implementation details here:
-    + Does “cannot change” also prohibit adding new axioms and arbitrary
-      unchecked assumptions? State that the agent cannot extend the trusted
-      theory or introduce assumptions outside specified sound rules.
-    + Are the predefined axioms trusted to be valid for the intended Cangjie
-      semantics, or will that correspondence be proved? “Consistent and non
-      controversial” still does not establish this. An explicit trusted
-      semantic assumption is an acceptable boundary, provided it is not
-      presented as something verified by the pipeline.
-
-    “It must be impossible ... to prove an invalid program” states the intended
-    soundness property, but does not by itself settle these two decisions.
-    Once they are explicit in the author text, the detailed rules and axiom
-    justification can be handled in their later sections; they need not be
-    developed in this overview.
-  ]
-  #answer[]
-  #followup[
-    *New paragraph reviewed: authority resolved; one clarification remains.*
-    The explicit ban on new axioms and other assumptions resolves the remaining
-    agent-authority question. Using only predefined, human-checked constructions
-    establishes the intended trusted baseline. A formal justification of that
-    baseline may remain outside this work's scope.
-
-    The paragraph still describes the required property only as consistency.
-    Please make explicit that the trusted constructions are also assumed sound
-    for the intended Cangjie semantics. This is the remaining distinction from
-    the previous review, not a request to prove the theory here.
-    Suggested statement, if it matches your decision:
-    “The pipeline assumes that the predefined axioms and proof rules are sound
-    with respect to the supported Cangjie semantics. They are human-reviewed;
-    formally proving this soundness is outside the scope of this work.
-    The verification guarantee is conditional on this trusted foundation.”
-
-    With that qualification in the author text, R1.3 can close at the design
-    level. The detailed translation obligations remain in R1.11 and R1.12.
-  ]
-  #answer[]
-  #followup[
-    *Closed at the design level.*
-    The revised dialect list and paragraph now explicitly require soundness
-    with respect to Cangjie semantics and identify the predefined constructions
-    as a trusted base whose formal justification is outside this work.
-    Together with the prohibition on new axioms or assumptions and the
-    overview's prohibition on changing predefined axioms, this resolves R1.3.
-    The guarantee is conditional on that trusted base, not a claim that this
-    work proves its soundness. The broader trust boundary and translation
-    obligations remain tracked separately in R1.4, R1.11, and R1.12.
-  ]
+#external-issue("R1.3", kind: "inconsistency")[
+  Agents cannot add or change axioms or introduce unchecked assumptions.
+  Predefined constructions are trusted to be sound for Cangjie semantics;
+  proving that foundation sound is outside this work.
 ]
 
 #issue("R1.4", kind: "hole")[
@@ -369,74 +271,15 @@ The groups below track review obligations, not thesis content.
 
 == Evaluation
 
-#issue("R1.1", kind: "hole")[
-  *What result will demonstrate cheaper proof maintenance?*
-  The abstract assumes that LLMs make verification cheap, but separates neither
-  initial specification work from maintenance nor human effort from model cost.
-  What is the primary measurable claim, the comparison baseline, and the set of
-  source changes on which it will be evaluated? Count failed repairs and human
-  specification decisions as well as successful automated repairs. How will
-  correctness requirements be held fixed so that weakening them cannot count as
-  cheaper maintenance?
-  #options[
-    + Compare manual and LLM-assisted repair under the same verification pipeline.
-    + Compare the proposed contract-preserving repair with full dependent
-      re-verification, recording human intervention and verification work.
-  ]
-  #answer[I don't think this is a question to cover in abstract (is it?), this part is for evaluation. But answering the question we are moving to completely removing human interaction with proofs itself, original contracts off-course are written by human (or at least reviewed). And yes for the maintenance we will need to compare with reverification of failed proofs without knowledge about previous specific function's contracts]
-  #followup[
-    *Deferred to Evaluation — open, nonblocking.*
-    Agreed: the evaluation protocol does not belong in the abstract. The revised
-    text now distinguishes proof work delegated to the LLM from high-level
-    contracts supplied by the developer, consistent with your answer. Treat
-    eliminating human proof interaction as the research objective, not an
-    already established result.
-
-    Your proposed comparison is recorded: repair without knowledge of the
-    changed function's previous contracts. When writing Evaluation, specify
-    exactly what source, contracts, prior proofs, and resources each approach
-    receives, and how failed proofs are identified. Define the change set,
-    human intervention and model-cost measures, failure reporting, and fixed
-    correctness requirements. These remaining questions are deferred, not
-    requests for additional abstract detail.
-  ]
-  #answer[]
+#external-issue("R1.1", kind: "hole")[
+  Deferred to Evaluation: define the maintenance comparison, costs, failures,
+  and fixed correctness requirements. Open, nonblocking.
 ]
 
 == Implementation
 
-#issue("R1.2", kind: "hole")[
-  *When is adapting a changed contract to the old contract actually possible?*
-  For the value-only case, an unchanged caller relying on an old contract needs
-  the replacement to accept every previously allowed input and preserve every
-  promised outcome. For example, changing a precondition from `x >= 0` to `x > 0`
-  breaks a caller passing zero; no proof-only adaptation fixes that behavior.
-  State the compatibility obligation (including effects once classes exist)
-  and what happens when it fails.
-  #options[
-    + Preserve a stable public contract and repair only internal proofs; reject
-      incompatible changes unless the user explicitly revises the contract.
-    + Permit contract evolution and invalidate the affected dependent proofs;
-      avoiding dependent repair is then conditional, not universal.
-  ]
-  #answer[I also don't think this is a question for abstract, but more for the implementation. Regarding the question I've added "as much as possible". Off-course we cannot fix any dependent proof when contracts changes, but we gonna try to minimize it. This is actually hypothesis we gonna test]
-  #followup[
-    *Deferred to Implementation — open, nonblocking.*
-    Agreed: the compatibility rule and failure policy need not be detailed in
-    the abstract. Your “as much as possible” qualification is consistent with
-    minimizing dependent-proof changes rather than guaranteeing their
-    elimination. This is a hypothesis whose effectiveness belongs in Evaluation
-    (R1.1), not a resolved compatibility result.
-
-    When writing the contract-maintenance part of Implementation, define when
-    an old caller contract remains valid and what happens when compatibility
-    cannot be established: dependent re-verification/repair, rejection of the
-    change, or a user-approved contract revision. A failed attempt to prove
-    compatibility need not mean that the change is actually incompatible.
-    Keep the explanation at the level of obligations and workflow, consistent
-    with this document's exclusion of implementation details. No choice among
-    these policies has been inferred from your answer.
-  ]
-  #answer[]
+#external-issue("R1.2", kind: "hole")[
+  Deferred to Implementation: define contract compatibility and the policy
+  when compatibility cannot be established. Open, nonblocking.
 ]
 // END AGENT GLOBAL ISSUES
