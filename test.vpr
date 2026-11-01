@@ -2,10 +2,12 @@ field f: Int
 
 method client(a: Ref)
   // requires acc(a.f)
+  ensures acc(a.f) && a.f == 10
 {
   // a.f := 1
   set(a, 4)
   set(a, 5)
+  inhale acc(a.f) && a.f == 10
 }
 
 method set(x: Ref, i: Int)
