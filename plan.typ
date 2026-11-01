@@ -43,7 +43,7 @@
     #metadata((status: status))#label("review-" + id)
     *Review #id — #kind — #status*
     #if status != "closed" or expand-closed-issues [
-      #if summary != none { block(summary) }
+      #if status == "closed" and summary != none { block(summary) }
 
       #body
     ]
@@ -88,9 +88,13 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
   proving that foundation sound is outside this work.
 ])
 
-#external-issue("R1.4", kind: "hole")
+#external-issue("R1.4", kind: "hole", summary: [
+  Define the verified claim, trusted components, and limits on agent edits.
+])
 
-#external-issue("R1.5", kind: "question")
+#external-issue("R1.5", kind: "question", summary: [
+  Justify library verification artifacts and their binding to the linked version.
+])
 
 == Cangjie subset
 
@@ -101,9 +105,13 @@ Off-course supporting all Cangjie features is a huge work, so this work is focus
 
 #related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include classes]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
 
-#external-issue("R1.6", kind: "hole")
+#external-issue("R1.6", kind: "hole", summary: [
+  Define the supported Cangjie subset, its semantics, and unsupported-code policy.
+])
 
-#external-issue("R1.7", kind: "question")
+#external-issue("R1.7", kind: "question", summary: [
+  Bound class and library support and distinguish deliverables from future work.
+])
 
 == Intermediate Cangjie dialect
 
@@ -118,11 +126,17 @@ FormalCangjie will additional have compared to Cangjie:
 
  #related("R1.3")[Agent must not be able to introduce new axioms or other kinds of assumptions. Proofs will be done only with predefined and constructions, which are sound with respect to Cangjie language semantics. These ideally should be proved separately, but this is not a scope of actual work and remains a trusted base.]
 
-#external-issue("R1.8", kind: "hole")
+#external-issue("R1.8", kind: "hole", summary: [
+  Define specification ownership and preserve it across source changes.
+])
 
-#external-issue("R1.9", kind: "hole")
+#external-issue("R1.9", kind: "hole", summary: [
+  Prevent generated contracts from weakening or evading the user's claim.
+])
 
-#external-issue("R1.10", kind: "question")
+#external-issue("R1.10", kind: "question", summary: [
+  Specify termination, runtime-error, and exceptional-exit guarantees and user duties.
+])
 
 == Translation from Cangjie to FormalCangjie
 
@@ -138,7 +152,9 @@ FormalCangjie will additional have compared to Cangjie:
   How to translate the second subset (classes)?
 ]
 
-#external-issue("R1.11", kind: "hole")
+#external-issue("R1.11", kind: "hole", summary: [
+  Preserve source behavior and user obligations through translation and later edits.
+])
 
 == Translation from FormalCangjie to Viper
 
@@ -148,9 +164,13 @@ FormalCangjie will additional have compared to Cangjie:
   How to translate the second subset (classes)?
 ]
 
-#external-issue("R1.12", kind: "hole")
+#external-issue("R1.12", kind: "hole", summary: [
+  Define how the Viper encoding preserves Cangjie semantics, including boundary cases.
+])
 
-#external-issue("R1.13", kind: "hole")
+#external-issue("R1.13", kind: "hole", summary: [
+  Define complete verification success, result reuse, and the handling of failed repairs.
+])
 
 // BEGIN AGENT GLOBAL ISSUES
 = Global issues for future sections
@@ -161,9 +181,15 @@ The groups below track review obligations, not thesis content.
 
 == Evaluation
 
-#external-issue("R1.1", kind: "hole")
+#external-issue("R1.1", kind: "hole", summary: [
+  Deferred to Evaluation: define the maintenance comparison, costs, failures,
+  and fixed correctness requirements. Open, nonblocking.
+])
 
 == Implementation
 
-#external-issue("R1.2", kind: "hole")
+#external-issue("R1.2", kind: "hole", summary: [
+  Deferred to Implementation: define contract compatibility and the policy
+  when compatibility cannot be established. Open, nonblocking.
+])
 // END AGENT GLOBAL ISSUES
