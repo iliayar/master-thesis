@@ -152,6 +152,27 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
     developed in this overview.
   ]
   #answer[]
+  #followup[
+    *New paragraph reviewed: authority resolved; one clarification remains.*
+    The explicit ban on new axioms and other assumptions resolves the remaining
+    agent-authority question. Using only predefined, human-checked constructions
+    establishes the intended trusted baseline. A formal justification of that
+    baseline may remain outside this work's scope.
+
+    The paragraph still describes the required property only as consistency.
+    Please make explicit that the trusted constructions are also assumed sound
+    for the intended Cangjie semantics. This is the remaining distinction from
+    the previous review, not a request to prove the theory here.
+    Suggested statement, if it matches your decision:
+    “The pipeline assumes that the predefined axioms and proof rules are sound
+    with respect to the supported Cangjie semantics. They are human-reviewed;
+    formally proving this soundness is outside the scope of this work.
+    The verification guarantee is conditional on this trusted foundation.”
+
+    With that qualification in the author text, R1.3 can close at the design
+    level. The detailed translation obligations remain in R1.11 and R1.12.
+  ]
+  #answer[]
 ]
 
 #issue("R1.4", kind: "hole")[
@@ -225,8 +246,10 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 
 FormalCangjie will additional have compared to Cangjie:
 - Loop invariants, assertions
-- #related("R1.3")[Consistent and non controversial set of predefined axioms]
+- #related("R1.3")[Consistent set of predefined axioms]
 - #related(("R1.9", "R1.10"))[Functions preconditions, postconditions, classes invariants.]
+
+ #related("R1.3")[Agent must not be able to introduce new axioms or other kinds of assumptions. Proofs will be done only with predefined and human checked constructions, which consistency ideally should be prooved separately, but this is not a scope of actual work.]
 
 #issue("R1.8", kind: "hole")[
   *Who owns each obligation, and what makes that ownership authoritative?*
