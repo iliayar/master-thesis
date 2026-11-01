@@ -8,7 +8,7 @@
 #let sidenote = sidenote.with(numbering: "1", padding: 1em)
 
 #align(center)[
-  #title[Cangjie automatic code verification using LLM]
+  #title[Cangjie automatic code verification using LLM agents]
 ]
 
 #let note(body) = [
@@ -67,13 +67,13 @@
 
 = Abstract
 
-#related("R1.1")[The formal verification becoming relatively cheap in terms of proving work with LLMs are progressing. This may allow to spread the usage of code verification by offloading all proof related work to LLMs, while developer only need to specify high level contract.] #related("R1.10")[The main part of it is allow any user who is unfamiliar with practical verification to gain benefits from it. The current work is going to do it by keeping the proofs and some conditions, preconditions separate from the actual code.]
+#related("R1.1")[The formal verification becoming relatively cheap in terms of proving work with LLM agents are progressing. This may allow to spread the usage of code verification by offloading all proof related work to agents, while developer only need to specify high level contract.] #related("R1.10")[The main part of it is allow any user who is unfamiliar with practical verification to gain benefits from it. The current work is going to do it by keeping the proofs and some conditions, preconditions separate from the actual code.]
 
 Also we try to tackle the another problem: proofs maintaining. #related("R1.2")[The general idea is propagate source code changes to proof language level and adapting new preconditions and postconditions to old ones as much as possible, thus avoiding the need to modify proofs of all dependent.]
 
 = Design
 
-We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as intermediate verification language#sidenote[There is a bunch of IVL like Dafny, Why3. Viper has better support for heap through permissions]. #related(("R1.3", "R1.4"))[While it's seems more straightforward to translate Cangjie directly to Viper, and give the LLM actual Viper code, but it's hard to guarantee that LLM will not introduce extra axioms or `inhale` permissions. So it's been decided to introduce additional level, which is approximately the Cangjie but with post(pre)-conditions, loop invariants, `assert`, `inhale`/`exhale` constructions.]
+We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as intermediate verification language#sidenote[There is a bunch of IVL like Dafny, Why3. Viper has better support for heap through permissions]. #related(("R1.3", "R1.4"))[While it's seems more straightforward to translate Cangjie directly to Viper, and give the agent actual Viper code, but it's hard to guarantee that agent will not introduce extra axioms or `inhale` permissions. So it's been decided to introduce additional level, which is approximately the Cangjie but with additional verification related constructions, such as post(pre)-conditions, predefined axioms, that agent cannot change. Let's call this language _FormalCangjie_. It must be be impossible for agent to prove an invalid program using these constructions]
 
 #related("R1.5")[To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts]#sidenote[#related("R1.5")[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts]].
 
@@ -124,6 +124,32 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
     alternatively, describe the restricted LLM-facing rules you intend.
     This authority decision belongs in the current design, even if its
     implementation and the individual axioms are specified later.
+  ]
+  #answer[]
+  #followup[
+    *Rechecked against the revised prose: partial resolution; still open.*
+    The original inconsistency is resolved: Design no longer lists
+    `inhale`/`exhale` as available FormalCangjie constructions, and now explicitly
+    prevents the agent from changing predefined axioms. The dialect list agrees
+    with that change. The earlier claim that these passages expose conflicting
+    interfaces is therefore no longer current.
+
+    Two points from the previous review remain; neither requires an axiom
+    catalogue or implementation details here:
+    + Does “cannot change” also prohibit adding new axioms and arbitrary
+      unchecked assumptions? State that the agent cannot extend the trusted
+      theory or introduce assumptions outside specified sound rules.
+    + Are the predefined axioms trusted to be valid for the intended Cangjie
+      semantics, or will that correspondence be proved? “Consistent and non
+      controversial” still does not establish this. An explicit trusted
+      semantic assumption is an acceptable boundary, provided it is not
+      presented as something verified by the pipeline.
+
+    “It must be impossible ... to prove an invalid program” states the intended
+    soundness property, but does not by itself settle these two decisions.
+    Once they are explicit in the author text, the detailed rules and axiom
+    justification can be handled in their later sections; they need not be
+    developed in this overview.
   ]
   #answer[]
 ]
@@ -193,13 +219,13 @@ Off-course supporting all Cangjie features is a huge work, so this work is focus
 
 == Intermediate Cangjie dialect
 
-The Cangjie source code will be firstly translated into FormalCangjie extension which will allow the use of proof related constructions. These must be separated into two categories: the one that users actually wants, these are written in FormalCangjie by hand#sidenote[These are the actual statements about code contract, which user wants to be checked], and #related("R1.9")[the other ones that are generated by translator or LLM]#sidenote[These are the technical contracts and invariants that verifier will use]. #related("R1.8")[The statements of the first category can only be modified by user, so it must be indicated as such in some way.]
+The Cangjie source code will be firstly translated into FormalCangjie extension which will allow the use of proof related constructions. These must be separated into two categories: the one that users actually wants, these are written in FormalCangjie by hand#sidenote[These are the actual statements about code contract, which user wants to be checked], and #related("R1.9")[the other ones that are generated by translator or agent]#sidenote[These are the technical contracts and invariants that verifier will use]. #related("R1.8")[The statements of the first category can only be modified by user, so it must be indicated as such in some way.]
 
-#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for LLM.] This will be stored in some structured format. #related("R1.8")[User's annotations can be written as specially formatted comments in Cangjie code.]
+#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for agent.] This will be stored in some structured format. #related("R1.8")[User's annotations can be written as specially formatted comments in Cangjie code.]
 
 FormalCangjie will additional have compared to Cangjie:
 - Loop invariants, assertions
-- #related("R1.3")[Consistent and non controversial set of builtin axioms]
+- #related("R1.3")[Consistent and non controversial set of predefined axioms]
 - #related(("R1.9", "R1.10"))[Functions preconditions, postconditions, classes invariants.]
 
 #issue("R1.8", kind: "hole")[
