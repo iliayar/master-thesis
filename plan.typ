@@ -64,7 +64,7 @@
 #let options(body) = [*Alternatives:* #body]
 #let answer(body) = block[*Author answer:* #body]
 #let followup(body) = block[*Reviewer follow-up:* #body]
-#let external-issue(id, kind: "question", summary) = {
+#let external-issue(id, kind: "question", summary: none) = {
   import ("issues/" + id + ".typ") as issue-file
   issue(id, kind: kind, summary: summary, issue-file.history(options, answer, followup))
 }
@@ -82,40 +82,15 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 
 #related("R1.5")[To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts]#sidenote[#related("R1.5")[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts]].
 
-#external-issue("R1.3", kind: "inconsistency")[
+#external-issue("R1.3", kind: "inconsistency", summary: [
   Agents cannot add or change axioms or introduce unchecked assumptions.
   Predefined constructions are trusted to be sound for Cangjie semantics;
   proving that foundation sound is outside this work.
-]
+])
 
-#issue("R1.4", kind: "hole")[
-  *What is trusted, and what can the LLM change?*
-  Define the end-to-end claim: verification success implies which property of
-  which Cangjie program, under which assumptions? Identify the trusted parts
-  (translation, verification backend, external specifications, and the binding
-  to the executed artifact). State whether the LLM may alter executable source,
-  translation rules, dependency specifications, or only proof annotations.
-  A valid proof of a modified program is not a proof of the original program.
-  This needs an authority boundary, not an implementation design.
-  #answer[]
-]
+#external-issue("R1.4", kind: "hole")
 
-#issue("R1.5", kind: "question")[
-  *Why are both source representations necessary for every library consumer?*
-  Rechecking a library body, repairing its proof, and verifying a caller against
-  its public contract are different tasks. Shipping both representations does
-  not by itself establish that either describes the linked library version.
-  Conversely, a shared library can be accompanied by a contract artifact.
-  Which task requires each artifact, how is it tied to the actual library,
-  and which changes invalidate a caller's previous verification result?
-  #options[
-    + Require verification sources for independently rechecking and repairing
-      dependencies, with an explicit source-to-library correspondence assumption.
-    + Verify consumers modularly against version-bound interface contracts,
-      explicitly stating how library conformance is established or trusted.
-  ]
-  #answer[]
-]
+#external-issue("R1.5", kind: "question")
 
 == Cangjie subset
 
@@ -126,30 +101,9 @@ Off-course supporting all Cangjie features is a huge work, so this work is focus
 
 #related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include classes]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
 
-#issue("R1.6", kind: "hole")[
-  *What exactly is admitted by the first subset?*
-  “Primitives”, “structs”, and “etc.” do not define a semantic boundary.
-  Decide which numeric types and overflow behavior, struct copy/mutation
-  behavior, recursion, and abnormal exits are included. State whether structs
-  may contain references, and whether calls to code outside the subset are
-  rejected or depend on explicit trusted specifications. Unsupported constructs
-  must not silently become unconstrained or assumed-correct operations.
-  A small explicit subset with rejection outside it is sufficient; full
-  language support is not required.
-  #answer[]
-]
+#external-issue("R1.6", kind: "hole")
 
-#issue("R1.7", kind: "question")[
-  *What does the second iteration commit to beyond merely accepting classes?*
-  Classes alone do not establish standard-library coverage: selected APIs may
-  also require other language features and verified or trusted library contracts.
-  Which representative class-based programs or APIs are in scope, and is their
-  support a thesis deliverable or future work? State the intended boundary for
-  aliasing, inheritance/dynamic dispatch, and concurrency; these determine the
-  proof obligations even before a translation strategy is chosen.
-  Detailed class translation proposals can remain deferred to the notes.
-  #answer[]
-]
+#external-issue("R1.7", kind: "question")
 
 == Intermediate Cangjie dialect
 
@@ -164,46 +118,11 @@ FormalCangjie will additional have compared to Cangjie:
 
  #related("R1.3")[Agent must not be able to introduce new axioms or other kinds of assumptions. Proofs will be done only with predefined and constructions, which are sound with respect to Cangjie language semantics. These ideally should be proved separately, but this is not a scope of actual work and remains a trusted base.]
 
-#issue("R1.8", kind: "hole")[
-  *Who owns each obligation, and what makes that ownership authoritative?*
-  An annotation marked “user-owned” is not protected if the LLM can relabel,
-  remove, move, or detach it from the declaration it constrains. Translator
-  obligations and LLM suggestions also have different authority despite sharing
-  the second category. What is the authoritative user specification, how is its
-  association with source preserved across edits, and who approves changed
-  obligations when a declaration is renamed, removed, or split?
-  The answer should define ownership and approval rules, not a storage format.
-  #answer[]
-]
+#external-issue("R1.8", kind: "hole")
 
-#issue("R1.9", kind: "hole")[
-  *Can generated “technical” contracts change what is being proved?*
-  Protecting the text of a user postcondition is insufficient if the LLM can add
-  `requires false`, strengthen its precondition to exclude failing inputs, or
-  weaken a helper's contract without invalidating callers. Such a proof may
-  succeed while no longer establishing the user's intended claim.
-  Which generated annotations are merely proof aids, which change the accepted
-  interface, and what must be proved before each is accepted? Include entry
-  points without verified callers and contracts for external or bodyless code.
-  #options[
-    + Keep public assumptions and guarantees user-controlled; generated helper
-      contracts require verified bodies and discharge at every relevant call.
-    + Allow inferred public contracts only as proposals requiring explicit user
-      approval before they become part of the verified claim.
-  ]
-  #answer[]
-]
+#external-issue("R1.9", kind: "hole")
 
-#issue("R1.10", kind: "question")[
-  *What does “verified” promise besides a postcondition on normal return?*
-  Choose whether the claim includes termination, runtime-error freedom, and
-  exceptional exits. Partial correctness alone can admit a diverging function
-  without establishing that it ever returns a result. Also, separation of proof
-  text does not remove the need for someone to specify intended behavior:
-  what must a verification-unfamiliar user supply and approve, and what remains
-  an explicitly trusted assumption rather than a checked property?
-  #answer[]
-]
+#external-issue("R1.10", kind: "question")
 
 == Translation from Cangjie to FormalCangjie
 
@@ -219,16 +138,7 @@ FormalCangjie will additional have compared to Cangjie:
   How to translate the second subset (classes)?
 ]
 
-#issue("R1.11", kind: "hole")[
-  *What is preserved by the first translation, including after LLM edits?*
-  “Almost as is” does not state a correctness obligation. Specify how the
-  executable meaning and user obligations of Cangjie relate to FormalCangjie,
-  and why adding proof constructs cannot change executable behavior. Explain
-  what is regenerated or invalidated when source changes so that verification
-  cannot silently refer to a stale body or an obligation attached to the wrong
-  declaration. This is a translation contract, not a request for implementation.
-  #answer[]
-]
+#external-issue("R1.11", kind: "hole")
 
 == Translation from FormalCangjie to Viper
 
@@ -238,29 +148,9 @@ FormalCangjie will additional have compared to Cangjie:
   How to translate the second subset (classes)?
 ]
 
-#issue("R1.12", kind: "hole")[
-  *Which semantic differences must the Viper encoding account for?*
-  Viper's mathematical integers do not automatically model bounded Cangjie
-  integer operations. For example, proving that increment increases a value
-  requires accounting for the source type's boundary behavior. State the
-  relationship between source executions and Viper executions, including
-  numeric operations, struct updates, control flow, and failures admitted by
-  R1.6. Which obligations establish this relationship, and which parts remain
-  trusted? Unsupported semantics should not be justified by textual similarity.
-  #answer[]
-]
+#external-issue("R1.12", kind: "hole")
 
-#issue("R1.13", kind: "hole")[
-  *What is the acceptance condition for a complete verification run?*
-  Define which bodies, contracts, and generated obligations must succeed, and
-  how success is associated with the current source, dependencies, and
-  specifications. A timeout, backend error, unchecked body, or stale result
-  cannot establish a new verification success. Under what conditions may an
-  earlier result be reused after an edit, and what happens when LLM repair
-  cannot produce an accepted proof? Link this to the dependent-proof
-  invalidation policy in R1.2 and R1.5.
-  #answer[]
-]
+#external-issue("R1.13", kind: "hole")
 
 // BEGIN AGENT GLOBAL ISSUES
 = Global issues for future sections
@@ -271,15 +161,15 @@ The groups below track review obligations, not thesis content.
 
 == Evaluation
 
-#external-issue("R1.1", kind: "hole")[
+#external-issue("R1.1", kind: "hole", summary: [
   Deferred to Evaluation: define the maintenance comparison, costs, failures,
   and fixed correctness requirements. Open, nonblocking.
-]
+])
 
 == Implementation
 
-#external-issue("R1.2", kind: "hole")[
+#external-issue("R1.2", kind: "hole", summary: [
   Deferred to Implementation: define contract compatibility and the policy
   when compatibility cannot be established. Open, nonblocking.
-]
+])
 // END AGENT GLOBAL ISSUES
