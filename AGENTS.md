@@ -34,3 +34,11 @@ Deferred and global issues:
 - For partially resolved issues, record which parts are accepted and move the remaining obligation with the existing substantive issue history. Do not duplicate the issue or treat a deferral as an accepted technical solution.
 - Deferred issues remain open and visible but do not block the current review cycle, step-5 notes, or new sections. Revisit them when their destination section is written or revised, moving them there and checking both its text and the recorded answers before closure.
 - Deferral does not resolve a contradiction or justify an unsupported claim in the current text. Keep any such current-section concern explicit and distinguish it from details legitimately postponed to future sections.
+
+Web app prototype:
+- Run `python3 webapp/server.py` from the repository. Requires Python 3 and `typst` on PATH; no frontend package installation. Open the printed address and sign in with the token printed in the terminal.
+- For a phone on the same trusted network, run `python3 webapp/server.py --host 0.0.0.0 --port 8765`, then open `http://<computer-LAN-IP>:8765` on the phone. Use a private VPN outside a trusted LAN; the built-in server uses HTTP, not TLS, and expects direct same-origin requests. Do not expose it directly to the public Internet.
+- The app edits the real `plan.typ` and existing `issues/<ID>.typ` files. Saves are explicit and reject stale file versions rather than overwriting external edits. Raw issue-source editing is available; the answer form submits plain text and preserves previous answers. It does not automatically review answers, close issues, or make jj commits.
+- Preview compiles saved files with Typst and provides page images and a PDF, including the option to expand closed issues. Unsaved editor changes are not part of the preview. Compiler errors remain visible for correction.
+- Use `--root <directory>` for a separate workspace and `--token <secret>` or `REVIEW_TOKEN` to supply a token instead of generating one. Keep tokens private. Issue rendering follows this repository's structured Typst convention, not an arbitrary Typst parser.
+- Run backend regression checks with `python3 -m unittest discover -s webapp -p 'test_*.py' -v`. They start an isolated server against temporary files and never edit the thesis workspace.

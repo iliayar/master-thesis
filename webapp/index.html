@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2eb">
+  <title>Thesis · Review workspace</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to workspace</a>
+  <header class="masthead">
+    <div><p class="eyebrow">THESIS / WORKSPACE</p><h1>A little room to review.</h1><p class="subtitle">Read closely. Make a change. Keep the conversation moving.</p></div>
+    <div class="connection"><span class="connection-dot" aria-hidden="true"></span><span id="connection-label">Connecting…</span></div>
+  </header>
+
+  <nav class="tabs" aria-label="Workspace">
+    <button id="tab-document" class="tab active" type="button" aria-current="page" data-tab="document"><span class="tab-number" aria-hidden="true">01</span> Document <span id="document-dirty-dot" class="dirty-dot" hidden aria-label="Unsaved draft"></span></button>
+    <button id="tab-issues" class="tab" type="button" data-tab="issues"><span class="tab-number" aria-hidden="true">02</span> Issues <span id="issue-count" class="tab-count">—</span></button>
+    <button id="tab-preview" class="tab" type="button" data-tab="preview"><span class="tab-number" aria-hidden="true">03</span> Preview</button>
+  </nav>
+
+  <main id="main-content" tabindex="-1">
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <div id="load-error" class="error-card" hidden><h2>Could not open the workspace</h2><p id="load-error-text"></p><button id="retry-load" type="button">Try again</button></div>
+    <div id="loading" class="loading-state" role="status">Opening the document and review notes…</div>
+
+    <section id="panel-document" class="panel" aria-labelledby="tab-document" hidden>
+      <div class="section-heading"><div><p class="eyebrow">THE SOURCE</p><h2>Document</h2><p>Make changes to the Typst source. Nothing saves until you choose to.</p></div><span class="file-label">plan.typ</span></div>
+      <div class="editor-card">
+        <div class="editor-toolbar"><label for="document-source">Typst source</label><span id="document-status" class="save-status" role="status">Saved</span></div>
+        <textarea id="document-source" class="source-editor document-editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-describedby="document-help"></textarea>
+        <div class="editor-footer"><p id="document-help">Local drafts stay in this browser. Preview uses saved files only.</p><div class="actions"><button id="document-reload" class="button-quiet" type="button">Reload latest</button><button id="document-save" class="button-primary" type="button" disabled>Save document</button></div></div>
+      </div>
+    </section>
+
+    <section id="panel-issues" class="panel" aria-labelledby="tab-issues" hidden>
+      <div class="section-heading"><div><p class="eyebrow">THE CONVERSATION</p><h2>Review issues</h2><p>Questions, decisions, and the reasoning in between.</p></div><span id="issues-summary" class="file-label"></span></div>
+      <div class="issues-layout">
+        <aside class="issue-sidebar" aria-label="Issue selection">
+          <div class="filters"><label for="issue-filter">Show issues</label><select id="issue-filter"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All statuses</option></select><label class="checkbox-label"><input id="global-filter" type="checkbox"> Global only</label></div>
+          <div id="issue-list" class="issue-list" aria-label="Issues"></div>
+          <p id="issues-empty" class="empty-inline" hidden>No issues match these filters.</p>
+        </aside>
+        <article id="issue-detail" class="issue-detail" hidden>
+          <header class="issue-heading"><div class="issue-meta"><span id="issue-id" class="eyebrow"></span><span id="issue-status" class="badge"></span><span id="issue-global" class="badge badge-neutral" hidden>Global</span></div><h3 id="issue-title"></h3><p id="issue-summary" class="issue-summary" hidden></p></header>
+          <div id="issue-conversation" class="conversation"></div>
+          <form id="answer-form" class="answer-card">
+            <div class="answer-heading"><label for="issue-answer">Your reply</label><span id="answer-status" class="save-status" role="status"></span></div>
+            <p id="answer-help">Plain text is added to the saved conversation. Existing replies stay intact.</p>
+            <textarea id="issue-answer" rows="5" placeholder="Write a thoughtful reply…" aria-describedby="answer-help"></textarea>
+            <div class="answer-footer"><p id="answer-restriction"></p><button id="answer-submit" class="button-primary" type="submit">Submit reply</button></div>
+          </form>
+          <p id="closed-note" class="closed-note" hidden>This issue is closed. Its conversation is available to read; new replies are disabled.</p>
+          <details id="issue-source-details" class="source-details"><summary>View & edit issue source <span id="issue-source-badge"></span></summary><div class="editor-card"><div class="editor-toolbar"><label for="issue-source" id="issue-source-label">Typst source</label><span id="issue-source-status" class="save-status" role="status">Saved</span></div><textarea id="issue-source" class="source-editor issue-editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-describedby="issue-source-help"></textarea><div class="editor-footer"><p id="issue-source-help">Source edits are explicit. Save or reload them before submitting a reply.</p><div class="actions"><button id="issue-reload" class="button-quiet" type="button">Reload latest</button><button id="issue-save" class="button-primary" type="button" disabled>Save issue source</button></div></div></div></details>
+        </article>
+        <div id="issue-unselected" class="empty-state"><span class="empty-mark" aria-hidden="true">↳</span><h3>A space for the details</h3><p>Select an issue to read the conversation and leave a reply.</p></div>
+      </div>
+    </section>
+
+    <section id="panel-preview" class="panel" aria-labelledby="tab-preview" hidden>
+      <div class="section-heading"><div><p class="eyebrow">THE READING COPY</p><h2>Preview</h2><p>A fresh typeset view of your saved document and review notes.</p></div><a id="pdf-link" class="button button-quiet" href="#" target="_blank" rel="noopener" hidden>Open PDF ↗</a></div>
+      <div class="preview-toolbar"><label class="checkbox-label"><input id="preview-expanded" type="checkbox"> Expand closed issues</label><button id="compile-button" class="button-primary" type="button">Compile preview</button></div>
+      <p id="preview-saved-note" class="preview-note">Only saved files are compiled. Unsaved drafts are not included.</p>
+      <p id="preview-status" class="preview-note" role="status" aria-live="polite">No preview yet.</p>
+      <div id="compile-error" class="compiler-error" role="alert" hidden><h3>Typst could not compile this snapshot</h3><pre id="compile-error-text"></pre></div>
+      <details id="compile-diagnostics" class="diagnostics" hidden><summary>Compiler diagnostics</summary><pre id="compile-diagnostics-text"></pre></details>
+      <div id="preview-pages" class="preview-pages"></div>
+      <div id="preview-empty" class="empty-state preview-empty"><span class="empty-mark" aria-hidden="true">¶</span><h3>See it on the page</h3><p>Compile the saved source to read the real Typst output here.</p></div>
+    </section>
+  </main>
+  <footer class="site-footer"><span>A working copy, thoughtfully kept.</span><span>Typst review</span></footer>
+
+  <dialog id="login-dialog" aria-labelledby="login-title" aria-describedby="login-description">
+    <form id="login-form"><p class="eyebrow">YOUR REVIEW WORKSPACE</p><h2 id="login-title">Welcome back.</h2><p id="login-description">Enter the access token shown by the review server. It stays out of the URL.</p><label for="login-token">Access token</label><input id="login-token" type="password" autocomplete="current-password" required><p id="login-error" class="form-error" role="alert" hidden></p><button id="login-submit" class="button-primary" type="submit">Open workspace</button></form>
+  </dialog>
+</body>
+</html>

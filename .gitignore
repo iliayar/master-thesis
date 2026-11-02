@@ -1,3 +1,7 @@
 # Nix
 .direnv
 result
+
+# Python web app
+__pycache__/
+*.pyc
