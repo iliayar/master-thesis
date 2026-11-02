@@ -5,7 +5,7 @@ import argparse
 import contextlib
 import hashlib
 import hmac
-import http.cookies
+import ipaddress
 import json
 import mimetypes
 import os
@@ -18,7 +18,6 @@ import subprocess
 import signal
 import tempfile
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -155,12 +154,10 @@ def add_answer(source, answer):
 
 
 class ReviewStore:
-    def __init__(self, root, token):
+    def __init__(self, root):
         self.root = Path(root).resolve(strict=True)
-        self.token = token.encode("utf-8")
         self.lock = threading.RLock()
         self.compile_lock = threading.Lock()
-        self.sessions = {}
         self.previews = {}
         self.temp = tempfile.TemporaryDirectory(prefix="typst-review-")
         self.root_fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -394,8 +391,9 @@ class ReviewServer(ThreadingHTTPServer):
     block_on_close = True
     allow_reuse_address = True
 
-    def __init__(self, address, store):
+    def __init__(self, address, store, allowed_networks):
         self.store = store
+        self.allowed_networks = tuple(allowed_networks)
         self.static_root = Path(__file__).resolve().parent
         super().__init__(address, ReviewHandler)
 
@@ -409,7 +407,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         self.connection.settimeout(15)
 
     def log_message(self, format_, *args):
-        # Never log request URLs or tokens from malformed client requests.
+        # Never log request URLs from malformed client requests.
         pass
 
     def headers_for(self, status, content_type, length):
@@ -425,27 +423,22 @@ class ReviewHandler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.close_connection = True
 
-    def json_response(self, status, payload, cookie=None):
+    def json_response(self, status, payload):
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.headers_for(status, "application/json; charset=utf-8", len(data))
-        if cookie:
-            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(data)
 
     def authorize(self):
-        cookie = http.cookies.SimpleCookie()
+        """Allow only clients whose source address is in a configured network."""
         try:
-            cookie.load(self.headers.get("Cookie", ""))
-            session = cookie.get("review_session")
-            key = session.value if session else ""
-        except http.cookies.CookieError:
-            key = ""
-        with self.server.store.lock:
-            expiry = self.server.store.sessions.get(key, 0)
-            if expiry < time.monotonic():
-                self.server.store.sessions.pop(key, None)
-                raise APIError(401, "Login required.")
+            address = ipaddress.ip_address(self.client_address[0].split("%", 1)[0])
+        except ValueError as error:
+            raise APIError(403, "Client address is not allowed.") from error
+        if address.version == 6 and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        if not any(address in network for network in self.server.allowed_networks):
+            raise APIError(403, "Client address is not allowed.")
 
     def check_origin(self):
         host = self.headers.get("Host", "")
@@ -519,30 +512,10 @@ class ReviewHandler(BaseHTTPRequestHandler):
             request = urlsplit(self.path)
             path = request.path
             store = self.server.store
+            self.authorize()
             if write:
                 self.check_origin()
-                if path != "/api/login":
-                    self.authorize()
                 data = self.body()
-                if path == "/api/login":
-                    supplied = data.get("token")
-                    if not isinstance(supplied, str):
-                        raise APIError(400, "Token must be a string.")
-                    try:
-                        supplied_bytes = supplied.encode("utf-8")
-                    except UnicodeEncodeError as error:
-                        raise APIError(400, "Token must be valid Unicode.") from error
-                    if not hmac.compare_digest(supplied_bytes, store.token):
-                        raise APIError(401, "Invalid token.")
-                    session = secrets.token_urlsafe(32)
-                    now = time.monotonic()
-                    with store.lock:
-                        store.sessions = {key: expiry for key, expiry in store.sessions.items() if expiry > now}
-                        if len(store.sessions) >= 128:
-                            store.sessions.pop(next(iter(store.sessions)))
-                        store.sessions[session] = now + 86400
-                    self.json_response(200, {"ok": True}, f"review_session={session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400")
-                    return
                 if path == "/api/file":
                     result = store.save(data.get("path"), data.get("content"), data.get("version"))
                 elif path == "/api/compile":
@@ -560,7 +533,6 @@ class ReviewHandler(BaseHTTPRequestHandler):
                         result = store.answer(match.group(1), data.get("answer"), data.get("version"))
                 self.json_response(200, result)
             elif path.startswith("/api/"):
-                self.authorize()
                 if path == "/api/state":
                     result = store.state()
                 elif path == "/api/file":
@@ -573,7 +545,6 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     raise APIError(404, "Unknown API endpoint.")
                 self.json_response(200, result)
             elif path.startswith("/preview/"):
-                self.authorize()
                 match = re.fullmatch(r"/preview/([a-f0-9]{32})/(document\.pdf|page-[1-9][0-9]*\.svg)", path)
                 if not match:
                     raise APIError(404, "Unknown preview.")
@@ -617,14 +588,15 @@ def main():
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Port (default: 8765)")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="Repository containing plan.typ and issues/")
-    parser.add_argument("--token", default=os.environ.get("REVIEW_TOKEN"), help="Login token (default: REVIEW_TOKEN or a generated token)")
+    parser.add_argument("--allow", action="append", metavar="CIDR", type=ipaddress.ip_network,
+                        help="Client network allowed to use the app; repeatable (default: loopback only)")
     args = parser.parse_args()
-    token = args.token or secrets.token_urlsafe(24)
-    store = ReviewStore(args.root, token)
+    allowed = args.allow or [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("::1/128")]
+    store = ReviewStore(args.root)
     try:
-        server = ReviewServer((args.host, args.port), store)
+        server = ReviewServer((args.host, args.port), store, allowed)
         print(f"Review app: http://{args.host}:{server.server_port}", flush=True)
-        print(f"Login token: {token}", flush=True)
+        print("Allowed clients: " + ", ".join(str(network) for network in allowed), flush=True)
         if args.host not in ("127.0.0.1", "localhost", "::1"):
             print("Warning: plain HTTP; use only on a trusted network or private VPN.", flush=True)
         try:

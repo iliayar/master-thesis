@@ -1,5 +1,4 @@
 """HTTP regression checks; all writes use an isolated temporary workspace."""
-import http.cookiejar
 import json
 import os
 from pathlib import Path
@@ -22,6 +21,40 @@ except ImportError:
     import server as review_server
 
 
+def start_server(root, *arguments):
+    """Start an isolated server process; return (process, base URL)."""
+    process = subprocess.Popen(
+        [sys.executable, str(Path(__file__).with_name("server.py")),
+         "--root", str(root), "--port", "0", *arguments],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+    )
+    deadline = time.monotonic() + 10
+    startup = []
+    while time.monotonic() < deadline:
+        if not select.select([process.stdout], [], [], 0.2)[0]:
+            continue
+        line = process.stdout.readline()
+        startup.append(line)
+        match = re.search(r"http://127\.0\.0\.1:(\d+)", line)
+        if match:
+            return process, match.group(0)
+        if process.poll() is not None:
+            break
+    stop_server(process)
+    raise RuntimeError("Server did not start: " + "".join(startup))
+
+
+def stop_server(process):
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+    process.stdout.close()
+
+
 class ReviewServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,38 +62,10 @@ class ReviewServerTests(unittest.TestCase):
         cls.root = Path(cls.workspace.name)
         (cls.root / "issues").mkdir()
         (cls.root / "plan.typ").write_text("Initial document\n", encoding="utf-8")
-        cls.process = subprocess.Popen(
-            [sys.executable, str(Path(__file__).with_name("server.py")),
-             "--root", str(cls.root), "--port", "0", "--token", "test-secret"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-            env={**os.environ, "PYTHONUNBUFFERED": "1"},
-        )
+        # Default allowlist is loopback only, which covers this test client.
+        cls.process, cls.base = start_server(cls.root)
         cls.addClassCleanup(cls.workspace.cleanup)
-        cls.addClassCleanup(cls.stop_server)
-        deadline = time.monotonic() + 10
-        startup = []
-        while time.monotonic() < deadline:
-            if not select.select([cls.process.stdout], [], [], 0.2)[0]:
-                continue
-            line = cls.process.stdout.readline()
-            startup.append(line)
-            match = re.search(r"http://127\.0\.0\.1:(\d+)", line)
-            if match:
-                cls.base = match.group(0)
-                return
-            if cls.process.poll() is not None:
-                break
-        raise RuntimeError("Server did not start: " + "".join(startup))
-
-    @classmethod
-    def stop_server(cls):
-        cls.process.terminate()
-        try:
-            cls.process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            cls.process.kill()
-            cls.process.wait()
-        cls.process.stdout.close()
+        cls.addClassCleanup(stop_server, cls.process)
 
     def setUp(self):
         (self.root / "plan.typ").write_text(
@@ -74,9 +79,7 @@ class ReviewServerTests(unittest.TestCase):
             '  #answer[]\n]\n', encoding="utf-8")
         (self.root / "issues/R1.2.typ").write_text(
             '#let history(options, answer, followup) = [Closed.]\n', encoding="utf-8")
-        self.client = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        self.request("/api/login", {"token": "test-secret"})
+        self.client = urllib.request.build_opener()
         self.assertEqual(self.request("/api/state")[0], 200)
 
     def request(self, route, data=None, *, client=None, origin=None, timeout=5):
@@ -90,10 +93,7 @@ class ReviewServerTests(unittest.TestCase):
         with response:
             return response.status, json.loads(response.read())
 
-    def test_authentication_and_cross_origin_writes(self):
-        anonymous = urllib.request.build_opener()
-        self.assertEqual(self.request("/api/state", client=anonymous)[0], 401)
-        self.assertEqual(self.request("/api/login", {"token": "wrong"}, client=anonymous)[0], 401)
+    def test_cross_origin_writes_are_rejected(self):
         status, file = self.request("/api/file?path=plan.typ")
         self.assertEqual(status, 200)
         for origin in ("https://untrusted.example", "null", self.base + ".untrusted"):
@@ -161,10 +161,6 @@ class ReviewServerTests(unittest.TestCase):
         self.assertIn(status, (400, 403, 409))
 
     def test_issue_preview_access_and_ids_are_confined(self):
-        anonymous = urllib.request.build_opener()
-        self.assertEqual(self.request("/api/issues/R1.1/preview", {}, client=anonymous)[0], 401)
-        self.assertEqual(self.request("/preview/" + "0" * 32 + "/page-1.svg",
-                                      client=anonymous)[0], 401)
         self.assertEqual(self.request("/api/issues/R1.1/preview", {},
                                       origin="https://untrusted.example")[0], 403)
         for identity in ("..", "%2e%2e", "R1.404", "R1.1%2F..", "bad!"):
@@ -257,6 +253,33 @@ class ReviewServerTests(unittest.TestCase):
             self.assertIn(b"#a143bd", response.read())
 
 
+class ClientAddressAllowlistTests(unittest.TestCase):
+    def test_clients_outside_allowed_networks_cannot_read_or_write(self):
+        workspace = tempfile.TemporaryDirectory(prefix="review-allowlist-tests-")
+        self.addCleanup(workspace.cleanup)
+        root = Path(workspace.name)
+        (root / "issues").mkdir()
+        (root / "plan.typ").write_text("Private document\n", encoding="utf-8")
+        # The loopback test client is deliberately outside this documentation network.
+        process, base = start_server(root, "--allow", "192.0.2.0/24")
+        self.addCleanup(stop_server, process)
+        client = urllib.request.build_opener()
+        for route, body in (("/", None), ("/app.js", None), ("/api/state", None),
+                            ("/api/file?path=plan.typ", None),
+                            ("/api/file", {"path": "plan.typ", "content": "changed", "version": "0" * 64}),
+                            ("/api/compile", {})):
+            with self.subTest(route=route):
+                request = urllib.request.Request(base + route,
+                    data=None if body is None else json.dumps(body).encode(),
+                    headers={"Content-Type": "application/json", "Origin": base})
+                with self.assertRaises(urllib.error.HTTPError) as raised:
+                    client.open(request, timeout=5)
+                with raised.exception as response:
+                    self.assertEqual(response.status, 403)
+                    self.assertNotIn(b"Private document", response.read())
+        self.assertEqual((root / "plan.typ").read_text(encoding="utf-8"), "Private document\n")
+
+
 class ReviewStoreCompileTests(unittest.TestCase):
     def setUp(self):
         workspace = tempfile.TemporaryDirectory(prefix="review-compile-tests-")
@@ -266,7 +289,7 @@ class ReviewStoreCompileTests(unittest.TestCase):
         (self.root / "plan.typ").write_text("Document\n", encoding="utf-8")
         (self.root / "issues/R1.1.typ").write_text(
             "#let history(options, answer, followup) = [History.]\n", encoding="utf-8")
-        self.store = review_server.ReviewStore(self.root, "secret")
+        self.store = review_server.ReviewStore(self.root)
         self.addCleanup(self.store.close)
 
     @staticmethod

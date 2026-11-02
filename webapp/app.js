@@ -44,12 +44,6 @@
     }
   }
 
-  function openLogin() {
-    $('connection-label').textContent = 'Sign-in required';
-    if (!$('login-dialog').open) $('login-dialog').showModal();
-    $('login-token').focus();
-  }
-
   async function api(path, options = {}) {
     let response;
     try {
@@ -65,7 +59,6 @@
     try { data = await response.json(); }
     catch { throw new Error(`The server returned an unreadable response (${response.status}). Your drafts are unchanged.`); }
     if (!response.ok) {
-      if (response.status === 401 && path !== '/api/login') openLogin();
       const error = new Error(data.error || `Request failed (${response.status}).`);
       error.status = response.status;
       throw error;
@@ -348,12 +341,10 @@
       updateControls();
     } catch (error) {
       $('loading').hidden = true;
-      if (error.status !== 401) {
-        if (state.ready) notice(error.message, true);
-        else {
-          $('load-error').hidden = false;
-          $('load-error-text').textContent = error.message;
-        }
+      if (state.ready) notice(error.message, true);
+      else {
+        $('load-error').hidden = false;
+        $('load-error-text').textContent = error.message;
       }
     }
   }
@@ -498,26 +489,6 @@
     }
   }
 
-  $('login-dialog').addEventListener('cancel', (event) => event.preventDefault());
-  $('login-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    $('login-submit').disabled = true;
-    $('login-submit').textContent = 'Opening…';
-    $('login-error').hidden = true;
-    try {
-      await post('/api/login', { token: $('login-token').value });
-      $('login-token').value = '';
-      $('login-dialog').close();
-      await loadState();
-    } catch (error) {
-      $('login-error').textContent = error.status === 401 ? 'That token was not accepted. Check the server token and try again.' : error.message;
-      $('login-error').hidden = false;
-    } finally {
-      $('login-submit').disabled = false;
-      $('login-submit').textContent = 'Open workspace';
-    }
-  });
-
   for (const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click', () => switchTab(tab.dataset.tab));
   $('retry-load').addEventListener('click', loadState);
   $('document-source').addEventListener('input', () => updateDraft(state.document, $('document-source').value));
@@ -568,7 +539,7 @@
     }
   });
   document.addEventListener('keydown', (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && state.ready && !$('login-dialog').open) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && state.ready) {
       event.preventDefault();
       if (state.tab === 'document') saveFile(state.document.path);
       else if (state.tab === 'issues' && selectedIssue() && !state.answersBusy.has(state.selected)) saveFile(selectedIssue().path);

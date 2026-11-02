@@ -142,14 +142,7 @@ pre { font-family: var(--mono); font-size: .77rem; line-height: 1.8; white-space
 .site-footer { max-width: 1280px; margin: 0 auto; padding: 21px 22px 30px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; color: #777c70; font-size: .7rem; }
 .skip-link { position: fixed; z-index: 30; top: 8px; left: 8px; background: var(--surface); padding: 12px; transform: translateY(-160%); }
 .skip-link:focus { transform: none; }
-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); border: 1px solid #d6d9c9; border-radius: 12px; padding: 30px 24px; background: var(--surface); color: var(--ink); box-shadow: 0 20px 90px #17271730; }
-dialog::backdrop { background: #28322690; backdrop-filter: blur(5px); }
-dialog h2 { font-size: 2.5rem; }
-dialog p:not(.eyebrow) { color: var(--muted); font-size: .9rem; }
-dialog label { display: block; margin-bottom: 7px; font-size: .8rem; font-weight: 600; }
-dialog input { width: 100%; min-height: 48px; }
-dialog button { width: 100%; margin-top: 20px; }
-.form-error, dialog .form-error { font-size: .8rem; color: var(--red); margin: 10px 0 0; }
+.form-error { font-size: .8rem; color: var(--red); margin: 10px 0 0; }
 
 @media (max-width: 390px) {
   .masthead { padding: 29px 18px 23px; }
