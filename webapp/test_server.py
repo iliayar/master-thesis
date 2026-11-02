@@ -88,9 +88,11 @@ class ReviewServerTests(unittest.TestCase):
         self.assertEqual(self.request("/api/login", {"token": "wrong"}, client=anonymous)[0], 401)
         status, file = self.request("/api/file?path=plan.typ")
         self.assertEqual(status, 200)
-        status, _ = self.request("/api/file", {**file, "content": "unauthorized change"},
-                                 origin="https://untrusted.example")
-        self.assertEqual(status, 403)
+        for origin in ("https://untrusted.example", "null", self.base + ".untrusted"):
+            with self.subTest(origin=origin):
+                status, _ = self.request("/api/file", {**file, "content": "unauthorized change"},
+                                         origin=origin)
+                self.assertEqual(status, 403)
         self.assertNotEqual((self.root / "plan.typ").read_text(), "unauthorized change")
 
     def test_stale_save_does_not_overwrite_external_edit(self):
