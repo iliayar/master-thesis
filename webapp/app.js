@@ -2,12 +2,15 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
+  const sourceEditors = new Map(['document-source', 'issue-source'].map(
+    (id) => [id, window.TypstEditor.attach($(id))],
+  ));
   const draftKey = 'typst-review-drafts-v1';
   const state = {
     document: null, issues: [], selected: null, tab: 'document', ready: false,
     filesBusy: new Set(), answersBusy: new Set(), compiling: false,
     drafts: {}, answers: {}, revision: 0, previewRevision: null, previewExpanded: null,
-    storageWarning: false,
+    storageWarning: false, issuePreview: null, issuePreviewGeneration: 0,
   };
 
   try {
@@ -77,7 +80,10 @@
   const currentFile = (path) => path === state.document?.path ? state.document : state.issues.find((issue) => issue.path === path);
 
   function setEditorValue(editor, value) {
-    if (editor.value !== value) editor.value = value;
+    if (editor.value !== value) {
+      editor.value = value;
+      sourceEditors.get(editor.id)?.refresh();
+    }
   }
 
   function updateDraft(file, content) {
@@ -128,6 +134,7 @@
       $('answer-submit').textContent = answerBusy ? 'Submitting…' : 'Submit reply';
       $('answer-status').textContent = answerBusy ? 'Submitting…' : state.answers[issue.id] ? 'Unsent draft' : '';
       $('answer-restriction').textContent = dirty ? 'Save or reload the issue source before replying.' : '';
+      updateIssuePreviewStatus();
     }
     $('compile-button').disabled = state.compiling;
     $('compile-button').textContent = state.compiling ? 'Compiling…' : 'Compile preview';
@@ -179,85 +186,92 @@
     }
   }
 
-  function readableText(source) {
-    return source.replace(/#text\(("(?:[^"\\]|\\.)*")\)/g, (whole, quoted) => {
-      try { return JSON.parse(quoted); } catch { return whole; }
-    }).replace(/(^|\s)\*([^*\n]+)\*(?=\s|$|[.,?!])/g, '$1$2').trim();
+  function updateIssuePreviewStatus() {
+    const issue = selectedIssue();
+    const preview = state.issuePreview;
+    if (!issue || !preview || preview.id !== issue.id) return;
+    const busy = preview.status === 'compiling';
+    $('issue-preview-refresh').disabled = busy;
+    $('issue-preview-refresh').textContent = busy ? 'Compiling…' : preview.status === 'error' ? 'Retry rendering' : 'Refresh rendering';
+    let message = busy
+      ? 'Compiling saved issue history with Typst…'
+      : preview.status === 'error'
+        ? 'Rendering failed. You can still edit the source or reply below, then retry.'
+        : 'Showing the complete saved history, including all replies and follow-ups.';
+    if (preview.version !== issue.version) message = 'This rendering is stale: the saved issue has changed. Refresh to render the latest history.';
+    else if (hasDraft(issue.path)) message += ' Unsaved source edits are not included.';
+    $('issue-preview-status').textContent = message;
   }
 
-  function closingBracket(source, opening) {
-    let depth = 1;
-    let quoted = false;
-    let escaped = false;
-    for (let i = opening + 1; i < source.length; i++) {
-      const char = source[i];
-      if (quoted) {
-        if (escaped) escaped = false;
-        else if (char === '\\') escaped = true;
-        else if (char === '"') quoted = false;
-      } else if (char === '"') quoted = true;
-      else if (char === '[') depth++;
-      else if (char === ']' && --depth === 0) return i;
+  function renderConversation(issue, force = false) {
+    const previous = state.issuePreview;
+    if (!force && previous?.id === issue.id && previous.version === issue.version) {
+      updateIssuePreviewStatus();
+      return;
     }
-    return -1;
-  }
-
-  function conversationParts(content) {
-    const wrapper = /^\s*#let\s+history\s*\([^)]*\)\s*=\s*\[/m.exec(content);
-    let source = content;
-    if (wrapper) {
-      const opening = wrapper.index + wrapper[0].lastIndexOf('[');
-      const end = closingBracket(content, opening);
-      source = content.slice(opening + 1, end === -1 ? undefined : end);
-    }
-    const parts = [];
-    const pattern = /#(options|answer|followup)\s*\[/g;
-    let cursor = 0;
-    let match;
-    while ((match = pattern.exec(source))) {
-      const opening = pattern.lastIndex - 1;
-      const end = closingBracket(source, opening);
-      if (end === -1) break;
-      const before = readableText(source.slice(cursor, match.index));
-      if (before) parts.push({ kind: parts.length ? 'note' : 'question', text: before });
-      const text = readableText(source.slice(opening + 1, end));
-      if (text) parts.push({ kind: match[1], text });
-      cursor = end + 1;
-      pattern.lastIndex = cursor;
-    }
-    const tail = readableText(source.slice(cursor));
-    if (tail) parts.push({ kind: parts.length ? 'note' : 'question', text: tail });
-    return parts;
-  }
-
-  function renderConversation(issue) {
-    const container = $('issue-conversation');
-    container.replaceChildren();
-    const labels = { question: 'Review question', options: 'Suggested directions', answer: 'Author reply', followup: 'Reviewer follow-up', note: 'Review note' };
-    const parts = conversationParts(issue.content);
-    for (const part of parts) {
-      const section = document.createElement('section');
-      section.className = `conversation-entry conversation-${part.kind}`;
-      const heading = document.createElement('h4');
-      heading.textContent = labels[part.kind];
-      const text = document.createElement('div');
-      text.className = 'conversation-text';
-      text.textContent = part.text;
-      section.append(heading, text);
-      container.append(section);
-    }
-    if (!parts.length) {
-      const text = document.createElement('p');
-      text.textContent = 'This issue has no conversation text. The complete Typst source is available below.';
-      container.append(text);
-    }
+    const generation = ++state.issuePreviewGeneration;
+    const preview = { id: issue.id, version: issue.version, status: 'compiling', generation };
+    state.issuePreview = preview;
+    // Never retain another issue's pages, including while its request is pending.
+    $('issue-conversation').replaceChildren();
+    $('issue-preview-error').hidden = true;
+    $('issue-preview-diagnostics').hidden = true;
+    updateIssuePreviewStatus();
+    const current = () => state.issuePreviewGeneration === generation
+      && state.selected === preview.id && selectedIssue()?.version === preview.version;
+    (async () => {
+      try {
+        const result = await post(`/api/issues/${encodeURIComponent(issue.id)}/preview`, { version: preview.version });
+        if (!current()) return;
+        if (result.version !== preview.version) throw new Error('The saved issue changed during rendering. Reload latest and refresh.');
+        if (!Array.isArray(result.pages) || !result.pages.length) throw new Error('Typst returned no issue pages.');
+        const pages = result.pages.map(previewURL);
+        for (const [index, url] of pages.entries()) {
+          const figure = document.createElement('figure');
+          figure.className = 'issue-preview-page';
+          const link = document.createElement('a');
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.title = 'Open typeset issue page for native reading and zoom';
+          const image = document.createElement('img');
+          image.alt = `${issue.id}, complete typeset conversation, page ${index + 1}. Typst source is available below.`;
+          image.addEventListener('error', () => {
+            if (!current()) return;
+            preview.status = 'error';
+            $('issue-preview-error-text').textContent = 'A rendered page could not load or has expired. Retry rendering to get fresh pages.';
+            $('issue-preview-error').hidden = false;
+            updateIssuePreviewStatus();
+          }, { once: true });
+          image.src = url;
+          link.append(image);
+          figure.append(link);
+          $('issue-conversation').append(figure);
+        }
+        preview.status = 'ready';
+        $('issue-preview-diagnostics-text').textContent = result.diagnostics || '';
+        $('issue-preview-diagnostics').hidden = !result.diagnostics;
+      } catch (error) {
+        if (!current()) return;
+        preview.status = 'error';
+        $('issue-preview-error-text').textContent = error.message;
+        $('issue-preview-error').hidden = false;
+      } finally {
+        if (current()) updateIssuePreviewStatus();
+      }
+    })();
   }
 
   function renderIssue() {
     const issue = selectedIssue();
     $('issue-detail').hidden = !issue;
     $('issue-unselected').hidden = Boolean(issue);
-    if (!issue) return;
+    if (!issue) {
+      state.issuePreviewGeneration++;
+      state.issuePreview = null;
+      $('issue-conversation').replaceChildren();
+      return;
+    }
     $('issue-id').textContent = issue.id + (issue.kind ? ` / ${issue.kind}` : '');
     $('issue-status').textContent = issue.status;
     $('issue-status').className = `badge badge-${issue.status}`;
@@ -265,7 +279,7 @@
     $('issue-title').textContent = issue.title || issue.id;
     $('issue-summary').textContent = issue.summary || '';
     $('issue-summary').hidden = !issue.summary;
-    renderConversation(issue);
+    if (state.tab === 'issues') renderConversation(issue);
     setEditorValue($('issue-source'), state.drafts[issue.path]?.content ?? issue.content);
     setEditorValue($('issue-answer'), state.answers[issue.id] || '');
     $('issue-source-label').textContent = issue.path;
@@ -310,6 +324,7 @@
       if (selected) $(`tab-${name}`).setAttribute('aria-current', 'page');
       else $(`tab-${name}`).removeAttribute('aria-current');
     }
+    if (tab === 'issues') renderIssue();
     updateControls();
   }
 
@@ -347,6 +362,7 @@
     const file = currentFile(result.path);
     if (file) Object.assign(file, result);
     state.revision++;
+    if (file && file.path === selectedIssue()?.path) renderConversation(file);
   }
 
   function conflictMessage(error, action) {
@@ -367,7 +383,9 @@
       if (state.drafts[path]?.content === submitted.content) delete state.drafts[path];
       else if (state.drafts[path]) Object.assign(state.drafts[path], { version: result.version, baseContent: result.content });
       persist();
-      notice(`${path} saved. Compile the preview when you are ready to read it.`);
+      notice(path === state.document.path
+        ? `${path} saved. Compile the document preview when you are ready to read it.`
+        : `${path} saved. Its typeset conversation is refreshing.`);
       await loadState();
     } catch (error) {
       notice(conflictMessage(error, 'Save'), true);
@@ -508,6 +526,10 @@
   $('issue-source').addEventListener('input', () => updateDraft(selectedIssue(), $('issue-source').value));
   $('issue-save').addEventListener('click', () => { const issue = selectedIssue(); if (issue) saveFile(issue.path); });
   $('issue-reload').addEventListener('click', () => { const issue = selectedIssue(); if (issue) reloadFile(issue.path); });
+  $('issue-preview-refresh').addEventListener('click', () => {
+    const issue = selectedIssue();
+    if (issue) renderConversation(issue, true);
+  });
   $('issue-answer').addEventListener('input', () => {
     const issue = selectedIssue();
     if (!issue) return;

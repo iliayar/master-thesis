@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#f5f2eb">
   <title>Thesis · Review workspace</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/typst-editor.css">
+  <script src="/typst-editor.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -45,7 +47,13 @@
         </aside>
         <article id="issue-detail" class="issue-detail" hidden>
           <header class="issue-heading"><div class="issue-meta"><span id="issue-id" class="eyebrow"></span><span id="issue-status" class="badge"></span><span id="issue-global" class="badge badge-neutral" hidden>Global</span></div><h3 id="issue-title"></h3><p id="issue-summary" class="issue-summary" hidden></p></header>
-          <div id="issue-conversation" class="conversation"></div>
+          <section class="issue-rendering" aria-label="Typeset issue conversation">
+            <div class="issue-preview-toolbar"><p id="issue-preview-status" class="preview-note" role="status" aria-live="polite">No rendering yet.</p><button id="issue-preview-refresh" class="button-quiet" type="button">Refresh rendering</button></div>
+            <p class="preview-note">Saved history only. Open a page to read or zoom its original SVG.</p>
+            <div id="issue-preview-error" class="compiler-error" role="alert" hidden><h4>Issue rendering unavailable</h4><pre id="issue-preview-error-text"></pre></div>
+            <details id="issue-preview-diagnostics" class="diagnostics" hidden><summary>Issue compiler diagnostics</summary><pre id="issue-preview-diagnostics-text"></pre></details>
+            <div id="issue-conversation" class="issue-preview-pages"></div>
+          </section>
           <form id="answer-form" class="answer-card">
             <div class="answer-heading"><label for="issue-answer">Your reply</label><span id="answer-status" class="save-status" role="status"></span></div>
             <p id="answer-help">Plain text is added to the saved conversation. Existing replies stay intact.</p>

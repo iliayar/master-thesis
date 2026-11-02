@@ -5,13 +5,21 @@ import os
 from pathlib import Path
 import re
 import select
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
+
+try:
+    from . import server as review_server
+except ImportError:
+    import server as review_server
 
 
 class ReviewServerTests(unittest.TestCase):
@@ -71,12 +79,12 @@ class ReviewServerTests(unittest.TestCase):
         self.request("/api/login", {"token": "test-secret"})
         self.assertEqual(self.request("/api/state")[0], 200)
 
-    def request(self, route, data=None, *, client=None, origin=None):
+    def request(self, route, data=None, *, client=None, origin=None, timeout=5):
         request = urllib.request.Request(self.base + route,
             data=None if data is None else json.dumps(data).encode(),
             headers={"Content-Type": "application/json", "Origin": origin or self.base})
         try:
-            response = (client or self.client).open(request, timeout=5)
+            response = (client or self.client).open(request, timeout=timeout)
         except urllib.error.HTTPError as error:
             response = error
         with response:
@@ -151,6 +159,177 @@ class ReviewServerTests(unittest.TestCase):
         status, _ = self.request("/api/issues/R1.2/answer",
                                  {"answer": "New answer", "version": closed["version"]})
         self.assertIn(status, (400, 403, 409))
+
+    def test_issue_preview_access_and_ids_are_confined(self):
+        anonymous = urllib.request.build_opener()
+        self.assertEqual(self.request("/api/issues/R1.1/preview", {}, client=anonymous)[0], 401)
+        self.assertEqual(self.request("/preview/" + "0" * 32 + "/page-1.svg",
+                                      client=anonymous)[0], 401)
+        self.assertEqual(self.request("/api/issues/R1.1/preview", {},
+                                      origin="https://untrusted.example")[0], 403)
+        for identity in ("..", "%2e%2e", "R1.404", "R1.1%2F..", "bad!"):
+            with self.subTest(identity=identity):
+                status, _ = self.request(f"/api/issues/{identity}/preview", {})
+                self.assertIn(status, (400, 404))
+        outside = self.root / "outside.typ"
+        outside.write_text("#panic(\"outside\")", encoding="utf-8")
+        link = self.root / "issues/R1.99.typ"
+        link.symlink_to(outside)
+        try:
+            self.assertIn(self.request("/api/issues/R1.99/preview", {})[0], (400, 404))
+        finally:
+            link.unlink()
+
+    def test_issue_preview_rejects_stale_source_version_before_compiling(self):
+        _, saved = self.request("/api/file?path=issues/R1.1.typ")
+        (self.root / "issues/R1.1.typ").write_text(
+            '#let history(options, answer, followup) = [Updated.]\n', encoding="utf-8")
+        status, result = self.request("/api/issues/R1.1/preview", {"version": saved["version"]})
+        self.assertEqual(status, 409, result)
+        self.assertEqual(self.request("/api/issues/R1.1/preview", {"version": "invalid"})[0], 400)
+
+    @unittest.skipUnless(shutil.which("typst"), "Typst is not installed")
+    def test_issue_svg_is_real_typst_and_isolated_from_document_and_other_issues(self):
+        (self.root / "plan.typ").write_text('#panic("broken full document")\n', encoding="utf-8")
+        (self.root / "issues/R1.2.typ").write_text('#let history( = [broken\n', encoding="utf-8")
+        assets = self.root / "assets"
+        assets.mkdir()
+        diagram = assets / "review-diagram.svg"
+        diagram.write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">'
+            '<circle cx="20" cy="20" r="15" fill="#de7a32"/></svg>', encoding="utf-8")
+        try:
+            (self.root / "issues/R1.1.typ").write_text(
+                '#let history(options, answer, followup) = [\n'
+                ' *Real typesetting*\n'
+                ' $forall x in RR: x^2 >= 0$\n'
+                ' #options[\n+ First choice\n+ Second choice\n]\n'
+                ' #rect(width: 20pt, height: 10pt, fill: rgb("#27ae60"))\n'
+                ' #image("../assets/review-diagram.svg", width: 100%)\n'
+                ' #answer[Original reply.] #followup[Follow-up.] #answer[]\n'
+                ']\n', encoding="utf-8")
+            _, saved = self.request("/api/file?path=issues/R1.1.typ")
+            status, preview = self.request("/api/issues/R1.1/preview",
+                                           {"version": saved["version"]}, timeout=120)
+            self.assertEqual(status, 200, preview)
+            self.assertEqual(preview["version"], saved["version"])
+            self.assertIsInstance(preview["diagnostics"], str)
+            self.assertTrue(preview["pages"])
+            self.assertNotIn("pdf", preview)
+            for page in preview["pages"]:
+                with self.client.open(self.base + page, timeout=5) as response:
+                    svg = response.read()
+                    self.assertEqual(response.headers.get_content_type(), "image/svg+xml")
+                    self.assertIn(b"<svg", svg)
+                    self.assertIn(b"<path", svg)
+                    self.assertIn(b"#27ae60", svg)
+                    self.assertNotIn(b"forall x", svg)
+            status, updated = self.request("/api/issues/R1.1/answer",
+                                           {"answer": "A saved new reply.", "version": saved["version"]})
+            self.assertEqual(status, 200, updated)
+            status, refreshed = self.request("/api/issues/R1.1/preview",
+                                             {"version": updated["version"]}, timeout=120)
+            self.assertEqual(status, 200, refreshed)
+            self.assertEqual(refreshed["version"], updated["version"])
+            self.assertNotEqual(refreshed["version"], preview["version"])
+            status, broken = self.request("/api/issues/R1.2/preview", {}, timeout=120)
+            self.assertEqual(status, 422, broken)
+            status, broken_document = self.request("/api/compile", {}, timeout=120)
+            self.assertEqual(status, 422, broken_document)
+        finally:
+            diagram.unlink()
+            assets.rmdir()
+
+    @unittest.skipUnless(shutil.which("typst"), "Typst is not installed")
+    def test_closed_global_issue_renders_without_document_collapse_rules(self):
+        (self.root / "plan.typ").write_text(
+            '#let issue-statuses = ("R1.2": "closed")\n'
+            '#let global-issues = ("R1.2",)\n'
+            '#panic("document must not be imported")\n', encoding="utf-8")
+        (self.root / "issues/R1.2.typ").write_text(
+            '#let history(options, answer, followup) = [\n'
+            'Closed global history. #answer[Preserved author reply.]\n'
+            '#followup[#rect(width: 17pt, height: 13pt, fill: rgb("#a143bd"))]\n'
+            ']\n', encoding="utf-8")
+        status, preview = self.request("/api/issues/R1.2/preview", {}, timeout=120)
+        self.assertEqual(status, 200, preview)
+        with self.client.open(self.base + preview["pages"][0], timeout=5) as response:
+            self.assertIn(b"#a143bd", response.read())
+
+
+class ReviewStoreCompileTests(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory(prefix="review-compile-tests-")
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        (self.root / "issues").mkdir()
+        (self.root / "plan.typ").write_text("Document\n", encoding="utf-8")
+        (self.root / "issues/R1.1.typ").write_text(
+            "#let history(options, answer, followup) = [History.]\n", encoding="utf-8")
+        self.store = review_server.ReviewStore(self.root, "secret")
+        self.addCleanup(self.store.close)
+
+    @staticmethod
+    def compiler_output(command):
+        output = Path(command[-1].replace("{p}", "1"))
+        output.write_bytes(b"<svg/>" if output.suffix == ".svg" else b"%PDF")
+        return subprocess.CompletedProcess(command, 0)
+
+    def test_issue_changed_during_compilation_never_publishes_stale_pages(self):
+        saved = self.store.read_file("issues/R1.1.typ")
+
+        def compile_and_change(command, **kwargs):
+            result = self.compiler_output(command)
+            (self.root / "issues/R1.1.typ").write_text("External change\n", encoding="utf-8")
+            return result
+
+        with mock.patch.object(review_server.subprocess, "run", side_effect=compile_and_change):
+            with self.assertRaises(review_server.APIError) as raised:
+                self.store.compile(issue_id="R1.1", expected=saved["version"])
+        self.assertEqual(raised.exception.status, 409)
+        self.assertFalse(self.store.previews)
+
+    def test_issue_and_document_compilers_are_serialized_not_rejected(self):
+        entered = threading.Event()
+        release = threading.Event()
+        calls = []
+        results = []
+        failures = []
+
+        def compile_snapshot(command, **kwargs):
+            calls.append(command)
+            if len(calls) == 1:
+                entered.set()
+                if not release.wait(5):
+                    raise RuntimeError("Test did not release the first compiler")
+            return self.compiler_output(command)
+
+        def request_compile(**kwargs):
+            try:
+                results.append(self.store.compile(**kwargs))
+            except Exception as error:
+                failures.append(error)
+
+        with mock.patch.object(review_server.subprocess, "run", side_effect=compile_snapshot):
+            issue = threading.Thread(target=request_compile, kwargs={"issue_id": "R1.1"})
+            document = threading.Thread(target=request_compile)
+            issue.start()
+            try:
+                self.assertTrue(entered.wait(5))
+                document.start()
+                # The first subprocess is blocked; the document must wait, not reject or overlap.
+                document.join(0.05)
+                self.assertTrue(document.is_alive())
+                self.assertEqual(len(calls), 1)
+            finally:
+                release.set()
+                issue.join(5)
+                if document.ident is not None:
+                    document.join(5)
+        self.assertFalse(issue.is_alive())
+        self.assertFalse(document.is_alive())
+        self.assertFalse(failures, failures)
+        self.assertEqual(len(results), 2)
 
 
 if __name__ == "__main__":

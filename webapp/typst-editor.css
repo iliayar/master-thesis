@@ -1,0 +1,127 @@
+/* The readiness marker keeps the native textarea readable if this file is absent. */
+textarea.source-editor { --typst-editor-ready: 1; }
+
+.typst-editor {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  background: var(--surface, #fffefa);
+  --typst-editor-ink: var(--ink, #272b25);
+}
+
+.typst-editor > textarea.typst-editor-input,
+.typst-editor .typst-editor-mirror {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 18px 15px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: .84rem;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.85;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-indent: 0;
+  text-transform: none;
+  text-align: start;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: none;
+  /* Ligatures crossing token boundaries would break overlay alignment. */
+  font-variant-ligatures: none;
+}
+
+.typst-editor > textarea.typst-editor-input {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--typst-editor-ink);
+  caret-color: var(--typst-editor-ink);
+}
+
+.typst-editor.typst-editor-active > textarea.typst-editor-input {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.typst-editor > textarea.typst-editor-input::selection {
+  color: var(--typst-editor-ink);
+  -webkit-text-fill-color: var(--typst-editor-ink);
+  background: #cbdcf1;
+}
+
+.typst-editor > textarea.typst-editor-input::placeholder {
+  color: var(--muted, #686e64);
+  -webkit-text-fill-color: var(--muted, #686e64);
+}
+
+.typst-editor .typst-editor-viewport {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.typst-editor .typst-editor-mirror {
+  display: block;
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  color: var(--typst-editor-ink);
+  background: transparent;
+  transform-origin: top left;
+}
+
+/* Token styles never change metrics: emphasis and headings use color, not weight. */
+.typst-editor .typst-token-comment { color: #697363; }
+.typst-editor .typst-token-string { color: #8b3b24; }
+.typst-editor .typst-token-escape { color: #9b2861; }
+.typst-editor .typst-token-raw { color: #675123; }
+.typst-editor .typst-token-command { color: #245b8c; }
+.typst-editor .typst-token-keyword { color: #754291; }
+.typst-editor .typst-token-heading { color: #8b3b24; }
+.typst-editor .typst-token-delimiter { color: #58667a; }
+.typst-editor .typst-token-number { color: #176b68; }
+.typst-editor .typst-token-emphasis { color: #9b2861; }
+.typst-editor .typst-token-math { color: #754291; }
+
+@media (max-width: 719px) {
+  .typst-editor > textarea.typst-editor-input,
+  .typst-editor .typst-editor-mirror { font-size: 1rem; }
+}
+
+@media (min-width: 720px) {
+  .typst-editor > textarea.typst-editor-input,
+  .typst-editor .typst-editor-mirror { padding: 21px; }
+}
+
+@media (forced-colors: active) {
+  .typst-editor .typst-editor-viewport { display: none; }
+  .typst-editor.typst-editor-active > textarea.typst-editor-input {
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+    caret-color: CanvasText;
+    background: Canvas;
+  }
+  .typst-editor > textarea.typst-editor-input::selection {
+    color: HighlightText;
+    -webkit-text-fill-color: HighlightText;
+    background: Highlight;
+  }
+}
+
+@media print {
+  .typst-editor .typst-editor-viewport { display: none; }
+  .typst-editor.typst-editor-active > textarea.typst-editor-input {
+    color: #000;
+    -webkit-text-fill-color: #000;
+  }
+}

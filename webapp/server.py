@@ -25,7 +25,9 @@ from urllib.parse import parse_qs, urlsplit
 MAX_BODY = 2 * 1024 * 1024
 MAX_SOURCE = 2 * 1024 * 1024
 ISSUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
-STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css"}
+STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
+          "/style.css": "style.css", "/typst-editor.js": "typst-editor.js",
+          "/typst-editor.css": "typst-editor.css"}
 
 
 class APIError(Exception):
@@ -291,9 +293,20 @@ class ReviewStore:
                 else:
                     raise APIError(400, "Compilation assets must not contain symlinks or special files.")
 
-    def compile(self, expanded):
-        if not self.compile_lock.acquire(blocking=False):
-            raise APIError(409, "Another compilation is already running.")
+    def compile(self, expanded=False, issue_id=None, expected=None):
+        issue_path = None
+        if issue_id is not None:
+            if not ISSUE_ID.fullmatch(issue_id):
+                raise APIError(400, "Invalid issue ID.")
+            issue_path = "issues/" + issue_id + ".typ"
+            if expected is not None and (not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected)):
+                raise APIError(400, "Version must be a SHA256 digest.")
+            with self.lock:
+                self.refresh_allowed()
+                self.read_file(issue_path)
+        # Issue auto-loads and full-document requests share one compiler queue.
+        # Waiting rather than rejecting avoids a failed issue load during a document compile.
+        self.compile_lock.acquire()
         work = Path(tempfile.mkdtemp(prefix="compile-", dir=self.temp.name))
         keep = False
         try:
@@ -302,7 +315,10 @@ class ReviewStore:
             (snapshot / "issues").mkdir()
             with self.lock:
                 self.refresh_allowed()
-                files = {path: self.read_file(path) for path in self.allowed}
+                paths = {issue_path} if issue_path else self.allowed
+                files = {path: self.read_file(path) for path in paths}
+                if issue_path and expected is not None and files[issue_path]["version"] != expected:
+                    raise APIError(409, "Saved issue changed before compilation. Reload latest and refresh.")
                 for path, item in files.items():
                     (snapshot / path).write_text(item["content"], encoding="utf-8", newline="")
                 try:
@@ -315,13 +331,21 @@ class ReviewStore:
                         self.copy_assets(assets_fd, snapshot / "assets")
                     finally:
                         os.close(assets_fd)
+            entrypoint = "plan.typ"
+            inputs = ["--input", "expand-closed-issues=" + str(expanded).lower()]
+            formats = (("page-{p}.svg", "svg"), ("document.pdf", "pdf"))
+            if issue_path:
+                entrypoint = "__issue-preview.typ"
+                template = Path(__file__).with_name("issue-preview.typ").read_text(encoding="utf-8")
+                (snapshot / entrypoint).write_text(template, encoding="utf-8")
+                inputs = ["--input", "issue-path=" + issue_path]
+                formats = (("page-{p}.svg", "svg"),)
             output = work / "output"
             output.mkdir()
             diagnostics = []
-            for filename, format_ in (("page-{p}.svg", "svg"), ("document.pdf", "pdf")):
-                command = ["typst", "compile", "--root", str(snapshot), "--input",
-                           "expand-closed-issues=" + str(expanded).lower(), "--format", format_,
-                           str(snapshot / "plan.typ"), str(output / filename)]
+            for filename, format_ in formats:
+                command = ["typst", "compile", "--root", str(snapshot), *inputs, "--format", format_,
+                           str(snapshot / entrypoint), str(output / filename)]
                 # A file-backed log bounds memory even for a very noisy compiler.
                 with tempfile.TemporaryFile() as log:
                     try:
@@ -337,21 +361,28 @@ class ReviewStore:
                     if completed.returncode:
                         raise APIError(422, diagnostic or "Typst compilation failed.")
             pages = sorted(output.glob("page-*.svg"), key=lambda path: int(path.stem[5:]))
-            if not pages or not (output / "document.pdf").is_file():
-                raise APIError(422, "Typst did not produce preview pages and PDF.")
+            if not pages or (not issue_path and not (output / "document.pdf").is_file()):
+                raise APIError(422, "Typst did not produce the requested preview output.")
             with self.lock:
                 self.refresh_allowed()
-                if self.allowed != set(files) or any(self.read_file(path)["version"] != item["version"] for path, item in files.items()):
-                    raise APIError(409, "Saved files changed during compilation. Compile again for a current preview.")
+                if ((not issue_path and self.allowed != set(files))
+                        or any(self.read_file(path)["version"] != item["version"] for path, item in files.items())):
+                    raise APIError(409, "Saved files changed during compilation. Refresh for a current preview.")
                 identity = secrets.token_hex(16)
-                self.previews[identity] = (work, output)
-                while len(self.previews) > 3:
-                    oldest = next(iter(self.previews))
-                    old_work, _ = self.previews.pop(oldest)
+                kind = "issue" if issue_path else "document"
+                self.previews[identity] = (work, output, kind)
+                retained = [key for key, preview in self.previews.items() if preview[2] == kind]
+                for oldest in retained[:-3]:
+                    old_work, _, _ = self.previews.pop(oldest)
                     shutil.rmtree(old_work)
                 keep = True
-            return {"pages": [f"/preview/{identity}/{page.name}" for page in pages],
-                    "pdf": f"/preview/{identity}/document.pdf", "diagnostics": "\n".join(filter(None, diagnostics))}
+            result = {"pages": [f"/preview/{identity}/{page.name}" for page in pages],
+                      "diagnostics": "\n".join(filter(None, diagnostics))}
+            if issue_path:
+                result["version"] = files[issue_path]["version"]
+            else:
+                result["pdf"] = f"/preview/{identity}/document.pdf"
+            return result
         finally:
             if not keep:
                 shutil.rmtree(work, ignore_errors=True)
@@ -520,10 +551,13 @@ class ReviewHandler(BaseHTTPRequestHandler):
                         raise APIError(400, "Expanded must be a boolean.")
                     result = store.compile(expanded)
                 else:
-                    match = re.fullmatch(r"/api/issues/([^/]+)/answer", path)
+                    match = re.fullmatch(r"/api/issues/([^/]+)/(answer|preview)", path)
                     if not match:
                         raise APIError(404, "Unknown API endpoint.")
-                    result = store.answer(match.group(1), data.get("answer"), data.get("version"))
+                    if match.group(2) == "preview":
+                        result = store.compile(issue_id=match.group(1), expected=data.get("version"))
+                    else:
+                        result = store.answer(match.group(1), data.get("answer"), data.get("version"))
                 self.json_response(200, result)
             elif path.startswith("/api/"):
                 self.authorize()
