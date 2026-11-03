@@ -76,14 +76,14 @@
 
 Also we try to tackle the another problem: proofs maintaining. #related("R1.2")[The general idea is propagate source code changes to proof language level and adapting new preconditions and postconditions to old ones as much as possible, thus avoiding the need to modify proofs of all dependent.]
 
-= Design
+= Overview
 
 We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as intermediate verification language#sidenote[There is a bunch of IVL like Dafny, Why3. Viper has better support for heap through permissions]. #related(("R1.3", "R1.4"))[While it's seems more straightforward to translate Cangjie directly to Viper, and give the agent actual Viper code, but it's hard to guarantee that agent will not introduce extra axioms or `inhale` permissions. So it's been decided to introduce additional level, _FormalCangjie_, which is approximately the Cangjie but with additional verification related constructions, such as post(pre)-conditions, predefined axioms.]
 
 #related("R1.4")[
   The whole pipeline than looks like:
   - Cangjie code is translated to FormalCangjie
-  - Agent tries to proof required user statements by editing FormalCangjie
+  - Agent tries to proof required user statements by editing allowed segments of FormalCangjie: invariants, #related("R1.9")[additional post(pre)-conditions], adding asserts.
   - #related("R1.13")[FormalCangjie is tranlated to IVL and runs the verification engine. If engine can't show the satisfiable solution, then agent tries to modify FormalCangjie again with provided diagnostics.]
 
   In this situation we have to rely on correctness of translation of Cangjie to FormalCangjie, soundness of its constructions, axioms and translation to IVL with respect to Cangjie semantics and the correctness of actuall verification backed, i.e. Viper. The formal proofs of translation and soundness are not part of this work. The user will specify the requirements on high level, in Cangjie code and the success of verification pipeline would mean these requirements are met. So the agent will only be able to modify the moving parts of verification related  parts FormalCangjie, i.e. those that are not specified by user and required only for verification engine to finish.
@@ -98,9 +98,9 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 ])
 
 #external-issue("R1.4", kind: "hole", summary: [
-  Trust in both translations, Cangjie-owned requirements, and proof-only edits
-  accepted. Define preservation of protected parts after agent edits and the
-  source/artifact scope and assumptions of the verified claim.
+  Trust and the overview's edit-authority policy accepted; enforcement remains
+  in R1.8/R1.11. Clarify that the guarantee concerns source semantics and whether
+  applying it to an executable assumes compiler/runtime correctness.
 ])
 
 #external-issue("R1.5", kind: "question", summary: [
