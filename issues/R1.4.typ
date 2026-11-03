@@ -59,38 +59,28 @@
   ]
   #answer[In my world the regeneration of FormalCangjie is an absolutely obvious thing.]
   #followup[
-    *Current assessment — clarify the scope of the guarantee.*
-    Accepted at overview level: both translations are trusted; authoritative
-    requirements originate in Cangjie; regeneration is confirmed by the author;
-    and agent edits are limited to allowed verification segments, now explicitly
-    listed as invariants, additional pre/postconditions, and assertions.
-    Together with the protection of user requirements, this states the intended
-    authority policy. R1.3 remains consistent and closed.
+    *Closed at overview level after the prose revisions.*
+    Both translations are explicitly trusted; authoritative requirements
+    originate in Cangjie; regeneration is confirmed by the author; and agent
+    edits are limited to allowed verification segments: invariants, additional
+    pre/postconditions, and assertions, excluding user-owned requirements.
+    The new sidenote makes application of the source-level guarantee to
+    runtime execution conditional on compiler correctness. This resolves the
+    remaining scope question without requiring compiler verification.
+    R1.3 remains consistent and closed.
 
     The earlier request for an enforcement mechanism was too detailed for this
-    overview. This does not establish that the policy is enforced: preservation
-    of executable meaning and user obligations after agent edits remains in
-    R1.11, with ownership protection in R1.8. Regeneration before edits alone
-    is not that guarantee; protected parts must survive the accepted edits.
-    The previously listed regeneration/merge and comparison alternatives remain
-    possible designs, not author-selected mechanisms. Whether additional
-    preconditions can exclude failing inputs remains in R1.9.
+    overview. Closure accepts the stated authority policy, not evidence of its
+    implementation. Preservation of executable meaning and user obligations
+    after edits remains in R1.11, with ownership protection in R1.8.
+    Regeneration before edits alone is not that guarantee; protected parts must
+    survive the accepted edits. The earlier regeneration/merge and comparison
+    alternatives remain possible designs, not author-selected mechanisms.
 
-    *What the remaining scope question means:* the verifier reasons about the
-    translated Cangjie source, not the machine code emitted by the ordinary
-    Cangjie compiler. A compiler bug could turn a correctly verified source
-    function into an executable that violates its contract. This does not
-    require verifying the compiler or adding another implementation task.
-    It only requires stating the limit of the claim.
-
-    Suggested scope statement, not yet an author decision: verification
-    establishes the user requirements for the Cangjie source revision supplied
-    to the pipeline, under the stated semantic and external-contract
-    assumptions. Applying that result to the compiled executable additionally
-    assumes that the compiler and runtime preserve those semantics.
-    A source-level-only claim is also sufficient if explicitly scoped as such.
-    Dependency binding remains in R1.5; “satisfiable solution” versus successful
-    verification remains in R1.13.
+    Generated contracts must not silently narrow the user's claim (R1.9).
+    Dependency assumptions and artifact binding remain in R1.5, translation
+    semantics in R1.11/R1.12, and successful verification rather than a
+    “satisfiable solution” in R1.13. None of those obligations is discharged
+    by closing this overview issue.
   ]
-  #answer[]
 ]

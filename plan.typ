@@ -21,7 +21,7 @@
   "R1.1": "open",
   "R1.2": "open",
   "R1.3": "closed",
-  "R1.4": "open",
+  "R1.4": "closed",
   "R1.5": "open",
   "R1.6": "open",
   "R1.7": "open",
@@ -86,7 +86,7 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
   - Agent tries to proof required user statements by editing allowed segments of FormalCangjie: invariants, #related("R1.9")[additional post(pre)-conditions], adding asserts.
   - #related("R1.13")[FormalCangjie is tranlated to IVL and runs the verification engine. If engine can't show the satisfiable solution, then agent tries to modify FormalCangjie again with provided diagnostics.]
 
-  In this situation we have to rely on correctness of translation of Cangjie to FormalCangjie, soundness of its constructions, axioms and translation to IVL with respect to Cangjie semantics and the correctness of actuall verification backed, i.e. Viper. The formal proofs of translation and soundness are not part of this work. The user will specify the requirements on high level, in Cangjie code and the success of verification pipeline would mean these requirements are met. So the agent will only be able to modify the moving parts of verification related  parts FormalCangjie, i.e. those that are not specified by user and required only for verification engine to finish.
+  In this situation we have to rely on correctness of translation of Cangjie to FormalCangjie, soundness of its constructions, axioms and translation to IVL with respect to Cangjie semantics and the correctness of actuall verification backed, i.e. Viper. The formal proofs of translation and soundness are not part of this work. The user will specify the requirements on high level, in Cangjie code and the success of verification pipeline would mean these requirements are met#sidenote[And will be met in runtime, assuming the compiler is correct]. So the agent will only be able to modify the moving parts of verification related  parts FormalCangjie, i.e. those that are not specified by user and required only for verification engine to finish.
 ]
 
 #related("R1.5")[To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts]#sidenote[#related("R1.5")[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts]].
@@ -98,9 +98,9 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 ])
 
 #external-issue("R1.4", kind: "hole", summary: [
-  Trust and the overview's edit-authority policy accepted; enforcement remains
-  in R1.8/R1.11. Clarify that the guarantee concerns source semantics and whether
-  applying it to an executable assumes compiler/runtime correctness.
+  Trusted translations and verification foundation, Cangjie-owned requirements,
+  and the overview's proof-only edit policy accepted. Runtime application of
+  the guarantee assumes compiler correctness; enforcement is tracked separately.
 ])
 
 #external-issue("R1.5", kind: "question", summary: [
