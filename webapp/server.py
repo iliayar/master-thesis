@@ -26,7 +26,8 @@ MAX_SOURCE = 2 * 1024 * 1024
 ISSUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
 STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/style.css": "style.css", "/typst-editor.js": "typst-editor.js",
-          "/typst-editor.css": "typst-editor.css"}
+          "/typst-editor.css": "typst-editor.css", "/manifest.webmanifest": "manifest.webmanifest",
+          "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png"}
 
 
 class APIError(Exception):
@@ -575,7 +576,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
             if not stat.S_ISREG(info.st_mode):
                 raise APIError(404, "File not found.")
             content_type = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-                            ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".pdf": "application/pdf"}.get(path.suffix, mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+                            ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".pdf": "application/pdf",
+                            ".png": "image/png", ".webmanifest": "application/manifest+json"}.get(path.suffix, mimetypes.guess_type(path.name)[0] or "application/octet-stream")
             self.headers_for(200, content_type, info.st_size)
             if preview and path.suffix == ".pdf":
                 self.send_header("Content-Disposition", 'attachment; filename="document.pdf"')
