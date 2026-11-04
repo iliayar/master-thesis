@@ -89,7 +89,7 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
   In this situation we have to rely on correctness of translation of Cangjie to FormalCangjie, soundness of its constructions, axioms and translation to IVL with respect to Cangjie semantics and the correctness of actuall verification backed, i.e. Viper. The formal proofs of translation and soundness are not part of this work. The user will specify the requirements on high level, in Cangjie code and the success of verification pipeline would mean these requirements are met#sidenote[And will be met in runtime, assuming the compiler is correct]. So the agent will only be able to modify the moving parts of verification related  parts FormalCangjie, i.e. those that are not specified by user and required only for verification engine to finish.
 ]
 
-#related("R1.5")[To correctly propagate and avoid unnecessary reproving both the intermediate and proof language sources need to be distributed along side the library code/artifacts]#sidenote[#related("R1.5")[Those would eliminate the ability to distribute only _shared libraries_ because it may contain changed contracts]].
+#related("R1.5")[When user's code uses some libraries, they may want to use facts#sidenote[The contracts of library's functions] declared in these libraries. The distribution of proofs is out of scope of this work, so statements from external libraries are just treated as axioms, assuming these are already proved for this particular library.]
 
 #external-issue("R1.3", kind: "inconsistency", summary: [
   Agents cannot add or change axioms or introduce unchecked assumptions.
@@ -104,7 +104,9 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 ])
 
 #external-issue("R1.5", kind: "question", summary: [
-  Justify library verification artifacts and their binding to the linked version.
+  Library proofs and their distribution are out of scope; contracts are trusted.
+  Clarify their binding to the dependency version used, exclusion from agent
+  edits, and the trust/reuse obligations when dependencies change.
 ])
 
 == Cangjie subset
