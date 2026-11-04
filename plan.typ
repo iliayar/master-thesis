@@ -22,7 +22,7 @@
   "R1.2": "open",
   "R1.3": "closed",
   "R1.4": "closed",
-  "R1.5": "open",
+  "R1.5": "closed",
   "R1.6": "open",
   "R1.7": "open",
   "R1.8": "open",
@@ -89,7 +89,7 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
   In this situation we have to rely on correctness of translation of Cangjie to FormalCangjie, soundness of its constructions, axioms and translation to IVL with respect to Cangjie semantics and the correctness of actuall verification backed, i.e. Viper. The formal proofs of translation and soundness are not part of this work. The user will specify the requirements on high level, in Cangjie code and the success of verification pipeline would mean these requirements are met#sidenote[And will be met in runtime, assuming the compiler is correct]. So the agent will only be able to modify the moving parts of verification related  parts FormalCangjie, i.e. those that are not specified by user and required only for verification engine to finish.
 ]
 
-#related("R1.5")[When user's code uses some libraries, they may want to use facts#sidenote[The contracts of library's functions] declared in these libraries. The distribution of proofs is out of scope of this work, so statements from external libraries are just treated as axioms, assuming these are already proved for this particular library.]
+#related("R1.5")[When user's code uses some libraries, they may want to use facts#sidenote[The contracts of library's functions] declared in these libraries. The distribution of proofs is out of scope of this work, so statements from external libraries are just treated as axioms, assuming these are already proved for every library version that is available for use.]
 
 #external-issue("R1.3", kind: "inconsistency", summary: [
   Agents cannot add or change axioms or introduce unchecked assumptions.
@@ -104,9 +104,9 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 ])
 
 #external-issue("R1.5", kind: "question", summary: [
-  Library proofs and their distribution are out of scope; contracts are trusted.
-  Clarify their binding to the dependency version used, exclusion from agent
-  edits, and the trust/reuse obligations when dependencies change.
+  Every usable library release is assumed verified against its contracts.
+  Proof distribution and rechecking are out of scope; agent authority, caller
+  obligations, and proof reuse remain governed by their existing review issues.
 ])
 
 == Cangjie subset

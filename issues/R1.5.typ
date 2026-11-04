@@ -44,5 +44,29 @@
     permissions before relying on its postcondition for that call. Trusting
     the library body does not discharge the caller's obligations.
   ]
-  #answer[]
+  #answer[If user can use library (i.e. it has some release (tag/version), then this library must have been already checked before release is created]
+  #followup[
+    *Closed at overview level.*
+    The answer specifies verification before release, and the revised prose
+    explicitly assumes the contracts have been proved for every library
+    version available for use. This covers each usable release, including an
+    updated dependency, rather than relying on a proof of an older version.
+    Library conformance is a trusted premise of consumer verification;
+    distributing and rechecking library proofs remains outside scope.
+    A tag/version alone is not evidence of verification: the accepted premise
+    is the stated release policy, not a claim about arbitrary tagged libraries.
+
+    The existing R1.3 prohibition on agent-introduced assumptions and R1.4
+    proof-only edit policy continue to apply. Trusting released contracts does
+    not authorize the agent to edit them or substitute dependencies to complete
+    a proof. Those closed decisions remain consistent with this revision.
+
+    This closes the library-artifact and overview trust question, not the
+    separate consumer-verification obligations. A correctly verified new
+    library release does not by itself preserve an old caller proof if its
+    contract changes; invalidation and reuse remain in R1.2/R1.13. Establishing
+    preconditions and required permissions before using a callee's
+    postcondition remains in R1.9. No proof-distribution mechanism or additional
+    source representation is required by the accepted scope.
+  ]
 ]
