@@ -392,9 +392,11 @@ class ReviewServer(ThreadingHTTPServer):
     block_on_close = True
     allow_reuse_address = True
 
-    def __init__(self, address, store, allowed_networks):
+    def __init__(self, address, store, allowed_networks, public_hosts=()):
         self.store = store
         self.allowed_networks = tuple(allowed_networks)
+        # (hostname, port) pairs a reverse proxy serves this app under.
+        self.public_hosts = frozenset(public_hosts)
         self.static_root = Path(__file__).resolve().parent
         super().__init__(address, ReviewHandler)
 
@@ -454,7 +456,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
             port = parsed_host.port or 80
         except ValueError as error:
             raise APIError(403, "Invalid request host.") from error
-        if port != bound_port or (bound_host not in ("0.0.0.0", "::") and parsed_host.hostname not in permitted_hosts):
+        served_directly = port == bound_port and (bound_host in ("0.0.0.0", "::") or parsed_host.hostname in permitted_hosts)
+        if not served_directly and (parsed_host.hostname, port) not in self.server.public_hosts:
             raise APIError(403, "Request host does not match this server.")
         origin = self.headers.get("Origin")
         if origin:
@@ -585,6 +588,18 @@ class ReviewHandler(BaseHTTPRequestHandler):
             shutil.copyfileobj(stream, self.wfile)
 
 
+def public_host(value):
+    """Parse a reverse-proxy HOST[:PORT]; the port defaults to 80."""
+    parsed = urlsplit("http://" + value)
+    try:
+        port = parsed.port or 80
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"invalid host: {value}") from error
+    if not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+        raise argparse.ArgumentTypeError(f"invalid host: {value}")
+    return parsed.hostname, port
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
@@ -592,12 +607,17 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="Repository containing plan.typ and issues/")
     parser.add_argument("--allow", action="append", metavar="CIDR", type=ipaddress.ip_network,
                         help="Client network allowed to use the app; repeatable (default: loopback only)")
+    parser.add_argument("--public-host", action="append", default=[], metavar="HOST[:PORT]", type=public_host,
+                        help="Name a reverse proxy serves the app under (port defaults to 80); repeatable. "
+                             "The proxy must preserve the Host header and restrict clients itself.")
     args = parser.parse_args()
     allowed = args.allow or [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("::1/128")]
     store = ReviewStore(args.root)
     try:
-        server = ReviewServer((args.host, args.port), store, allowed)
+        server = ReviewServer((args.host, args.port), store, allowed, args.public_host)
         print(f"Review app: http://{args.host}:{server.server_port}", flush=True)
+        for name, port in args.public_host:
+            print(f"Public URL: http://{name}" + ("" if port == 80 else f":{port}"), flush=True)
         print("Allowed clients: " + ", ".join(str(network) for network in allowed), flush=True)
         if args.host not in ("127.0.0.1", "localhost", "::1"):
             print("Warning: plain HTTP; use only on a trusted network or private VPN.", flush=True)

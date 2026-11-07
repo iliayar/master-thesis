@@ -280,6 +280,41 @@ class ClientAddressAllowlistTests(unittest.TestCase):
         self.assertEqual((root / "plan.typ").read_text(encoding="utf-8"), "Private document\n")
 
 
+class ReverseProxyHostTests(unittest.TestCase):
+    def test_writes_accept_only_configured_proxy_hosts(self):
+        workspace = tempfile.TemporaryDirectory(prefix="review-proxy-tests-")
+        self.addCleanup(workspace.cleanup)
+        root = Path(workspace.name)
+        (root / "issues").mkdir()
+        (root / "plan.typ").write_text("Proxied document\n", encoding="utf-8")
+        process, base = start_server(root, "--public-host", "review.example.test")
+        self.addCleanup(stop_server, process)
+        client = urllib.request.build_opener()
+
+        def save(host, content, version):
+            # A reverse proxy forwards the browser's Host and Origin unchanged.
+            request = urllib.request.Request(base + "/api/file",
+                data=json.dumps({"path": "plan.typ", "content": content, "version": version}).encode(),
+                headers={"Content-Type": "application/json", "Host": host, "Origin": "http://" + host})
+            try:
+                response = client.open(request, timeout=5)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                return response.status, json.loads(response.read())
+
+        with client.open(base + "/api/file?path=plan.typ", timeout=5) as response:
+            version = json.loads(response.read())["version"]
+        for host in ("other.example.test", "review.example.test:8080", "review.example.test.evil"):
+            with self.subTest(host=host):
+                self.assertEqual(save(host, "rejected", version)[0], 403)
+        self.assertEqual((root / "plan.typ").read_text(encoding="utf-8"), "Proxied document\n")
+        status, saved = save("review.example.test", "Saved through proxy\n", version)
+        self.assertEqual(status, 200, saved)
+        self.assertEqual((root / "plan.typ").read_text(encoding="utf-8"), "Saved through proxy\n")
+
+
+
 class ReviewStoreCompileTests(unittest.TestCase):
     def setUp(self):
         workspace = tempfile.TemporaryDirectory(prefix="review-compile-tests-")
