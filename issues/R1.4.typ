@@ -92,8 +92,8 @@
     mandatory guarantee, and the prior recommendation to require range-safety
     proofs was not selected.
 
-    Concrete source integer types and widths remain to be specified in R1.6,
-    and faithful encoding of their wrapping operations remains in R1.12.
+    The subset now selects signed and unsigned 64-bit and 32-bit source
+    integers. Faithful encoding of their wrapping operations remains in R1.12.
     Mandatory source annotations are part of the admitted subset, not an
     agent permission to change the program's arithmetic policy. The earlier
     merge/comparison alternatives and other enforcement obligations remain

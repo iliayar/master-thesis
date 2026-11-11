@@ -13,5 +13,18 @@
     + Allow inferred public contracts only as proposals requiring explicit user
       approval before they become part of the verified claim.
   ]
+  #followup[
+    *Trusted packages: distinguish body verification from call obligations.*
+    The revised subset lets the user specify that package contracts “skip
+    verification stage”. The experimental trust decision in R1.3 remains
+    accepted; clarify what is skipped. Trust may replace proving that the
+    package implementation satisfies its contract. It must not remove the
+    obligation for a verified caller to establish the callee's preconditions
+    and required permissions before relying on its postcondition.
+    For example, trusting a function with `requires x > 0` does not authorize
+    a verified caller to invoke it with `x = 0`. The opt-out remains user-owned,
+    not a repair action the agent can take. This clarifies the already accepted
+    trust boundary rather than requiring proof of the unsupported package.
+  ]
   #answer[]
 ]

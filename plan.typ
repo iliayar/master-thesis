@@ -113,7 +113,7 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 
 Off-course supporting all Cangjie features is a huge work, so this work is
 focused on small subset: #related("R1.6")[
-- #related(("R1.4", "R1.12"))[`Int`, `UInt` for signed and unsigned numbers. Arithmetic operations with wrapped overflow, thus requires `@OverflowWrapping` annotation on functions that performs arithmetic operations]. Also `Bool`
+- #related(("R1.4", "R1.12"))[`Int64`, `UInt64` for signed and unsigned 64-bit integers, similarly 32-bit integers. Arithmetic operations with wrapped overflow, thus requires `@OverflowWrapping` annotation on functions that performs arithmetic operations]. Also `Bool`
 - #related("R1.7")[Class types with regular Cangjie semantics, no inheritance except direct
   interfaces implementation, no default implementations in interfaces.]
 - Struct types with regular Cangjie semantics, i.e. copy, mutability,
@@ -121,19 +121,20 @@ focused on small subset: #related("R1.6")[
 - Enum types with regular immutable Cangjie semantics.
 - Top-level functions with regular Cangjie semantics, e.g. recursion allowed.
   Regular constructions like `if`, `let`/`var`, `while`, `for`, `match`.
+- Constructors and methods would be translated to regular functions, preserving original semantics. Additional struct/class initialization construction must be introduced.
 
 Each package is verified independently. If package contains unsupported
 constructions then it can't be automatically verified: the user should write
-proofs themselves in FormalCangjie #related("R1.3")[or explicitly provide axioms for this
-package in original Cangjie code.]
+proofs themselves in FormalCangjie #related(("R1.3", "R1.9"))[or explicitly specify that
+contracts for this package should skip verification stage.]
 ]
 
 #related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include ]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
 
 #external-issue("R1.6", kind: "hole", summary: [
-  Wrapping overflow and the expanded control-flow list accepted. Specify
-  concrete integer widths, remaining executable boundaries, and the meaning
-  of manual proofs for unsupported constructs.
+  Integer widths, wrapping, control flow, constructors, and methods accepted.
+  Specify exception-construct support and how a manual proof can cover
+  unsupported source semantics; trusted-package call obligations stay in R1.9.
 ])
 
 #external-issue("R1.7", kind: "question", summary: [
@@ -159,7 +160,8 @@ FormalCangjie will additional have compared to Cangjie:
 ])
 
 #external-issue("R1.9", kind: "hole", summary: [
-  Prevent generated contracts from weakening or evading the user's claim.
+  Prevent generated contracts from changing the user's claim; trusting package
+  implementations must not skip their callers' precondition/permission checks.
 ])
 
 #external-issue("R1.10", kind: "question", summary: [
