@@ -20,8 +20,8 @@
 #let issue-statuses = (
   "R1.1": "open",
   "R1.2": "open",
-  "R1.3": "open",
-  "R1.4": "open",
+  "R1.3": "closed",
+  "R1.4": "closed",
   "R1.5": "closed",
   "R1.6": "open",
   "R1.7": "open",
@@ -92,15 +92,15 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 #related("R1.5")[When user's code uses some libraries, they may want to use facts#sidenote[The contracts of library's functions] declared in these libraries. The distribution of proofs is out of scope of this work, so statements from external libraries are just treated as axioms, assuming these are already proved for every library version that is available for use.]
 
 #external-issue("R1.3", kind: "inconsistency", summary: [
-  Agent-authored assumptions remain forbidden. Reconcile user axioms for
-  unsupported packages with the predefined-only trust claim and distinguish
-  conditional consumer proofs from verified package implementations.
+  Agent-authored assumptions remain forbidden. Early experiments explicitly
+  allow user-owned contracts for unverified packages; dependent proofs are
+  conditional on these trusted assumptions.
 ])
 
 #external-issue("R1.4", kind: "hole", summary: [
-  Edit-authority policy accepted. The unbounded-integer subset conflicts with
-  the executable guarantee: compiler correctness does not account for omitted
-  overflow. State range obligations, modeled overflow, or a restricted claim.
+  Source wrapping arithmetic with mandatory `@OverflowWrapping` resolves the
+  unbounded-model conflict. Compiler correctness remains trusted; concrete
+  widths, encoding, and enforcement are tracked in their existing issues.
 ])
 
 #external-issue("R1.5", kind: "question", summary: [
@@ -113,13 +113,14 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 
 Off-course supporting all Cangjie features is a huge work, so this work is
 focused on small subset: #related("R1.6")[
-- #related(("R1.4", "R1.12"))[`Int`, `UInt` as infinite integer signed and unsigned numbers, i.e. without
-  overflow semantics.] Also `Bool`
+- #related(("R1.4", "R1.12"))[`Int`, `UInt` for signed and unsigned numbers. Arithmetic operations with wrapped overflow, thus requires `@OverflowWrapping` annotation on functions that performs arithmetic operations]. Also `Bool`
 - #related("R1.7")[Class types with regular Cangjie semantics, no inheritance except direct
   interfaces implementation, no default implementations in interfaces.]
-- Struct types with regular Cangjie semantics, i.e. copy, mutability, with
-  fields of primitive, value or class types.
+- Struct types with regular Cangjie semantics, i.e. copy, mutability,
+  with fields of primitive, value or class types.
+- Enum types with regular immutable Cangjie semantics.
 - Top-level functions with regular Cangjie semantics, e.g. recursion allowed.
+  Regular constructions like `if`, `let`/`var`, `while`, `for`, `match`.
 
 Each package is verified independently. If package contains unsupported
 constructions then it can't be automatically verified: the user should write
@@ -127,16 +128,17 @@ proofs themselves in FormalCangjie #related("R1.3")[or explicitly provide axioms
 package in original Cangjie code.]
 ]
 
-#related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include classes]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
+#related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include ]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
 
 #external-issue("R1.6", kind: "hole", summary: [
-  Reconcile unbounded arithmetic with Cangjie; bound executable constructs and
-  distinguish manual proofs of supported code from trusted unsupported packages.
+  Wrapping overflow and the expanded control-flow list accepted. Specify
+  concrete integer widths, remaining executable boundaries, and the meaning
+  of manual proofs for unsupported constructs.
 ])
 
 #external-issue("R1.7", kind: "question", summary: [
-  Classes are listed in the subset but also deferred to a second iteration.
-  Align the deliverable boundary and retain explicit library/dispatch scope.
+  Classes are included in the subset; the second-iteration clause now names
+  no feature. Clarify iteration commitments and library/dispatch scope.
 ])
 
 == Intermediate Cangjie dialect
@@ -150,7 +152,7 @@ FormalCangjie will additional have compared to Cangjie:
 - #related("R1.3")[Sound set of predefined axioms with respect to Cangjie semantics]
 - #related(("R1.9", "R1.10"))[Functions preconditions, postconditions, classes invariants.]
 
- #related("R1.3")[Agent must not be able to introduce new axioms or other kinds of assumptions. Proofs will be done only with predefined and constructions, which are sound with respect to Cangjie language semantics. These ideally should be proved separately, but this is not a scope of actual work and remains a trusted base.]
+ #related("R1.3")[Agent must not be able to introduce new axioms or other kinds of assumptions. Proofs will be done only with predefined and constructions, which are sound with respect to Cangjie language semantics. These ideally should be proved separately, but this is not a scope of actual work and remains a trusted base. Additionally in the first version user's will be able to add custom axioms in Cangjie code, i.e. contracts for packages that would not be verified, to cover unsupported language features.]
 
 #external-issue("R1.8", kind: "hole", summary: [
   Define specification ownership and preserve it across source changes.

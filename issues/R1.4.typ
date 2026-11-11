@@ -59,15 +59,15 @@
   ]
   #answer[In my world the regeneration of FormalCangjie is an absolutely obvious thing.]
   #followup[
-    *Previously closed at overview level; reopened for the arithmetic conflict.*
+    *Closed again after choosing source-level wrapping overflow.*
     Both translations are explicitly trusted; authoritative requirements
     originate in Cangjie; regeneration is confirmed by the author; and agent
     edits are limited to allowed verification segments: invariants, additional
     pre/postconditions, and assertions, excluding user-owned requirements.
     The compiler-correctness sidenote resolved the earlier scope question
-    without requiring compiler verification. At that review, R1.3 also
-    remained consistent and closed; it is now separately reopened for the
-    user-axiom policy.
+    without requiring compiler verification. The later arithmetic and user-axiom
+    revisions reopened this issue and R1.3; their overview conflicts are now
+    resolved by the explicit wrapping and experimental trust policies.
 
     The earlier request for an enforcement mechanism was too detailed for this
     overview. The earlier closure accepted the stated authority policy, not
@@ -83,18 +83,20 @@
     “satisfiable solution” in R1.13. The earlier overview closure did not
     discharge any of those obligations.
 
-    The revised subset now assigns unbounded, no-overflow semantics to `Int`
-    and `UInt`, while the Overview still transfers verification results to
-    Cangjie execution assuming a correct compiler. A correct compiler preserves
-    bounded arithmetic and its overflow behavior; it does not repair an
-    unbounded model that omits that behavior. The accepted authority policy
-    remains unchanged, but the semantic bridge no longer agrees.
+    Reopening was necessary when the subset assigned unbounded, no-overflow
+    semantics to source integers: even a correct compiler would preserve
+    bounded behavior rather than that model. The author has now chosen
+    wrapping arithmetic and requires `@OverflowWrapping` on source functions
+    performing arithmetic. The revised prose agrees, so verification must
+    model wrapping rather than erase overflow. Overflow freedom is not a
+    mandatory guarantee, and the prior recommendation to require range-safety
+    proofs was not selected.
 
-    Resolve this by establishing range obligations or modeling overflow,
-    or explicitly restricting the claim by a no-overflow assumption or to a
-    mathematical dialect. The alternatives and source references are in R1.6.
-    Detailed encoding remains in R1.12. The compiler-correctness sidenote alone
-    does not discharge this new mismatch.
+    Concrete source integer types and widths remain to be specified in R1.6,
+    and faithful encoding of their wrapping operations remains in R1.12.
+    Mandatory source annotations are part of the admitted subset, not an
+    agent permission to change the program's arithmetic policy. The earlier
+    merge/comparison alternatives and other enforcement obligations remain
+    open in their existing issues.
   ]
-  #answer[]
 ]

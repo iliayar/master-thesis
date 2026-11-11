@@ -8,15 +8,17 @@
   proof obligations even before a translation strategy is chosen.
   Detailed class translation proposals can remain deferred to the notes.
   #followup[
-    *New subset revision — iteration boundary conflicts.*
-    The subset list now admits classes and structs containing class references,
-    with no class inheritance or interface default implementations. These are
-    useful scope decisions, but the following paragraph still says classes
-    arrive in the second iteration. Which list describes the first deliverable?
-    Align the two passages; reference-containing structs also require aliasing
-    support whenever they are admitted. Interface implementation still leaves
-    dispatch through interface-typed values to be included or excluded.
-    The original library-coverage and concurrency questions remain open.
+    *Current assessment — iteration boundary still unspecified.*
+    The subset admits classes and structs containing class references, with
+    no class inheritance or interface default implementations. The author
+    removed “classes” from “The second iteration will also include classes”,
+    but left “The second iteration will also include” without a feature.
+    This no longer explicitly postpones classes, but still leaves the second
+    deliverable undefined. State whether classes are in the first deliverable
+    and what, if anything, is deferred. This is a scope question, not a wording
+    correction. Reference-containing structs require aliasing support whenever
+    admitted. Interface-typed dispatch, representative library coverage, and
+    concurrency remain to be bounded; translation details stay in the notes.
   ]
   #answer[]
 ]

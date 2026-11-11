@@ -14,7 +14,7 @@
   ]
   #answer[We will probably have to have some builtin axioms, which off-course must be consisten]
   #followup[
-    *Previously closed at the design level; reopened after the subset revision.*
+    *Closed again after the experimental trust policy was made explicit.*
     The author revised the document rather than adding further answers.
     The earlier Design and dialect text resolved the original agent-bypass
     concern with these accepted decisions:
@@ -37,19 +37,20 @@
     need not appear in this overview. The broader trust boundary and
     translation obligations remain tracked in R1.4, R1.11, and R1.12.
 
-    The new unsupported-package policy permits user-provided axioms, while the
-    dialect text still says proofs use only predefined sound constructions.
-    User-authorized assumptions are not themselves an LLM bypass, but they
-    broaden the stated trusted base. Distinguish them from proved obligations
-    and reconcile the predefined-only claim: verification using such axioms
-    is conditional on their truth for the source package. Even an inconsistent
-    author-supplied axiom set can make verification vacuous.
+    The unsupported-package policy initially conflicted with the predefined-only
+    description of the trusted base, so this issue was reopened. The author has
+    now explicitly chosen user-provided axioms for early experiments, and the
+    dialect prose identifies the first-version exception as contracts for
+    packages that will not be verified. This distinguishes trusted packages
+    from checked implementations and resolves the overview-level inconsistency.
 
-    Who authorizes these assumptions, and does the resulting guarantee state
-    that the package is trusted rather than verified? The existing ban on the
-    agent adding or changing assumptions must remain intact. R1.5 already
-    permits trusted released-library contracts; it does not establish the
-    truth of arbitrary new axioms for an unsupported local package.
+    Accepted: users, not the agent, authorize these assumptions. Proofs that
+    depend on them remain conditional on their truth for the source package.
+    An inconsistent user-supplied axiom set can make verification vacuous;
+    permission to experiment with such assumptions is not a soundness proof.
+    The prohibition on agent-added or agent-modified assumptions remains
+    unchanged. R1.8/R1.9 track ownership protection and safe use of contracts.
+    R1.5's trusted released-library policy remains a distinct source of
+    assumptions; it does not certify experimental local package axioms.
   ]
-  #answer[]
 ]
