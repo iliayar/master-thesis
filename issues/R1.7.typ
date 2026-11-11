@@ -7,5 +7,16 @@
   aliasing, inheritance/dynamic dispatch, and concurrency; these determine the
   proof obligations even before a translation strategy is chosen.
   Detailed class translation proposals can remain deferred to the notes.
+  #followup[
+    *New subset revision — iteration boundary conflicts.*
+    The subset list now admits classes and structs containing class references,
+    with no class inheritance or interface default implementations. These are
+    useful scope decisions, but the following paragraph still says classes
+    arrive in the second iteration. Which list describes the first deliverable?
+    Align the two passages; reference-containing structs also require aliasing
+    support whenever they are admitted. Interface implementation still leaves
+    dispatch through interface-typed values to be included or excluded.
+    The original library-coverage and concurrency questions remain open.
+  ]
   #answer[]
 ]

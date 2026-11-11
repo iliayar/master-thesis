@@ -59,19 +59,19 @@
   ]
   #answer[In my world the regeneration of FormalCangjie is an absolutely obvious thing.]
   #followup[
-    *Closed at overview level after the prose revisions.*
+    *Previously closed at overview level; reopened for the arithmetic conflict.*
     Both translations are explicitly trusted; authoritative requirements
     originate in Cangjie; regeneration is confirmed by the author; and agent
     edits are limited to allowed verification segments: invariants, additional
     pre/postconditions, and assertions, excluding user-owned requirements.
-    The new sidenote makes application of the source-level guarantee to
-    runtime execution conditional on compiler correctness. This resolves the
-    remaining scope question without requiring compiler verification.
-    R1.3 remains consistent and closed.
+    The compiler-correctness sidenote resolved the earlier scope question
+    without requiring compiler verification. At that review, R1.3 also
+    remained consistent and closed; it is now separately reopened for the
+    user-axiom policy.
 
     The earlier request for an enforcement mechanism was too detailed for this
-    overview. Closure accepts the stated authority policy, not evidence of its
-    implementation. Preservation of executable meaning and user obligations
+    overview. The earlier closure accepted the stated authority policy, not
+    evidence of its implementation. Preservation of executable meaning and user obligations
     after edits remains in R1.11, with ownership protection in R1.8.
     Regeneration before edits alone is not that guarantee; protected parts must
     survive the accepted edits. The earlier regeneration/merge and comparison
@@ -80,7 +80,21 @@
     Generated contracts must not silently narrow the user's claim (R1.9).
     Dependency assumptions and artifact binding remain in R1.5, translation
     semantics in R1.11/R1.12, and successful verification rather than a
-    “satisfiable solution” in R1.13. None of those obligations is discharged
-    by closing this overview issue.
+    “satisfiable solution” in R1.13. The earlier overview closure did not
+    discharge any of those obligations.
+
+    The revised subset now assigns unbounded, no-overflow semantics to `Int`
+    and `UInt`, while the Overview still transfers verification results to
+    Cangjie execution assuming a correct compiler. A correct compiler preserves
+    bounded arithmetic and its overflow behavior; it does not repair an
+    unbounded model that omits that behavior. The accepted authority policy
+    remains unchanged, but the semantic bridge no longer agrees.
+
+    Resolve this by establishing range obligations or modeling overflow,
+    or explicitly restricting the claim by a no-overflow assumption or to a
+    mathematical dialect. The alternatives and source references are in R1.6.
+    Detailed encoding remains in R1.12. The compiler-correctness sidenote alone
+    does not discharge this new mismatch.
   ]
+  #answer[]
 ]

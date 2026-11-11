@@ -20,8 +20,8 @@
 #let issue-statuses = (
   "R1.1": "open",
   "R1.2": "open",
-  "R1.3": "closed",
-  "R1.4": "closed",
+  "R1.3": "open",
+  "R1.4": "open",
   "R1.5": "closed",
   "R1.6": "open",
   "R1.7": "open",
@@ -92,15 +92,15 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 #related("R1.5")[When user's code uses some libraries, they may want to use facts#sidenote[The contracts of library's functions] declared in these libraries. The distribution of proofs is out of scope of this work, so statements from external libraries are just treated as axioms, assuming these are already proved for every library version that is available for use.]
 
 #external-issue("R1.3", kind: "inconsistency", summary: [
-  Agents cannot add or change axioms or introduce unchecked assumptions.
-  Predefined constructions are trusted to be sound for Cangjie semantics;
-  proving that foundation sound is outside this work.
+  Agent-authored assumptions remain forbidden. Reconcile user axioms for
+  unsupported packages with the predefined-only trust claim and distinguish
+  conditional consumer proofs from verified package implementations.
 ])
 
 #external-issue("R1.4", kind: "hole", summary: [
-  Trusted translations and verification foundation, Cangjie-owned requirements,
-  and the overview's proof-only edit policy accepted. Runtime application of
-  the guarantee assumes compiler correctness; enforcement is tracked separately.
+  Edit-authority policy accepted. The unbounded-integer subset conflicts with
+  the executable guarantee: compiler correctness does not account for omitted
+  overflow. State range obligations, modeled overflow, or a restricted claim.
 ])
 
 #external-issue("R1.5", kind: "question", summary: [
@@ -111,19 +111,32 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 
 == Cangjie subset
 
-Off-course supporting all Cangjie features is a huge work, so this work is focused on small subset:
-- #related("R1.6")[Only value-typed variables: primitives and structs.]
-- #related("R1.6")[Functions and struct methods]
-- #related("R1.6")[Regular constructions `if`, `while`, etc.]
+Off-course supporting all Cangjie features is a huge work, so this work is
+focused on small subset: #related("R1.6")[
+- #related(("R1.4", "R1.12"))[`Int`, `UInt` as infinite integer signed and unsigned numbers, i.e. without
+  overflow semantics.] Also `Bool`
+- #related("R1.7")[Class types with regular Cangjie semantics, no inheritance except direct
+  interfaces implementation, no default implementations in interfaces.]
+- Struct types with regular Cangjie semantics, i.e. copy, mutability, with
+  fields of primitive, value or class types.
+- Top-level functions with regular Cangjie semantics, e.g. recursion allowed.
+
+Each package is verified independently. If package contains unsupported
+constructions then it can't be automatically verified: the user should write
+proofs themselves in FormalCangjie #related("R1.3")[or explicitly provide axioms for this
+package in original Cangjie code.]
+]
 
 #related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include classes]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
 
 #external-issue("R1.6", kind: "hole", summary: [
-  Define the supported Cangjie subset, its semantics, and unsupported-code policy.
+  Reconcile unbounded arithmetic with Cangjie; bound executable constructs and
+  distinguish manual proofs of supported code from trusted unsupported packages.
 ])
 
 #external-issue("R1.7", kind: "question", summary: [
-  Bound class and library support and distinguish deliverables from future work.
+  Classes are listed in the subset but also deferred to a second iteration.
+  Align the deliverable boundary and retain explicit library/dispatch scope.
 ])
 
 == Intermediate Cangjie dialect

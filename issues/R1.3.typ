@@ -14,9 +14,10 @@
   ]
   #answer[We will probably have to have some builtin axioms, which off-course must be consisten]
   #followup[
-    *Consolidated review of prose revisions — closed at the design level.*
+    *Previously closed at the design level; reopened after the subset revision.*
     The author revised the document rather than adding further answers.
-    The final Design and dialect text resolve the original concern:
+    The earlier Design and dialect text resolved the original agent-bypass
+    concern with these accepted decisions:
     + `inhale`/`exhale` are no longer exposed as unrestricted FormalCangjie
       constructions. The agent cannot change predefined axioms or introduce
       new axioms or other assumptions.
@@ -35,5 +36,20 @@
     claim that this work proves its soundness. The detailed axiom catalogue
     need not appear in this overview. The broader trust boundary and
     translation obligations remain tracked in R1.4, R1.11, and R1.12.
+
+    The new unsupported-package policy permits user-provided axioms, while the
+    dialect text still says proofs use only predefined sound constructions.
+    User-authorized assumptions are not themselves an LLM bypass, but they
+    broaden the stated trusted base. Distinguish them from proved obligations
+    and reconcile the predefined-only claim: verification using such axioms
+    is conditional on their truth for the source package. Even an inconsistent
+    author-supplied axiom set can make verification vacuous.
+
+    Who authorizes these assumptions, and does the resulting guarantee state
+    that the package is trusted rather than verified? The existing ban on the
+    agent adding or changing assumptions must remain intact. R1.5 already
+    permits trusted released-library contracts; it does not establish the
+    truth of arbitrary new axioms for an unsupported local package.
   ]
+  #answer[]
 ]
