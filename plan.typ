@@ -23,7 +23,7 @@
   "R1.3": "closed",
   "R1.4": "closed",
   "R1.5": "closed",
-  "R1.6": "open",
+  "R1.6": "closed",
   "R1.7": "open",
   "R1.8": "open",
   "R1.9": "open",
@@ -122,19 +122,21 @@ focused on small subset: #related("R1.6")[
 - Top-level functions with regular Cangjie semantics, e.g. recursion allowed.
   Regular constructions like `if`, `let`/`var`, `while`, `for`, `match`.
 - Constructors and methods would be translated to regular functions, preserving original semantics. Additional struct/class initialization construction must be introduced.
+- Exception as the whole are not supported, i.e. no any associated constructions.
 
 Each package is verified independently. If package contains unsupported
-constructions then it can't be automatically verified: the user should write
-proofs themselves in FormalCangjie #related(("R1.3", "R1.9"))[or explicitly specify that
-contracts for this package should skip verification stage.]
+constructions then it can't be automatically verified: the user must
+#related(("R1.3", "R1.9"))[explicitly specify that this package should skip
+verification stage, thus the contract specified in this packages becomes user
+defined axioms.]
 ]
 
 #related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include ]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
 
 #external-issue("R1.6", kind: "hole", summary: [
-  Integer widths, wrapping, control flow, constructors, and methods accepted.
-  Specify exception-construct support and how a manual proof can cover
-  unsupported source semantics; trusted-package call obligations stay in R1.9.
+  The bounded wrapping-integer and executable subset is specified; exception
+  constructs are excluded. Unsupported packages require user-authorized trust
+  in their contracts, not a manual-proof fallback.
 ])
 
 #external-issue("R1.7", kind: "question", summary: [

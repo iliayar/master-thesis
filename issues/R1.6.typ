@@ -9,7 +9,7 @@
   A small explicit subset with rejection outside it is sufficient; full
   language support is not required.
   #followup[
-    *Updated subset assessment — types and member functions resolved.*
+    *Closed at subset-scope level after the exception and trust revisions.*
     Accepted: signed and unsigned 64-bit and 32-bit integers, `Bool`, recursive
     top-level functions, ordinary struct copy/mutation semantics with
     class-valued fields, classes without class inheritance or interface default
@@ -41,27 +41,29 @@
     encoding remains in R1.12; exceptional cases such as division by zero
     remain in R1.10. Wrapping alone does not promise runtime-error freedom.
 
-    Remaining questions:
-    + *Exception constructs.* Are source `throw`, `try`, and `catch` supported,
-      or excluded from this subset? This is distinct from a supported arithmetic
-      operation failing at runtime. An explicit exclusion is sufficient;
-      exception-handling implementation is not being requested. R1.10 still
-      tracks what verification promises about termination and exceptional exits.
-    + *Manual proof versus unsupported semantics.* The trusted-package route
-      now uses explicit user authorization to skip verification of contracts,
-      consistent in intent with the experimental policy accepted in R1.3.
-      The alternative still says a user can manually prove a package containing
-      unsupported constructs in FormalCangjie. Distinguish missing proof
-      annotations for supported code from a missing source translation:
-      a proof of a hand-written model is not a proof of the source unless
-      their correspondence is established or explicitly trusted.
+    *Resolved exception boundary.* The source now explicitly excludes
+    exceptions and their associated constructs, including `throw`, `try`, and
+    `catch`. This resolves the syntactic subset question. It does not establish
+    that otherwise supported operations cannot fail, for example through
+    division by zero. The guarantee for such failures and for termination
+    remains in R1.10, with faithful encoding in R1.12.
 
-    The meaning of “skip verification” at calls is now made explicit as an
-    outstanding question in R1.9. Trusting a package implementation does not
-    remove its callers' contract obligations.
+    *Resolved unsupported-package policy.* The manual-proof fallback has been
+    removed. A package containing unsupported constructs must now be explicitly
+    opted out by the user; its contracts become user-defined axioms. This agrees
+    with the experimental trust policy accepted in R1.3. The package is trusted,
+    not verified, and dependent proofs are conditional on those contracts.
+    It is not an automatic or agent-selected bypass.
 
-    The iteration/library scope remains in R1.7. No class-translation proposal
-    is requested at this step.
+    The removed manual-proof route was insufficient because a proof of a
+    hand-written model does not establish correspondence with unsupported
+    source semantics. Supplying proof annotations for supported code remains
+    distinct from providing a missing translation.
+
+    Trusted-package caller obligations and generated-contract safety remain
+    in R1.9; trust does not waive precondition or permission checks. Iteration
+    and library scope remain in R1.7, and source/encoding preservation remains
+    in R1.11/R1.12. Closing the subset issue does not discharge these separate
+    obligations or require a class-translation proposal at this step.
   ]
-  #answer[]
 ]
