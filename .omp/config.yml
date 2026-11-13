@@ -1,0 +1,9 @@
+modelRoleStorage: project
+
+modelRoles:
+  default: openai-codex/gpt-6.1-sol
+  thesis: openai-codex/gpt-6-astra
+
+cycleOrder:
+  - default
+  - thesis
