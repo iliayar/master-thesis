@@ -20,5 +20,26 @@
     admitted. Interface-typed dispatch, representative library coverage, and
     concurrency remain to be bounded; translation details stay in the notes.
   ]
-  #answer[]
+  #answer[ The "second iteration" is dropped, the scope of it will be decided when first one is implemented and tested ]
+  #followup[
+    *Closed at scope-definition level.*
+    The answer drops a committed second iteration, and the revised paragraph
+    makes subsequent features optional, to be selected only after the first
+    implementation is tested. Classes and reference-containing structs remain
+    in the explicitly listed current subset. The former second-iteration
+    conflict and its incomplete replacement sentence are resolved.
+
+    The prose also removes the implication that adding classes establishes
+    broad standard-library coverage. The accepted deliverable is the listed
+    subset, not unspecified library support or a promised future feature set.
+    This does not add concurrency to that subset. Unsupported packages remain
+    subject to the explicit user-authorized trust policy accepted in R1.6.
+
+    Closing this scope issue does not waive preservation of aliasing or the
+    ordinary dispatch semantics of admitted interface operations; those are
+    translation obligations in R1.11/R1.12, not reasons to demand a second
+    iteration now. Representative evaluation programs and evidence of cheaper
+    maintenance belong to the deferred Evaluation work in R1.1. Detailed class
+    translation remains in the existing notes, subject to the review workflow.
+  ]
 ]

@@ -24,7 +24,7 @@
   "R1.4": "closed",
   "R1.5": "closed",
   "R1.6": "closed",
-  "R1.7": "open",
+  "R1.7": "closed",
   "R1.8": "open",
   "R1.9": "open",
   "R1.10": "open",
@@ -131,7 +131,7 @@ verification stage, thus the contract specified in this packages becomes user
 defined axioms.]
 ]
 
-#related("R1.13")[This is required to firstly test the whole pipeline.] #related("R1.7")[The second iteration will also include ]#sidenote[Classes would require to deal with memory permissions which may be quite hard], #related("R1.7")[as it the fundamental feature, the absense of which will prevent the use of standard library almost completely. So the classes must be considered from very start. So the classes must be considered from very start.]
+#related("R1.13")[This is required to firstly test the whole pipeline] #related("R1.7")[and to make sure the most fundamental features are present. After it other features could be designed and implemented. This next step is optional and will be decided after the first one is implemented and tested.]
 
 #external-issue("R1.6", kind: "hole", summary: [
   The bounded wrapping-integer and executable subset is specified; exception
@@ -140,8 +140,9 @@ defined axioms.]
 ])
 
 #external-issue("R1.7", kind: "question", summary: [
-  Classes are included in the subset; the second-iteration clause now names
-  no feature. Clarify iteration commitments and library/dispatch scope.
+  The listed subset, including classes, is the current deliverable. Further
+  features are optional and selected after implementation and testing; no
+  broad standard-library coverage or committed second iteration is claimed.
 ])
 
 == Intermediate Cangjie dialect
