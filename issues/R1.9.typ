@@ -14,6 +14,16 @@
       approval before they become part of the verified claim.
   ]
   #followup[
+    *Partially resolved — contract insertion restricted; proof rules remain.*
+    Agent pre/postconditions are now restricted to functions without
+    user-required contracts. This excludes directly adding a stronger
+    precondition to a function whose contract is user-owned.
+    The remaining policy must cover inferred helpers and entry points without
+    such contracts: generated helper contracts need verified bodies and
+    discharged caller obligations, while an inferred entry precondition must
+    not silently narrow the claimed input domain. For example, `requires false`
+    can make an otherwise unconstrained entry point vacuously verified.
+
     *Trusted packages: package opt-out clarified; caller obligations remain.*
     The revised subset now explicitly opts the package out of verification
     and treats its contracts as user-defined axioms. This resolves the earlier

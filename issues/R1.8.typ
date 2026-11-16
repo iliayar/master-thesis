@@ -8,39 +8,43 @@
   obligations when a declaration is renamed, removed, or split?
   The answer should define ownership and approval rules, not a storage format.
   #followup[
-    *Partially resolved — ownership categories and edit policy accepted.*
-    The revised prose distinguishes user, translator, and agent statements.
-    User specifications are authoritative comments in Cangjie, translated into
-    protected FormalCangjie annotations; translator-generated obligations are
-    also protected from agent edits. This resolves their earlier conflation.
-    Structural editing is a suitable enforcement approach and agrees with
-    the authority policy accepted in R1.4.
+    *Closed — restricted structural operations and source regeneration accepted.*
+    The prose now separates user, translator, and agent statements. User
+    specifications originate in Cangjie comments; the agent cannot modify
+    their translated obligations or translator-generated obligations.
 
-    Two rules remain to be stated:
-    + *What structural edits preserve.* Structured operations alone do not
-      guarantee protection: a tree operation could remove a containing node,
-      change an ownership label, or move an unchanged contract from one
-      function to another. Require permitted agent edits to preserve the
-      executable program and protected obligations, including their ownership
-      and association with the declaration or program point they constrain.
-      The agent must not choose which nodes count as protected. An API-level
-      invariant is enough; no storage layout or redundant second checker is
-      required. Generated-contract weakening remains in R1.9.
-    + *What happens after author source changes.* When a declaration is renamed,
-      removed, or split, which source association is authoritative for the
-      next verification run, and may an old annotation be reused or reattached?
-      The earlier regeneration decision is accepted; clarify how ambiguous or
-      orphaned associations are handled rather than letting the agent silently
-      redirect a user obligation.
-      #options[
-        + Regenerate protected obligations from the revised Cangjie source and
-          comments; reject ambiguous attachments until the user resolves them.
-          Old agent proof annotations may be repaired, but confer no authority
-          to move or drop protected obligations.
-        + Permit migration proposals, but require user approval for changes to
-          the authoritative contract-to-declaration association.
-      ]
-      Detailed regeneration and proof invalidation remain in R1.11/R1.13.
+    The permitted structural operations are explicitly limited to adding
+    assertions, specifying loop invariants, and adding function pre/postconditions
+    where there are no user-required contracts. Read together with the
+    protection rule, this excludes editing executable code, deleting containing
+    declarations, moving protected contracts, or relabelling their ownership.
+    Specifying a loop invariant does not override the prohibition on modifying
+    a user- or translator-owned invariant. This resolves the earlier concern
+    that arbitrary tree operations could bypass text-level protection.
+
+    The new source-change paragraph makes regeneration and reproving of modified
+    functions the fallback. Revised Cangjie and its user-written comments remain
+    authoritative; preservation of old agent annotations is only an optimization,
+    not permission to redirect protected obligations. Renaming, removal, or
+    splitting is therefore an author source change, not an agent repair action.
+    This agrees with the source authority and regeneration accepted in R1.4.
+
+    The preceding review considered two association-management designs:
+    #options[
+      + Regenerate protected obligations from revised source and comments,
+        rejecting ambiguous attachments until the user resolves them.
+      + Permit migration proposals, with user approval for changes to the
+        authoritative contract-to-declaration association.
+    ]
+    The author has specified the regeneration fallback, not a separate migration
+    approval workflow or a detailed ambiguity-handling interface. Those extra
+    mechanisms are not required to settle this high-level ownership policy.
+
+    Closure accepts the stated edit restrictions, not evidence that an
+    implementation enforces them. Translation preservation remains in R1.11;
+    dependency invalidation and binding proof results to current source remain
+    in R1.13. The regeneration fallback does not authorize stale caller proofs.
+    Generated contracts can still narrow a claim without modifying a protected
+    statement; their admissibility and caller obligations remain in R1.9.
   ]
-  #answer[]
 ]
