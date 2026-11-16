@@ -26,7 +26,7 @@
   "R1.6": "closed",
   "R1.7": "closed",
   "R1.8": "closed",
-  "R1.9": "open",
+  "R1.9": "closed",
   "R1.10": "open",
   "R1.11": "open",
   "R1.12": "open",
@@ -167,8 +167,9 @@ FormalCangjie will additional have compared to Cangjie:
 ])
 
 #external-issue("R1.9", kind: "hole", summary: [
-  Prevent generated contracts from changing the user's claim; trusting package
-  implementations must not skip their callers' precondition/permission checks.
+  Protected user claims survive inferred contracts under modular verification:
+  checked bodies establish contracts; callers discharge preconditions and
+  permissions, including for trusted callees.
 ])
 
 #external-issue("R1.10", kind: "question", summary: [

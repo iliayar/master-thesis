@@ -38,5 +38,40 @@
     repair action the agent can take. No proof of the unsupported package
     implementation is requested.
   ]
-  #answer[]
+  #answer[ Didn't read much, about the `requires false`: it's stated that llm cannot change contracts of function if user specified some already, so all required contracts are preserved. The agent indeed can set `requires false` on some other function, but then this functions could not be called from anywhere in this package, so it's always useless ]
+  #followup[
+    *Closed — the author's modular-verification argument is accepted.*
+    The answer correctly identifies the relevant boundary: an agent-generated
+    `requires false` cannot make a reachable call from a verified caller pass.
+    The caller must establish the callee's precondition. An unreachable call
+    can satisfy that obligation vacuously, which does not invalidate a claim
+    about reachable executions. Thus “always useless” is stronger than needed:
+    the important property is that this cannot bypass the user's requirements.
+
+    The revised dialect already prohibits adding pre/postconditions to functions
+    with user-required contracts and protects user and translator obligations.
+    The Overview promises that user-specified requirements are met; it does not
+    promise useful inferred contracts or unrestricted inputs for every function.
+    My earlier entry-point objection was too broad for that stated guarantee.
+    A vacuous contract on an otherwise unconstrained function is not itself a
+    counterexample to a protected user claim. No blanket ban on `requires false`
+    or mandatory user contract on every exported function is required.
+
+    This argument uses ordinary modular verification: a generated contract for
+    a checked implementation must be established from its body, under its
+    precondition; callers must establish that precondition and the required
+    permissions before using the postcondition. Generated postconditions are
+    not free axioms. This agrees with the existing sound-construction policy,
+    the prohibition on agent-added assumptions, and the distinction between
+    checked packages and explicitly user-trusted packages. Trusting a package
+    or a released library discharges the body-conformance premise only, not
+    the caller's precondition or permission obligations.
+
+    The answer and current source therefore agree at the design level.
+    The earlier public-contract approval alternatives remain alternatives,
+    not additional requirements selected by the author. Enforcement by the
+    translations remains in R1.11/R1.12, complete checking and invalidation of
+    stale results in R1.13, and the precise runtime/termination guarantee in
+    R1.10. Closure does not certify an implementation of those checks.
+  ]
 ]
