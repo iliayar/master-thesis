@@ -86,7 +86,7 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
   - Agent tries to proof required user statements by editing allowed segments of FormalCangjie: invariants, #related("R1.9")[additional post(pre)-conditions], adding asserts.
   - #related("R1.13")[FormalCangjie is tranlated to IVL and runs the verification engine. If engine can't show the satisfiable solution, then agent tries to modify FormalCangjie again with provided diagnostics.]
 
-  In this situation we have to rely on correctness of translation of Cangjie to FormalCangjie, soundness of its constructions, axioms and translation to IVL with respect to Cangjie semantics and the correctness of actuall verification backed, i.e. Viper. The formal proofs of translation and soundness are not part of this work. #related("R1.10")[The user will specify the requirements on high level, in Cangjie code and the success of verification pipeline would mean these requirements are met#sidenote[And will be met in runtime, assuming the compiler is correct].] So the agent will only be able to modify the moving parts of verification related  parts FormalCangjie, i.e. those that are not specified by user and required only for verification engine to finish.
+  In this situation we have to rely on correctness of translation of Cangjie to FormalCangjie, soundness of its constructions, axioms and translation to IVL with respect to Cangjie semantics and the correctness of actuall verification backed, i.e. Viper. The formal proofs of translation and soundness are not part of this work. The user will specify the requirements on high level, in Cangjie code and the success of verification pipeline would mean these requirements are met#sidenote[And will be met in runtime, assuming the compiler is correct]. So the agent will only be able to modify the moving parts of verification related  parts FormalCangjie, i.e. those that are not specified by user and required only for verification engine to finish.
 ]
 
 #related("R1.5")[When user's code uses some libraries, they may want to use facts#sidenote[The contracts of library's functions] declared in these libraries. The distribution of proofs is out of scope of this work, so statements from external libraries are just treated as axioms, assuming these are already proved for every library version that is available for use.]
@@ -122,14 +122,17 @@ focused on #related("R1.6")[small subset]:
 - Top-level functions with regular Cangjie semantics, e.g. recursion allowed.
   Regular constructions like `if`, `let`/`var`, `while`, `for`, `match`.
 - Constructors and methods would be translated to regular functions, preserving original semantics. Additional struct/class initialization construction must be introduced.
-- #related("R1.10")[Exception as the whole are not supported, i.e. no any associated constructions.]
+- Exception as the whole are not supported, i.e. no any associated constructions.
 
 Each package is verified independently. If package contains unsupported
 constructions then it can't be automatically verified: the user must
 #related(("R1.3", "R1.9"))[explicitly specify that this package should skip
 verification stage, thus the contract specified in this packages becomes user
-defined axioms.] #related("R1.10")[The only possible runtime error is division by zero, so for
-each division operation the proof for non zero denominator will be required.]
+defined axioms.] #related("R1.10")[Most of the runtime errors from complete
+Cangjie are impossible due to lack of exceptions], but some, like zero division,
+are still possible. For such operation the proof for it's correctness will be
+required, e.g. non zero denominator. The termination of functions is not
+checked.
 
 #related("R1.13")[This is required to firstly test the whole pipeline] #related("R1.7")[and to make sure the most fundamental features are present. After it other features could be designed and implemented. This next step is optional and will be decided after the first one is implemented and tested.]
 
@@ -173,8 +176,8 @@ FormalCangjie will additional have compared to Cangjie:
 ])
 
 #external-issue("R1.10", kind: "question", summary: [
-  Division safety now requires nonzero-denominator proofs. State the accepted
-  normal-return guarantee and qualify the runtime-error claim's model boundary.
+  Partial correctness without termination checks and operation-safety proofs
+  accepted. Exception-syntax exclusion alone does not eliminate runtime errors.
 ])
 
 == Translation from Cangjie to FormalCangjie
