@@ -15,8 +15,10 @@
 
     The permitted structural operations are explicitly limited to adding
     assertions, specifying loop invariants, and adding function pre/postconditions
-    where there are no user-required contracts. Read together with the
-    protection rule, this excludes editing executable code, deleting containing
+    only for non-public functions where there are no user-required contracts.
+    The later non-public restriction strengthens the accepted policy without
+    reopening this issue. Read together with the protection rule, the permitted
+    operations exclude editing executable code, deleting containing
     declarations, moving protected contracts, or relabelling their ownership.
     Specifying a loop invariant does not override the prohibition on modifying
     a user- or translator-owned invariant. This resolves the earlier concern
@@ -44,7 +46,7 @@
     implementation enforces them. Translation preservation remains in R1.11;
     dependency invalidation and binding proof results to current source remain
     in R1.13. The regeneration fallback does not authorize stale caller proofs.
-    Generated contracts can still narrow a claim without modifying a protected
-    statement; their admissibility and caller obligations remain in R1.9.
+    Generated-contract admissibility and caller obligations are addressed
+    separately in R1.9; ownership protection alone is not their justification.
   ]
 ]

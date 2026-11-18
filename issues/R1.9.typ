@@ -57,6 +57,13 @@
     counterexample to a protected user claim. No blanket ban on `requires false`
     or mandatory user contract on every exported function is required.
 
+    The subsequent source revision further restricts agent-added pre/postconditions
+    to non-public functions without user-required contracts. Public functions
+    are therefore protected even when the user has not supplied a contract.
+    This is a stricter authority policy, consistent with the original closure;
+    it is not a new permission to alter contracts on non-public functions that
+    already carry user requirements. R1.8 and R1.9 remain closed.
+
     This argument uses ordinary modular verification: a generated contract for
     a checked implementation must be established from its body, under its
     precondition; callers must establish that precondition and the required
