@@ -112,7 +112,7 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 == Cangjie subset
 
 Off-course supporting all Cangjie features is a huge work, so this work is
-focused on small subset: #related("R1.6")[
+focused on #related("R1.6")[small subset]: 
 - #related(("R1.4", "R1.12"))[`Int64`, `UInt64` for signed and unsigned 64-bit integers, similarly 32-bit integers. Arithmetic operations with wrapped overflow, thus requires `@OverflowWrapping` annotation on functions that performs arithmetic operations]. Also `Bool`
 - #related("R1.7")[Class types with regular Cangjie semantics, no inheritance except direct
   interfaces implementation, no default implementations in interfaces.]
@@ -128,8 +128,8 @@ Each package is verified independently. If package contains unsupported
 constructions then it can't be automatically verified: the user must
 #related(("R1.3", "R1.9"))[explicitly specify that this package should skip
 verification stage, thus the contract specified in this packages becomes user
-defined axioms.]
-]
+defined axioms.] #related("R1.10")[The only possible runtime error is division by zero, so for
+each division operation the proof for non zero denominator will be required.]
 
 #related("R1.13")[This is required to firstly test the whole pipeline] #related("R1.7")[and to make sure the most fundamental features are present. After it other features could be designed and implemented. This next step is optional and will be decided after the first one is implemented and tested.]
 
@@ -173,8 +173,8 @@ FormalCangjie will additional have compared to Cangjie:
 ])
 
 #external-issue("R1.10", kind: "question", summary: [
-  Author excludes executable termination checking; state normal-return correctness
-  and choose how implicit failures such as integer division by zero are handled.
+  Division safety now requires nonzero-denominator proofs. State the accepted
+  normal-return guarantee and qualify the runtime-error claim's model boundary.
 ])
 
 == Translation from Cangjie to FormalCangjie
