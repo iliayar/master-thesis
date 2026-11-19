@@ -27,7 +27,8 @@ ISSUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
 STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/style.css": "style.css", "/typst-editor.js": "typst-editor.js",
           "/typst-editor.css": "typst-editor.css", "/manifest.webmanifest": "manifest.webmanifest",
-          "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png"}
+          "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png",
+          "/research.html": "research.html"}
 
 
 class APIError(Exception):

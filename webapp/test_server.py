@@ -264,7 +264,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
         process, base = start_server(root, "--allow", "192.0.2.0/24")
         self.addCleanup(stop_server, process)
         client = urllib.request.build_opener()
-        for route, body in (("/", None), ("/app.js", None), ("/api/state", None),
+        for route, body in (("/", None), ("/app.js", None), ("/research.html", None), ("/api/state", None),
                             ("/api/file?path=plan.typ", None),
                             ("/api/file", {"path": "plan.typ", "content": "changed", "version": "0" * 64}),
                             ("/api/compile", {})):

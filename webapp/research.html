@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2eb">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>R1.11 research overview · Thesis</title>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to research overview</a>
+  <header class="masthead">
+    <div><p class="eyebrow">THESIS / RESEARCH</p><h1>Preserve the program.<br>Repair the proof.</h1><p class="subtitle">Existing approaches to R1.11: source semantics, proof-only annotations, and maintenance after edits.</p></div>
+    <a class="button button-quiet" href="/">Back to workspace</a>
+  </header>
+  <nav class="tabs research-nav" aria-label="Workspace">
+    <a class="tab" href="/">Workspace</a>
+    <a class="tab active" href="/research.html" aria-current="page">Research</a>
+  </nav>
+  <main id="main-content" class="research-main" tabindex="-1">
+    <article class="research-article">
+      <header class="research-intro">
+        <p class="eyebrow">REVIEWER’S OVERVIEW · R1.11</p>
+        <h2>What must the first translation preserve?</h2>
+        <p>This is a read-only research overview, separate from the author’s thesis and issue answers. Recommendations below are reviewer synthesis, not accepted design decisions or evidence of an implemented guarantee. The editable discussion and annotated reading list remain in <code>issues/R1.11.typ</code>.</p>
+        <p><strong>Main finding:</strong> R1.11 combines three distinct properties. Existing projects address them separately:</p>
+        <ol>
+          <li><strong>Translation preservation.</strong> FormalCangjie represents the same executable program as the Cangjie source.</li>
+          <li><strong>Proof-only noninterference.</strong> Adding or repairing annotations cannot change executable meaning or protected user requirements.</li>
+          <li><strong>Change tracking.</strong> Verification concerns the current source and contracts, not an earlier version.</li>
+        </ol>
+      </header>
+      <nav class="research-contents" aria-label="Overview contents">
+        <h3>In this overview</h3>
+        <ol>
+          <li><a href="#gobra">Gobra: source-oriented annotations</a></li>
+          <li><a href="#nagini">Nagini: explicit ghost checking</a></li>
+          <li><a href="#why3-erasure">Why3: formal ghost erasure</a></li>
+          <li><a href="#prusti">Prusti: compiler-resolved semantics</a></li>
+          <li><a href="#proof-reuse">Why3 and Boogie: proof reuse</a></li>
+          <li><a href="#recommendation">Recommended approach for FormalCangjie</a></li>
+          <li><a href="#reading">Reading priorities and deeper formal work</a></li>
+        </ol>
+      </nav>
+
+      <section id="gobra">
+        <p class="eyebrow">01 / CLOSEST FRONTEND PRECEDENT</p>
+        <h2>Gobra: source-oriented annotations and checked ghost separation</h2>
+        <p>Gobra extends Go with contracts, assertions, invariants, and ghost code. Its frontend resolves and type-checks the annotated program before translating it through an internal representation into Viper.</p>
+        <blockquote><p>Ghost code may observe executable state, but executable behavior must not depend on ghost code.</p></blockquote>
+        <p>Checks restrict ghost-dependent assignments, calls, and control flow. The documentation distinguishes optional termination proofs for ordinary functions from required termination proofs for pure and ghost functions.</p>
+        <p>Erasure is structural, not deletion of arbitrary annotated lines. If an executable call produces a result stored only in a ghost variable, removing that variable must not remove the call’s executable side effects.</p>
+        <p><strong>Transfer to FormalCangjie:</strong> explicitly distinguish executable constructs from proof-only additions. Preserve resolved bindings, receiver identity, evaluation order, and control flow during normalization. For example, lowering a <code>for</code> loop must preserve the update executed after <code>continue</code>; copying a struct must preserve references contained in its fields.</p>
+        <p><strong>Limit:</strong> these implemented mechanisms are not an end-to-end formal proof of the entire translator. The local <code>assets/Gobra_Go_to_Viper_Implementation_Guide.pdf</code> is a source-inspection report, not such a proof.</p>
+        <p class="research-sources">Sources: <a href="https://arxiv.org/abs/2105.13840">Wolf et al., Gobra: Modular Specification and Verification of Go Programs (2021)</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">Gobra tutorial</a> · <a href="https://github.com/viperproject/gobra">Repository</a></p>
+      </section>
+
+      <section id="nagini">
+        <p class="eyebrow">02 / EXPLICIT FRONTEND CHECKING</p>
+        <h2>Nagini: a separate ghost-checking phase</h2>
+        <p>Marco Principe’s <em>Enabling Ghost Code in the Nagini Verifier</em> (February 2026) makes three noninterference requirements explicit:</p>
+        <dl>
+          <dt>Separation</dt><dd>Ghost code cannot modify executable state; executable computations cannot depend on ghost state.</dd>
+          <dt>Conformity</dt><dd>Ghost code cannot redirect executable control flow, for example through an escaping exception.</dd>
+          <dt>Termination</dt><dd>Ghost computations cannot diverge and conceal subsequent executable behavior or obligations.</dd>
+        </dl>
+        <p>The implementation adds a <strong>Ghost Check</strong> phase between frontend analysis and Viper translation. Ghost termination obligations are discharged through verification, not established by that syntactic pass. An extraction phase removes proof-only material.</p>
+        <p><strong>Connection to R1.10:</strong> allowing executable functions to diverge does not imply allowing arbitrary divergent proof computations. Your annotation whitelist is smaller than a general ghost language; you do not need ghost variables, classes, or loops merely to adopt this separation principle.</p>
+        <p><strong>Research caveat:</strong> the thesis explicitly documents potentially unsound implementation gaps involving method receivers, overridden operators, and imported files. Those limitations concern that thesis implementation, not necessarily current Nagini. The original 2018 tool, the later ghost-code extension, and current documentation should not be conflated.</p>
+        <p class="research-sources">Sources: <a href="https://ethz.ch/content/dam/ethz/special-interest/infk/chair-program-method/pm/documents/Education/Theses/Marco_Principe_BS_Report.pdf">Principe’s thesis, §§1.2.1 and 3.1–3.4</a> · <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Eilers and Müller, Nagini: A Static Verifier for Python (CAV 2018)</a> · <a href="https://github.com/marcoeilers/nagini/wiki">Specification documentation</a> · <a href="https://github.com/marcoeilers/nagini">Repository</a></p>
+        <p class="research-sources">Further detail: <a href="https://pm.inf.ethz.ch/publications/Eilers2022.pdf">Eilers dissertation (2022)</a>, already stored locally as <code>assets/Eilers2022.pdf</code>.</p>
+      </section>
+
+      <section id="why3-erasure">
+        <p class="eyebrow">03 / FORMAL FOUNDATION</p>
+        <h2>Why3: a formal account of ghost erasure</h2>
+        <p>Filliâtre, Gondelman, and Paskevich’s <em>The Spirit of Ghost Code</em> formalizes ghost code for an ML-style language with mutable state. A <strong>type-and-effect system</strong> enforces noninterference; the paper defines erasure and proves its safety using <strong>bisimulation</strong>. A related, extended system is implemented in Why3.</p>
+        <blockquote><p>Removing well-behaved proof-only code preserves observable executable behavior.</p></blockquote>
+        <p>This includes preserving divergence, not forcing every executable program to terminate. It is the clearest theoretical reference for the claim that proof additions cannot change the program being verified.</p>
+        <p><strong>Limit:</strong> the theorem concerns the paper’s language and rules. It is not a certification of the complete Why3 implementation or of a Cangjie translation.</p>
+        <p class="research-sources">Source: <a href="https://doi.org/10.1007/s10703-016-0243-x">The Spirit of Ghost Code, Formal Methods in System Design (2016)</a>.</p>
+      </section>
+
+      <section id="prusti">
+        <p class="eyebrow">04 / ARCHITECTURAL ALTERNATIVE</p>
+        <h2>Prusti: reuse the compiler’s resolved representation</h2>
+        <p>Prusti invokes the Rust compiler for parsing and type checking, obtains its MIR, translates MIR into a verification representation (VIR), enriches it with proof-related operations, and translates to Viper.</p>
+        <p>Reusing compiler-resolved information avoids independently reconstructing many source-language details. Suitable Cangjie compiler interfaces could similarly reduce disagreement about types, overloads, implicit conversions, and declaration bindings. <strong>The availability of suitable interfaces has not been established here.</strong></p>
+        <p>The tradeoff is coupling to compiler representations and versions. Trust in the subsequent verification translation is not eliminated.</p>
+        <p class="research-sources">Sources: <a href="https://github.com/prusti/prusti/blob/main/docs/dev-guide/src/pipeline/rust.md">Prusti compiler stage</a> · <a href="https://github.com/prusti/prusti/blob/main/docs/dev-guide/src/pipeline/prusti.md">Verification processing stage</a> · <a href="https://github.com/prusti/prusti">Repository</a></p>
+      </section>
+
+      <section id="proof-reuse">
+        <p class="eyebrow">05 / MAINTENANCE WITHOUT STALE SUCCESS</p>
+        <h2>Why3 and Boogie: preserve proof work, not unjustified results</h2>
+        <h3>Why3: retain attempts, then replay</h3>
+        <p>Why3 distinguishes <strong>obsolete</strong> attempts, which concern earlier versions of obligations and need replay, from <strong>detached</strong> attempts, which no longer have corresponding current tasks.</p>
+        <p>Goal checksums and heuristic goal-shape matching retain useful proof work across changes. Similarity suggests where to reuse work; it does not prove the new obligation or establish contract identity. This supports keeping old invariants and proof strategies as repair candidates.</p>
+        <p><strong>Integration trap:</strong> <code>why3 replay</code> exit code zero means no difference in results, not necessarily that every goal is proved.</p>
+        <p class="research-sources">Sources: <a href="https://doi.org/10.1007/978-3-642-54108-7_10">Preserving User Proofs across Specification Changes (VSTTE 2013)</a> · <a href="https://usr.lmf.cnrs.fr/~jcf/pub/saarbrucken-5-march-2013.pdf">Author presentation</a> · <a href="https://why3.org/doc/manpages.html#proof-status">Proof statuses</a> · <a href="https://why3.org/doc/manpages.html#the-replay-command">Replay manual</a></p>
+        <h3>Boogie/Dafny: track verification dependencies</h3>
+        <p>Leino and Wüstholz’s <em>Fine-grained Caching of Verification Results</em> separates procedure specifications from implementations and tracks dependency checksums.</p>
+        <ul>
+          <li>A changed implementation must re-establish its contract.</li>
+          <li>Callers depending only on an unchanged contract need not automatically be reproved.</li>
+          <li>Changes to contracts or logical definitions can invalidate dependent results.</li>
+        </ul>
+        <p>The paper also develops conditional reuse within changed implementations: a useful later optimization, but more complex than regeneration plus replay. Its trusted cache-generated assumptions are not permission for an agent to insert arbitrary assumptions.</p>
+        <p><strong>Neither approach fixes wrong contract attachment upstream.</strong> A solver can freshly prove a valid obligation about the wrong function.</p>
+        <p class="research-sources">Source: <a href="https://pm.inf.ethz.ch/publications/LeinoWuestholz2015.pdf">Fine-grained Caching of Verification Results (2015), §§2–3</a>.</p>
+      </section>
+
+      <section id="recommendation">
+        <p class="eyebrow">06 / REVIEWER SYNTHESIS</p>
+        <h2>A source-preserving extension, with repair over a protected program</h2>
+        <p>This is a proposed design contract, not a requirement to implement a second checker or a general-purpose ghost language.</p>
+        <h3>A. Preserve executable meaning</h3>
+        <p>Removing verification-only additions leaves a program equivalent to the admitted Cangjie source, accounting for permitted normalization. Preserve observable state changes, returns, modeled failures, and divergence. Method-to-function lowering must preserve receiver identity and evaluation order, not merely resemble the source syntax.</p>
+        <h3>B. Preserve authoritative obligations</h3>
+        <p>Within a source revision, agent edits preserve executable content, user contracts and their bindings, translator-generated safety obligations, and the accepted public/non-public authority boundary.</p>
+        <p><strong>Erasure alone is insufficient:</strong> weakening a postcondition leaves executable code unchanged but changes what is proved. Protected ownership is a separate invariant. The restricted structural-edit interface may enforce these properties by construction.</p>
+        <h3>C. Regenerate authority; reuse justified proof work</h3>
+        <ol>
+          <li>Regenerate executable representations and authoritative contracts from the <strong>current</strong> source.</li>
+          <li>Carry over old agent annotations as candidates, without letting them redefine ownership or attachment.</li>
+          <li>Re-establish changed obligations; reuse validated results only where their actual verification dependencies remain unchanged.</li>
+        </ol>
+        <p>For renames or splits, heuristic matching may recover proof hints. It must not decide what the author’s requirements now mean: revised source and its annotations remain authoritative.</p>
+      </section>
+
+      <section id="reading">
+        <p class="eyebrow">07 / WHERE TO GO NEXT</p>
+        <h2>Reading priorities and deeper formal work</h2>
+        <p>Start with <strong>Nagini’s ghost-code thesis</strong> and <strong>The Spirit of Ghost Code</strong> for the current separation decision. Follow with <strong>Why3 sessions</strong> and <strong>Boogie caching</strong> for cheap maintenance.</p>
+        <p>The March 2026 preprint <a href="https://arxiv.org/abs/2603.20001"><em>Sound State Encodings in Translational Separation Logic Verifiers</em></a>, by Ling, Dardinier, Arlt, and Müller, formalizes frontend soundness with differing source/IVL state models in Isabelle/HOL. It is especially relevant to <strong>R1.12</strong>. Its example encodings are inspired by existing tools, not proofs of their complete implementations.</p>
+        <p><strong>R1.11 does not require mechanizing these proofs.</strong> Under the accepted trusted-translator scope, it needs a preservation contract and a clear account of which component enforces it. Detailed Viper encodings belong to R1.12; complete result acceptance belongs to R1.13.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="site-footer"><span>Reviewer research · Not author thesis prose</span><a href="/">Return to review workspace</a></footer>
+</body>
+</html>
