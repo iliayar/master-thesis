@@ -8,7 +8,7 @@
   an explicitly trusted assumption rather than a checked property?
   #answer[ The exceptions are out of scope currently, what is runtime error then? We have no implicit runtime errors currently. No, termination is not checked ]
   #followup[
-    *Partially resolved — safety and termination policies now stated.*
+    *Closed — safety and termination policies agree with the revised source.*
     The revised subset requires correctness proofs for admitted operations that
     may fail, with a nonzero denominator as the division example. This selects
     prevention of division-by-zero failures, not exclusion or permission to fail.
@@ -56,22 +56,21 @@
     deleted claim. The detailed model boundary belongs with the translation
     semantics, not a requirement to verify the runtime or OS here.
 
-    *Remaining concern — the causal claim about exception exclusion.*
-    “Most of the runtime errors from complete Cangjie are impossible due to
-    lack of exceptions” is still not justified by excluding exception syntax.
-    An exception is a mechanism for reporting a failure, not necessarily its
-    cause. Errors can be eliminated by excluding their originating operations
-    or proving those operations safe; omitting `throw`/`try` alone does neither.
-    The new safety-proof requirement is the correct policy. Remove the
-    unsupported causal claim or attribute eliminated failures to specific
-    subset restrictions, without needing a claim about “most” of all errors.
+    *Exception-exclusion correction resolved.*
+    The earlier claim that most runtime errors were impossible “due to lack
+    of exceptions” was rejected: omitting `throw`/`try` does not by itself
+    eliminate failures. The revised text now explicitly acknowledges that
+    implicit runtime errors remain possible despite excluding exception
+    features, and requires proofs of safety for the relevant operations.
+    This removes the causal error without adding exception-handling support
+    or an exhaustive claim about all runtime failures.
 
     The nonzero-divisor obligation also applies to integer remainder (`%`) if
     admitted; detailed operator coverage and encoding remain in R1.12.
     Existing high-level contracts and user-authorized trust decisions settle
-    the user-responsibility question here. The sole remaining current-section
-    concern is the causal assertion, not the accepted partial-correctness or
-    division-safety choices.
+    the user-responsibility question here. R1.10 is closed at the design level:
+    partial correctness and operation-safety proofs are required, executable
+    termination is not. Translation fidelity and complete checking remain in
+    R1.11–R1.13; closure does not certify an implementation of those obligations.
   ]
-  #answer[]
 ]

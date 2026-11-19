@@ -27,7 +27,7 @@
   "R1.7": "closed",
   "R1.8": "closed",
   "R1.9": "closed",
-  "R1.10": "open",
+  "R1.10": "closed",
   "R1.11": "open",
   "R1.12": "open",
   "R1.13": "open",
@@ -128,11 +128,10 @@ Each package is verified independently. If package contains unsupported
 constructions then it can't be automatically verified: the user must
 #related(("R1.3", "R1.9"))[explicitly specify that this package should skip
 verification stage, thus the contract specified in this packages becomes user
-defined axioms.] #related("R1.10")[Most of the runtime errors from complete
-Cangjie are impossible due to lack of exceptions], but some, like zero division,
-are still possible. For such operation the proof for it's correctness will be
-required, e.g. non zero denominator. The termination of functions is not
-checked.
+defined axioms.] #related("R1.10")[Despite exceptions features are not
+included, but some runtime errors, like zero division, are still possible. For
+such operation the proof for it's correctness will be required, e.g. non zero
+denominator. The termination of functions is not checked.]
 
 #related("R1.13")[This is required to firstly test the whole pipeline] #related("R1.7")[and to make sure the most fundamental features are present. After it other features could be designed and implemented. This next step is optional and will be decided after the first one is implemented and tested.]
 
@@ -176,8 +175,8 @@ FormalCangjie will additional have compared to Cangjie:
 ])
 
 #external-issue("R1.10", kind: "question", summary: [
-  Partial correctness without termination checks and operation-safety proofs
-  accepted. Exception-syntax exclusion alone does not eliminate runtime errors.
+  Partial correctness without executable termination checks; admitted
+  potentially failing operations require safety proofs, including nonzero divisors.
 ])
 
 == Translation from Cangjie to FormalCangjie
