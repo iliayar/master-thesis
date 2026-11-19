@@ -195,6 +195,8 @@ FormalCangjie will additional have compared to Cangjie:
 
 #external-issue("R1.11", kind: "hole", summary: [
   Preserve source behavior and user obligations through translation and later edits.
+  Research references: Gobra, Nagini, Why3 ghost erasure and proof sessions,
+  Prusti, Boogie caching, and formal frontend soundness.
 ])
 
 == Translation from FormalCangjie to Viper
