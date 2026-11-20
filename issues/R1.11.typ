@@ -109,6 +109,17 @@
     encodings belong to R1.12 and complete result acceptance to R1.13.
     No mechanized translator proof or general-purpose ghost language is being
     added to the agreed scope.
+
+    *Review decision — closed.*
+    The revised translation paragraph explicitly requires preserving the original
+    code and its behavior. Read together with the earlier sections, this answers
+    the issue: translation correctness is trusted, formal translator proofs are
+    outside scope, structural edits protect executable code and user/translator
+    contracts, and source changes require regeneration and reproving.
+    The reviewer had treated these existing commitments as missing; requiring
+    them again here would duplicate R1.8 and R1.9.
+    Detailed proof-reuse checks remain under R1.13.
+    Exact Cangjie-to-FormalCangjie transformation rules are the next design work,
+    not a condition for closing this general preservation question.
   ]
-  #answer[]
 ]

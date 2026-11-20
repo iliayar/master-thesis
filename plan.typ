@@ -28,7 +28,7 @@
   "R1.8": "closed",
   "R1.9": "closed",
   "R1.10": "closed",
-  "R1.11": "open",
+  "R1.11": "closed",
   "R1.12": "open",
   "R1.13": "open",
 )
@@ -187,16 +187,23 @@ FormalCangjie will additional have compared to Cangjie:
   - https://github.com/marcoeilers/nagini. Has a comprehensive paper, also in `assets`.
 ]
 
-#related("R1.11")[The first subset is translated almost as is.]
+#related("R1.11")[The first subset is translated almost as is. Additional
+verification related constructions are added, original code and its behavior is
+preserved.]
+
+#note[
+  Do we need a so called Ghost Code, i.e. more expressive verification
+  constructions that don't affect original code behavior.
+]
 
 #note[
   How to translate the second subset (classes)?
 ]
 
 #external-issue("R1.11", kind: "hole", summary: [
-  Preserve source behavior and user obligations through translation and later edits.
-  Research references: Gobra, Nagini, Why3 ghost erasure and proof sessions,
-  Prusti, Boogie caching, and formal frontend soundness.
+  Behavior preservation is explicit. Existing edit restrictions protect contracts,
+  and source changes require regeneration and reproving. Exact transformation
+  rules are separate design work; formal translator proofs remain out of scope.
 ])
 
 == Translation from FormalCangjie to Viper
