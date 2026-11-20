@@ -96,7 +96,8 @@
     integers. Faithful encoding of their wrapping operations remains in R1.12.
     Mandatory source annotations are part of the admitted subset, not an
     agent permission to change the program's arithmetic policy. The earlier
-    merge/comparison alternatives and other enforcement obligations remain
-    open in their existing issues.
+    merge/comparison alternatives were not selected requirements. R1.8/R1.11
+    now settle the protection and preservation policies at the design level;
+    concrete Viper encoding rules remain in R1.12 and run acceptance in R1.13.
   ]
 ]

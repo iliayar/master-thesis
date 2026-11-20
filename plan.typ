@@ -133,7 +133,7 @@ included, but some runtime errors, like zero division, are still possible. For
 such operation the proof for it's correctness will be required, e.g. non zero
 denominator. The termination of functions is not checked.]
 
-#related("R1.13")[This is required to firstly test the whole pipeline] #related("R1.7")[and to make sure the most fundamental features are present. After it other features could be designed and implemented. This next step is optional and will be decided after the first one is implemented and tested.]
+This is required to firstly test the whole pipeline #related("R1.7")[and to make sure the most fundamental features are present. After it other features could be designed and implemented. This next step is optional and will be decided after the first one is implemented and tested.]
 
 #external-issue("R1.6", kind: "hole", summary: [
   The bounded wrapping-integer and executable subset is specified; exception
@@ -154,7 +154,7 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 - #related("R1.8")[specify loop invariants]
 - #related(("R1.8", "R1.9"))[adding post/pre-conditions to non-public functions without user required contracts]
 
-#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for agent.] This will be stored in some structured format. #related("R1.8")[User's annotations are written as specially formatted comments in Cangjie code.] #related(("R1.8", "R1.11"))[When code is changed in worst case modified functions is regenerated and must be reproved.] #related("R1.13")[The optimizations for preserving some agent generated annotations are allowed and are implementation details.]
+#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for agent.] This will be stored in some structured format. #related("R1.8")[User's annotations are written as specially formatted comments in Cangjie code.] #related(("R1.8", "R1.11"))[When code is changed in worst case modified functions is regenerated and must be reproved.] The optimizations for preserving some agent generated annotations are allowed and are implementation details.
 
 FormalCangjie will additional have compared to Cangjie:
 - Loop invariants, assertions
@@ -215,12 +215,14 @@ preserved.]
 ]
 
 #external-issue("R1.12", kind: "hole", summary: [
-  Define how the Viper encoding preserves Cangjie semantics, including boundary cases.
+  Concrete Viper encoding rules remain to be designed, including bounded wrapping
+  arithmetic. Source semantics and trusted-translator scope are already settled.
 ])
 
 #external-issue("R1.13", kind: "hole", summary: [
-  Require successful verification of all obligations, not a satisfying solution;
-  define result reuse and the handling of failed repairs.
+  Accept successful verification of all required current obligations, not a
+  satisfying solution. Contract compatibility and dependent-proof policy belong
+  to R1.2; annotation retention alone is not reuse of a verification result.
 ])
 
 // BEGIN AGENT GLOBAL ISSUES
