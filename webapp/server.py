@@ -557,7 +557,9 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     preview = store.previews.get(match.group(1))
                     if not preview:
                         raise APIError(404, "Preview expired; compile again.")
-                    self.send_file(preview[1] / match.group(2), preview=True)
+                    self.send_file(preview[1] / match.group(2))
+            elif path == "/assets/10.1007@s10703-016-0243-x.pdf":
+                self.send_file(store.root / "assets" / "10.1007@s10703-016-0243-x.pdf")
             elif path in STATIC:
                 self.send_file(self.server.static_root / STATIC[path])
             else:
@@ -569,7 +571,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         except (OSError, ValueError, TypeError):
             self.json_response(500, {"error": "The server could not complete this request. Check file permissions and source data."})
 
-    def send_file(self, path, preview=False):
+    def send_file(self, path):
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             stream = os.fdopen(fd, "rb")
@@ -583,8 +585,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
                             ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".pdf": "application/pdf",
                             ".png": "image/png", ".webmanifest": "application/manifest+json"}.get(path.suffix, mimetypes.guess_type(path.name)[0] or "application/octet-stream")
             self.headers_for(200, content_type, info.st_size)
-            if preview and path.suffix == ".pdf":
-                self.send_header("Content-Disposition", 'attachment; filename="document.pdf"')
+            if path.suffix == ".pdf":
+                self.send_header("Content-Disposition", f'attachment; filename="{path.name}"')
             self.end_headers()
             shutil.copyfileobj(stream, self.wfile)
 

@@ -43,10 +43,11 @@
       that thesis implementation from both the original tool and current Nagini.
 
     + *Why3 / GhostML — formal justification for ghost erasure.*
-      #link("https://doi.org/10.1007/s10703-016-0243-x")[
+      #link("http://thesis.pc.l/assets/10.1007@s10703-016-0243-x.pdf")[
         Filliâtre, Gondelman, and Paskevich, The Spirit of Ghost Code
         (Formal Methods in System Design, 2016)
-      ].
+      ] (saved PDF; #link("https://doi.org/10.1007/s10703-016-0243-x")[publisher / DOI]).
+      Local file: `assets/10.1007@s10703-016-0243-x.pdf`.
       A type-and-effect system enforces noninterference, and erasure safety is
       proved using bisimulation. This is a formal result for the paper's
       language, not a proof of an entire production verifier. Executable
