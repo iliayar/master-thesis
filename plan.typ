@@ -215,8 +215,10 @@ preserved.]
 ]
 
 #external-issue("R1.12", kind: "hole", summary: [
-  Concrete Viper encoding rules remain to be designed, including bounded wrapping
-  arithmetic. Source semantics and trusted-translator scope are already settled.
+  Concrete Viper encoding rules remain to be designed. Research compares Gobra,
+  Nagini, and Prusti: contract expressions, heap permissions, predicates, pure
+  helpers, value/reference models, and safe agent authority. Recommendations
+  are not accepted language changes; trusted-translator scope is settled.
 ])
 
 #external-issue("R1.13", kind: "hole", summary: [
