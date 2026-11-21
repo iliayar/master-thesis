@@ -215,10 +215,10 @@ preserved.]
 ]
 
 #external-issue("R1.12", kind: "hole", summary: [
-  Concrete Viper encoding rules remain to be designed. Research compares Gobra,
-  Nagini, and Prusti: contract expressions, heap permissions, predicates, pure
-  helpers, value/reference models, and safe agent authority. Recommendations
-  are not accepted language changes; trusted-translator scope is settled.
+  Research now targets general proof support, not an example-driven minimum:
+  checked definitions, lemmas, induction, quantified proofs, ghost history,
+  and heap-resource rules. Viper limits and completeness claims are separated.
+  Concrete rules and expanded agent edits remain design proposals.
 ])
 
 #external-issue("R1.13", kind: "hole", summary: [

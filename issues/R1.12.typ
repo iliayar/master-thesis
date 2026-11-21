@@ -24,11 +24,13 @@
     Contract protection stays settled in R1.8/R1.9; whole-run acceptance is R1.13.
 
     *Research — what verification constructs does FormalCangjie need?*
-    These are recommendations, not accepted language changes. The scope is the
-    existing Cangjie subset. “Needed” below means a capability needed for the
-    stated kind of proof, not necessarily a new keyword or an agent-editable
-    statement. A translator can generate some of it. No finite list guarantees
-    that every true contract will be proved automatically.
+    These are recommendations, not accepted language changes. The author clarified
+    that “needed” means support for general proofs in the chosen verification
+    logic, not merely enough features for selected examples. The first pass used
+    the narrower meaning; its minimal-feature recommendation is withdrawn.
+    The second pass below separates expressing properties, expressing proofs,
+    and finding proofs automatically. A capability may be generated or encoded
+    rather than exposed as a keyword, but omitting it needs a justification.
 
     *What the comparable tools provide.*
     - *Gobra:* contracts, old values, explicit field permissions, recursive
@@ -169,18 +171,20 @@
     permissions. Logical sequences, sets, or maps let contracts describe those
     contents without adding executable collection types to the Cangjie subset.
     Quantifiers express properties such as “every element meets this condition”.
-    These are useful for data-structure contracts, but a small scalar example
-    does not require every collection type or every quantifier form.
+    General proof support needs quantification and user-defined mathematical
+    models, or documented encodings with the same proof capability. A fixed
+    collection of predefined properties is not an adequate replacement.
 
     *Termination is a separate requirement for logical definitions.*
     Viper's documentation explicitly shows that a nonterminating recursive
     logical function can introduce a contradiction when termination is not
     checked. Prusti's pure-function guide leaves termination to the user and
     warns of the same problem. That default is not suitable for unrestricted
-    agent-generated definitions. A safe starting point is nonrecursive defined
-    helpers; recursive helpers need a checked decreasing measure or another
-    sound well-founded rule. This does not require executable functions to
-    terminate and does not reopen R1.10.
+    agent-generated definitions. General proof support should include recursive
+    definitions and induction with a checked decreasing measure or another
+    sound well-founded rule; restricting all helpers to nonrecursive definitions
+    was only a first-pass simplification, not the clarified target.
+    Executable functions still need not terminate; R1.10 is unchanged.
     Sources: #link("https://viper.ethz.ch/tutorial/functions.html")[
       Viper functions and the nontermination counterexample
     ]; #link("https://prusti.github.io/prusti/user-guide/verify/pure.html")[
@@ -239,26 +243,28 @@
       Gobra interface contracts and implementation proofs
     ].
 
-    *6. What can stay out of the initial language?*
+    *6. Proof-language features versus unsafe shortcuts.*
     Do not copy the whole Viper language into FormalCangjie. Raw `inhale`,
     `assume`, arbitrary axioms, unchecked bodyless proof helpers, and changes to
     trusted declarations must not become agent repair actions. The backend may
     use assumptions justified by verified contracts and translation rules;
     that is different from letting the agent choose them.
 
-    General ghost variables, ghost loops, lemma procedures, manual quantifier
-    triggers, and Viper magic wands are not all required just because Viper or a
-    frontend supports them. Add a feature when a target proof needs it and its
-    checking rule is clear. Triggers guide quantifier instantiation; they are
-    not additional truths. Borrow-expiry machinery from Rust is not a default
-    requirement for ordinary Cangjie references.
+    Ghost state, lemma procedures, quantifier proof steps, and heap-resource
+    operations must now be assessed by the proof methods they support, not by
+    whether small examples happen to need them. A separate keyword can be
+    omitted if another checked construct provides the same capability.
+    Triggers guide quantifier instantiation; they are not additional truths.
+    Rust-specific borrow-expiry syntax is not a default Cangjie requirement,
+    but general heap-resource proofs need their own account below.
 
     The existing agent edit list does not include declaring predicates, defining
     pure helpers, inserting fold/unfold commands, or adding ghost programs.
-    Research does not silently authorize those actions. Predicates and helpers
-    can initially be user/translator-owned, and fold/unfold steps can be
-    generated. If manual proof repair needs those actions, extending the
-    allowed structural edits requires an explicit design decision.
+    Research does not silently authorize those actions. The recommendation is
+    now a checked proof layer that can express them, not reliance on complete
+    automatic insertion or user-written proofs. Extending the allowed structural
+    edits still needs a recorded language decision; protecting executable code
+    and user/translator requirements remains unchanged.
     Protect helper definitions used by user/translator contracts too. Otherwise,
     changing a predicate's meaning could weaken a protected contract without
     changing its text. Any future erasable proof procedures also need checked
@@ -274,15 +280,243 @@
       Gobra termination checking
     ].
 
-    *Proposed next step.*
-    Define the contract-expression language first: return/old values, arithmetic
-    meaning, and heap access. Then define predicate/class-invariant rules and
-    the value/reference representation. Use small examples to drive the rules:
-    a wrapping counter, two aliases to one object, a struct containing a class
-    reference, a linked-list update, an enum match, and an interface call.
-    Separate logical helper termination from executable recursion throughout.
-    This extends the language design without asking again whether the
-    translator is trusted or how an entire run is accepted.
+    *Second pass — general proof support.*
+    The target is to express properties and proofs within a stated logic without
+    limiting the author or agent to a fixed set of proof patterns. This is not
+    a promise to prove every statement true of the intended program model.
+    There are three separate questions:
+    + Can the specification language state the property?
+    + Can the proof language express a derivation using the selected proof rules?
+    + Can the backend check the resulting obligations, and can the agent find
+      the proof? SMT heuristics and LLM search do not guarantee success.
+
+    *What relative completeness does, and does not, say.*
+    Classical Hoare-logic relative completeness assumes an assertion language
+    rich enough to express the required program-state properties, plus access
+    to all true assertions of that language. It shows that the program proof
+    rules do not lose proofs under those assumptions. It does not supply an
+    effective arithmetic oracle, and it does not prove a particular Viper
+    frontend or SMT implementation complete.
+    “Every valid first-order formula over all models” must also be distinguished
+    from “every arithmetic statement true in the intended standard integers”.
+    A complete first-order proof calculus is not a complete effective theory of
+    the latter. Fixed-width values alone do not make a model with unbounded
+    heap growth or recursion a finite-state system.
+    Sources: #link("https://www.cs.cornell.edu/courses/cs6110/2014sp/Lectures/lec17.pdf")[
+      Hoare logic and relative completeness, sections 3–4
+    ]; #link("https://www.cs.toronto.edu/~sacook/homepage/soundness.pdf")[
+      Cook's original 1978 paper
+    ] and its #link("https://www.cs.toronto.edu/~sacook/homepage/correction.pdf")[
+      1981 correction to the completeness theorem
+    ]. The original result concerns its own language and assumptions, not our
+    classes, permissions, or translation.
+
+    *Why assertions and executable-loop invariants are not enough evidence.*
+    In an expressive Hoare calculus with an oracle for assertion truths,
+    annotations can suffice. Our actual backend is not that oracle.
+    Adding more assertions is useful for finite intermediate steps, but does
+    not by itself provide a way to express arbitrary induction, retain erased
+    history, choose witnesses, or transform recursive heap predicates.
+    A non-public executable helper is not a substitute for a new proof lemma:
+    creating and calling it would change protected executable code.
+
+    *Recommendation: a checked proof layer.*
+    Proof-only declarations and blocks should be separate from executable code.
+    Their steps must reduce to checked rules, not to agent-chosen assumptions.
+    This is a broader proposal than the current edit list, not an implementation
+    or an accepted expansion of that list. The following capabilities need an
+    explicit representation or a justified equivalent:
+
+    + *Logical definitions and models.* Mathematical integers, structured logical
+      values, collections, quantifiers, pure functions, and logical predicates.
+      Permit new checked definitions instead of requiring every useful concept
+      to have been anticipated by the translator. Keep these distinct from
+      resource predicates, whose permissions cannot be duplicated.
+    + *Local proof steps.* Intermediate assertions, equality substitution,
+      case splits, and scoped proofs of implications or contradictions.
+      A hypothesis introduced while proving an implication is local; it does
+      not become a free assumption in the surrounding program.
+    + *Quantifier reasoning.* Prove a universal claim for an arbitrary fresh
+      value; instantiate it at a chosen value; supply an existential witness;
+      or use a witness from an existence fact already established. Witness
+      selection must not invent existence or add a hidden program precondition.
+    + *Lemmas and induction.* Declare proof helpers with checked bodies and
+      invoke their proved contracts. Recursive lemma calls require a checked
+      decreasing measure or another sound induction rule. Ghost proof loops
+      likewise need invariants and termination. This is how a finite proof
+      handles structures of arbitrary size without a fixed unfolding limit.
+    + *Ghost values and history.* Save earlier values and maintain proof-only
+      state, such as a sequence of visited nodes or a counter of completed steps.
+      Ghost data may depend on real data, but cannot influence real assignments,
+      branches, returns, or observable effects. Saving a reference does not
+      snapshot its reachable fields. Histories need defined initialization and
+      updates linked to the executable steps.
+    + *Heap proofs.* Field permissions, recursive resource predicates, checked
+      fold/unfold, and quantified footprints for sharing or non-tree structures.
+      Concrete resource operations and their limits are part of the target
+      logic; a list-shaped predicate is not a universal heap model.
+    + *Proof guidance.* Expose checked intermediate facts and controlled
+      unfolding; support quantifier-instantiation guidance where needed.
+      Calculation chains or a special `assert by` syntax can be shorthand
+      for smaller proof steps. They need not be separate logical primitives.
+
+    *Concrete induction example.*
+    To prove that the length of concatenated logical lists is the sum of their
+    lengths, induct on the first list. The empty case follows from the
+    definitions. For a head followed by a tail, use the claim for the smaller
+    tail; then adding one to both sides gives the result for the whole list.
+    A recursive ghost lemma expresses that argument once for every length.
+    Repeatedly unfolding a definition a fixed number of times does not express
+    this unbounded induction. This is a mathematical proof outline, not tested
+    FormalCangjie syntax or a claim that a particular SMT query fails.
+
+    *Safety conditions stay mandatory.*
+    Proof procedures must terminate and preserve executable state. Recursive
+    lemma cycles cannot justify one another without an induction argument.
+    Every helper body and every use must be checked; no bodyless trusted lemma,
+    unchecked termination annotation, arbitrary axiom, or raw `assume` is an
+    agent action. Folding may rearrange owned resources, but cannot manufacture
+    access or erase obligations. Definitions reached from protected requirements
+    stay protected too. Any broader ghost features require corresponding
+    noninterference rules; proving a source property by changing the source
+    or its assumptions is still forbidden.
+
+    *Proofs remain distinct from solver automation.*
+    Dafny documents both step-by-step lemma proofs and incomplete solver
+    heuristics for nonlinear arithmetic and quantifiers. Why3 exposes goal
+    transformations and proof-assistant integration rather than promising every
+    goal is solved by SMT. A language rich enough to describe a proof does not
+    guarantee its translation is accepted by every backend configuration.
+    Proof-assistant or certificate support would be a separate architecture
+    choice, not an assumed fallback added by this research.
+    Sources: #link("https://dafny.org/dafny/VerificationOptimization/VerificationOptimization")[
+      Dafny proof decomposition and automation limits
+    ]; #link("https://why3.org/doc/starting.html")[
+      Why3 transformations and interactive proofs
+    ]; #link("http://thesis.pc.l/assets/10.1007@s10703-016-0243-x.pdf")[
+      The Spirit of Ghost Code, sections 1–2 and 5
+    ].
+
+    *Concrete precedents from proof-oriented languages.*
+    Dafny's lemma tutorial first uses a ghost loop to prove a fact over a
+    variable-length interval, then a recursive lemma for distributivity of a
+    recursively defined sequence-count function over concatenation. The tutorial
+    explains why a few automatic unfoldings do not replace that induction.
+    This is evidence for the proof method, not a permanent fixed limit of every
+    solver version. Existing executable-loop invariants already use induction;
+    the missing capability is independent auxiliary induction when no suitable
+    executable loop supplies it.
+    #link("https://dafny.org/latest/OnlineTutorial/Lemmas")[
+      Dafny worked lemma examples
+    ].
+
+    Dafny has explicit universal-proof statements, checked witness selection,
+    local `assert by` proofs, and calculation chains. Its lemma bodies cannot
+    mutate state or allocate objects; other ghost methods may update ghost state.
+    Recursive lemmas and ghost methods cannot use the executable-code
+    `decreases *` escape. The unchecked witness form `:| assume` is likewise
+    not an acceptable agent operation.
+    Sources: #link("https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-lemmas")[
+      lemmas
+    ]; #link("https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-forall-statement")[
+      universal proofs
+    ]; #link("https://dafny.org/latest/DafnyRef/DafnyRef.html#855-such-that-assignment")[
+      witness existence checks
+    ]; #link("https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-decreases-clause")[
+      termination rules
+    ]; #link("https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-calc-statement")[
+      checked calculations
+    ].
+
+    Why3's `let lemma` proves a lemma using a pure terminating program; recursion
+    expresses induction. Its proof transformations can instead introduce
+    arbitrary values, split goals, supply existential witnesses, or perform
+    structural induction. Its `any` expression checks that a satisfying value
+    exists; a trusted `val` declaration is not the same checked operation.
+    Thus general proof support need not mean copying every feature of a
+    general-purpose ghost programming language. A smaller explicit proof
+    calculus may provide the same selected rules.
+    Sources: #link("https://why3.org/doc/vcgen.html#lemma-functions")[
+      Why3 lemma functions
+    ]; #link("https://why3.org/doc/syntaxref.html#the-any-expression")[
+      checked choice
+    ]; #link("https://why3.org/doc/technical.html#why3:transform-induction_ty_lex")[
+      structural induction
+    ]; #link("https://why3.org/doc/technical.html#why3:transform-exists")[
+      witness proof step
+    ].
+
+    *Viper-specific coverage gaps must remain explicit.*
+    + *Existential resource assertions.* Viper permits resource assertions under
+      `forall`, but not directly under `exists`. For example, a claim that
+      there exists an owned object cannot simply become `exists x :: acc(x.f)`.
+      Ghost witness parameters/results or a hidden field can handle particular
+      cases; this research does not establish a general encoding. To include
+      this part of separation logic, we need such an encoding, not just an
+      `exists` keyword.
+    + *Quantified footprints and aliases.* The mapping from quantified values to
+      field receivers must be injective where permissions are required.
+      Quantifying over indices whose elements may alias can violate this rule.
+      A set of distinct object identities can describe a shared/cyclic graph's
+      owned nodes, with a separate value property describing repeated references.
+      Do not add distinctness assumptions to make the proof pass.
+    + *Resource-carrying implications.* A magic wand, written `A --* B` in Viper,
+      stores resources that can be combined later with `A` to obtain `B`.
+      `package` proves this transformation and captures its required resources;
+      `apply` consumes the wand and `A` to obtain `B`.
+      It is not an ordinary Boolean implication or just a lemma
+      `requires A; ensures B`. Viper's traversal example reconstructs a whole
+      list from a suffix plus the stored prefix resources. Segment predicates
+      and lemmas can replace this particular pattern, but no general elimination
+      of wands into ordinary lemmas was established here. If the selected logic
+      includes wands, their proof rules or a justified equivalent are required.
+    + *Logical functions and termination.* Heap-dependent functions require
+      readable footprints; their postconditions cannot contain resource
+      assertions. Viper describes method/loop termination checking as
+      experimental and does not check function applications inside methods for
+      termination through those checks. Merely adding a `decreases` clause to
+      a proof method is not a complete erasure-safety rule. The frontend must
+      cover called logical functions, nested loops, and recursive call cycles.
+    + *Automation.* Trigger selection can miss necessary quantifier instances
+      or loop during search. Expose checked instantiations and witnesses rather
+      than treating heuristic success as the definition of a legal proof.
+      Pure-function read permission rules also differ from method resource
+      transfer: do not infer method-style non-aliasing from pure read access.
+    Sources: #link("https://viper.ethz.ch/tutorial/quantifiers.html")[
+      Viper quantifiers and resource restrictions
+    ]; #link("https://viper.ethz.ch/tutorial/print.html#receiver-expressions-and-injectivity")[
+      quantified footprint injectivity
+    ]; #link("https://viper.ethz.ch/tutorial/magic-wands.html")[
+      wand resources and proof operations
+    ]; #link("https://viper.ethz.ch/tutorial/functions.html")[
+      logical functions and readable footprints
+    ]; #link("https://viper.ethz.ch/tutorial/print.html#statement-termination-experimental")[
+      statement termination limitations
+    ].
+
+    Dardinier et al., #link("https://pm.inf.ethz.ch/publications/DardinierParthasarathyWeeksSummersMuellerArxiv22.pdf")[
+      Sound Automation of Magic Wands (CAV 2022)
+    ], prove soundness and completeness of a package logic, while documenting
+    implementation gaps and limitations of automation. They also identify
+    unsoundness in an earlier packaging algorithm. Their theorem is not a
+    completeness guarantee for Viper or FormalCangjie. This research does not
+    establish which algorithm an installed backend uses.
+
+    *Revised design direction.*
+    First state the assertion language, model theories, and proof rules.
+    For each rule, identify the FormalCangjie construct and the obligations
+    generated for Viper. Include local logical reasoning, definitions,
+    quantifiers, induction, history, and the selected heap-resource rules.
+    If a rule is omitted, show its encoding or record the expressiveness limit;
+    do not label the result “all proofs” in a richer logic.
+    Existing examples can expose missing capabilities, but cannot establish
+    completeness. A rule-by-rule coverage argument is useful even while the
+    translator remains trusted; no formal completeness theorem is claimed here.
+    The proposed additional agent actions are fresh, checked proof declarations
+    and blocks. Their parameters, results, state, and calls are proof-only;
+    erasing them must preserve executable signatures and behavior.
+    The author's broader goal is recorded, but the exact calculus and extension
+    of the permitted edit list remain design decisions. R1.12 stays open.
   ]
   #answer[]
 ]
