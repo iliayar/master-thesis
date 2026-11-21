@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#f5f2eb">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="stylesheet" href="/style.css">
-  <title>R1.11 research overview · Thesis</title>
+  <title>R1.11 and R1.12 research · Thesis</title>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to research overview</a>
   <header class="masthead">
-    <div><p class="eyebrow">THESIS / RESEARCH</p><h1>R1.11: translation and proof repair</h1><p class="subtitle">How other tools keep program behavior unchanged and reuse proofs after code changes.</p></div>
+    <div><p class="eyebrow">THESIS / RESEARCH</p><h1>Translation and verification</h1><p class="subtitle">R1.11: preserving program behavior. R1.12: the constructs FormalCangjie needs for verification.</p></div>
     <a class="button button-quiet" href="/">Back to workspace</a>
   </header>
   <nav class="tabs research-nav" aria-label="Workspace">
@@ -23,7 +23,7 @@
       <header class="research-intro">
         <p class="eyebrow">RESEARCH NOTES · R1.11</p>
         <h2>What must stay unchanged?</h2>
-        <p>These are my research notes and suggestions, not thesis text or decisions you have accepted. They do not show that our system already works. The issue discussion and reading list are in <code>issues/R1.11.typ</code>.</p>
+        <p>These are research notes, separate from the thesis. R1.11 is closed at the design level: behavior preservation, protected contracts, and regeneration are settled. Its research is kept below for reference. The new <a href="#verification-constructs">R1.12 findings</a> are proposals, not accepted language changes. Discussions and sources are in <code>issues/R1.11.typ</code> and <code>issues/R1.12.typ</code>.</p>
         <p><strong>R1.11 asks three questions:</strong></p>
         <ol>
           <li><strong>Same program.</strong> Does the translated code behave like the original Cangjie code?</li>
@@ -41,6 +41,15 @@
           <li><a href="#proof-reuse">Why3 and Boogie: reuse proof work safely</a></li>
           <li><a href="#recommendation">Suggested approach for FormalCangjie</a></li>
           <li><a href="#reading">What to read first</a></li>
+          <li><a href="#verification-constructs">R1.12: what FormalCangjie needs for verification</a></li>
+          <li><a href="#construct-comparison">What Gobra, Nagini, and Prusti provide</a></li>
+          <li><a href="#contract-expressions">Contract expressions and old values</a></li>
+          <li><a href="#heap-access">Heap access, aliases, and framing</a></li>
+          <li><a href="#resource-predicates">Predicates and class invariants</a></li>
+          <li><a href="#logical-models">Pure helpers, quantifiers, and logical collections</a></li>
+          <li><a href="#generated-encoding">Translator-owned operations and representations</a></li>
+          <li><a href="#proof-authority">What the agent may edit</a></li>
+          <li><a href="#construct-next-step">Suggested design order</a></li>
         </ol>
       </nav>
 
@@ -135,6 +144,111 @@
         <p>Start with <strong>Nagini’s ghost-code thesis</strong> and <strong>The Spirit of Ghost Code</strong> for rules that keep proof code separate. Then read about <strong>Why3 sessions</strong> and <strong>Boogie caching</strong> for ways to reduce proof work after edits.</p>
         <p>The March 2026 preprint <a href="https://arxiv.org/abs/2603.20001"><em>Sound State Encodings in Translational Separation Logic Verifiers</em></a>, by Ling, Dardinier, Arlt, and Müller, studies how to prove translation sound when the source and verification languages represent program state differently. Its framework and proofs use Isabelle/HOL, a proof assistant. This matters especially for <strong>R1.12</strong>. Its examples are based on existing tools, but do not prove those tools’ complete implementations correct.</p>
         <p><strong>R1.11 does not require a machine-checked proof of our translator.</strong> We have agreed to trust the translator. We still need to state what it must preserve and how edits are restricted. R1.12 covers the Viper translation rules; R1.13 covers when the whole verification run counts as successful.</p>
+      </section>
+
+      <section id="verification-constructs">
+        <p class="eyebrow">08 / R1.12 RESEARCH</p>
+        <h2>What does FormalCangjie need for verification?</h2>
+        <p><strong>The current list needs a defined language inside contracts, not necessarily a general ghost-code language.</strong> Preconditions, postconditions, assertions, loop invariants, and class invariants are already planned. We still need to define what expressions they may contain and how they describe heap access.</p>
+        <p>Below, “needed” means a capability needed for a particular kind of proof. It does not always mean a new keyword, something the user must write, or an operation the agent may edit. The translator can generate some parts. No fixed list makes every true contract automatically provable.</p>
+        <p>This research keeps the existing subset: wrapping signed/unsigned 32/64-bit integers, structs, class references, immutable enums, ordinary control flow, recursion, and direct interface implementations. It does not add concurrency, exception syntax, or class inheritance. Both translations remain trusted; formal proofs of the translator are outside scope. R1.12 remains open while its concrete rules are designed.</p>
+      </section>
+
+      <section id="construct-comparison">
+        <p class="eyebrow">09 / COMPARABLE TOOLS</p>
+        <h2>What the other tools provide</h2>
+        <h3>Gobra: explicit permissions and predicate operations</h3>
+        <p>Gobra provides contracts, old values, field permissions, recursive predicates, pure functions, quantifiers, and mathematical collections. It separates copied struct values from shared heap storage, using mathematical tuples for the former. Interface implementation proofs connect concrete methods and field access to the interface contract. Simple proof adapters can be inferred; the tutorial describes limits when opening or closing predicates is needed.</p>
+        <p class="research-sources">Sources: <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">Gobra tutorial</a> · <a href="https://arxiv.org/abs/2105.13840">Gobra paper, §§2–3</a> · <a href="https://github.com/viperproject/gobra/blob/4a7186bf2fcdbf47ab3e8790b9b98a39de31c8e8/src/main/scala/viper/gobra/translator/encodings/structs/StructEncoding.scala">Pinned struct encoding</a></p>
+        <h3>Nagini: contracts describe values and owned fields</h3>
+        <p>Nagini provides <code>Requires</code>, <code>Ensures</code>, <code>Invariant</code>, <code>Assert</code>, <code>Old</code>, <code>Result</code>, permissions, predicates, pure functions, quantifiers, and logical collections. Its published constructor example initializes fields, closes a predicate, and returns that predicate to the caller. These are useful class-verification examples; Python-specific dynamic field creation and inheritance are not requirements for Cangjie.</p>
+        <p class="research-sources">Sources: <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini paper, pp. 3–5</a> · <a href="https://github.com/marcoeilers/nagini/wiki">Specification reference</a> · <a href="https://github.com/marcoeilers/nagini/blob/41acfee97cc32d262636dd4b66cfca5a895b788f/tests/functional/verification/examples/iap_bst.py">Pinned tree example</a></p>
+        <h3>Prusti: hide permissions using Rust ownership</h3>
+        <p>Prusti gets ownership and framing information from Rust’s type system. Users can therefore focus on functional properties rather than writing every permission. This shows that backend permissions need not all appear in the user language. It does <strong>not</strong> show that the same inference works for ordinary Cangjie references: we cannot assume Rust’s ownership guarantees.</p>
+        <p class="research-sources">Sources: <a href="https://www.pm.inf.ethz.ch/research/prusti.html">Prusti’s ownership-based approach</a> · <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Snapshot encoding</a></p>
+        <p><strong>Evidence limit:</strong> these sources describe different releases and research stages. Source examples were read, not executed. None of these comparisons establishes a correct encoding of our Cangjie subset. In particular, Go/Python arithmetic examples and Prusti’s overflow-checking or unbounded-integer modes are not our wrapping semantics.</p>
+        <p class="research-sources">Arithmetic comparison: <a href="https://github.com/prusti/prusti/blob/main/README.md">Prusti README</a></p>
+      </section>
+
+      <section id="contract-expressions">
+        <p class="eyebrow">10 / CONTRACT EXPRESSIONS</p>
+        <h2>Return values, old values, and arithmetic</h2>
+        <p><strong>Basic capability:</strong> contracts need Boolean logic, values, field reads, a name for the returned value, and a way to refer to the state before a call. An <code>old(expression)</code>-style construct lets a postcondition describe a change, not just a final value.</p>
+        <p>Expressions must be well-defined even inside specifications. Division needs a nonzero divisor. A heap read needs permission to read that location. Short-circuit guards can establish these conditions before an expression is evaluated.</p>
+        <p><strong>Old values need precise rules.</strong> Viper’s <code>old</code> reads the earlier heap but does not rewind local variables. Capturing a mutable local needs a saved value if FormalCangjie promises that behavior. Saving an old reference is not a deep copy of the object’s old fields. Function-entry state is also different from loop-entry state.</p>
+        <p><strong>Proposal:</strong> keep machine arithmetic and mathematical arithmetic distinct. Source-typed expressions follow the chosen wrapping rules. A separate mathematical integer type, with an explicit conversion from source integers, would make bounds and counts easier to state without accidental wrapping. Quantifying over <code>Int32</code> must range over its values, not unrestricted Viper integers.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/permissions-self-framing.html">Well-defined assertions and heap reads</a> · <a href="https://viper.ethz.ch/tutorial/permissions-exclusive.html">Old heap values</a> · <a href="https://viper.ethz.ch/tutorial/print.html#integer-expressions">Viper integers</a> · <a href="https://github.com/marcoeilers/nagini/wiki#contract-expressions">Nagini contract expressions</a></p>
+      </section>
+
+      <section id="heap-access">
+        <p class="eyebrow">11 / HEAP ACCESS</p>
+        <h2>Describe readable and writable fields</h2>
+        <p><strong>Needed for mutable objects:</strong> a sound account of which fields a function or loop may read and write, including when references point to the same object. The fields involved are its <strong>footprint</strong>. Knowing what a call cannot change lets the verifier retain facts about other fields; this is called <strong>framing</strong>.</p>
+        <p>In Viper’s native heap model, <code>acc(x.f, p)</code> describes field permission. A positive fraction permits reading; full permission permits writing. Method preconditions transfer permissions to the callee, and postconditions return the promised permissions. Permissions are resources, not Boolean facts that can be copied without limit. Loop invariants must carry the access needed by the loop body too.</p>
+        <p><strong>Surface syntax is a choice.</strong> FormalCangjie could expose access assertions, offer a higher-level read/write footprint, or generate permissions with checked rules. We have not established complete automatic inference. Another heap model is possible, but still needs sound rules for aliases and effects.</p>
+        <p><strong>Do not silently exclude aliases.</strong> Full permission to both <code>x.f</code> and <code>y.f</code> requires <code>x != y</code>. Adding that condition is not harmless bookkeeping if the original function permits the same object as both arguments. Generated permissions must not narrow a protected public or user contract. Copying a reference must not create another full permission to its fields.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/permissions.html">Permissions and framing</a> · <a href="https://viper.ethz.ch/tutorial/permissions-exclusive.html">Exclusive permissions and aliasing</a> · <a href="https://github.com/marcoeilers/nagini/wiki#permission-assertions">Nagini permissions</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">Gobra permission examples</a></p>
+      </section>
+
+      <section id="resource-predicates">
+        <p class="eyebrow">12 / PREDICATES AND INVARIANTS</p>
+        <h2>Name groups of fields and their properties</h2>
+        <p><strong>Useful for recursive structures:</strong> a resource predicate groups permissions and facts into one named assertion. A recursive predicate can describe a linked list whose length is not known in advance. Unlike an ordinary Boolean helper, its permissions cannot simply be duplicated.</p>
+        <p>Viper, Gobra, and Nagini provide operations to open the predicate into its fields and close it again. Viper calls them <code>unfold</code> and <code>fold</code>. Opening requires an existing predicate resource; closing requires its permissions and facts. These operations exchange resources rather than granting arbitrary assumptions. The translator could insert them; this does not automatically require agent-visible commands.</p>
+        <p><strong>Proposed class-invariant rule:</strong> establish the invariant after construction, open it while updating its fields, and restore it before returning or making a call that requires it. Do not assume it during unfinished initialization or while it is temporarily broken. Viper does not automatically supply this source-language rule.</p>
+        <p><strong>Tree ownership is not general class semantics.</strong> Simple recursive list/tree predicates can exclude shared nodes or cycles. Viper also supports quantified permissions, which describe access to a set of heap locations. General shared or cyclic heaps need suitable predicates, quantified footprints, or another sound representation—not an unstated ban on those heaps.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/predicates.html">Predicates, opening/closing, and recursive structures</a> · <a href="https://viper.ethz.ch/tutorial/quantified-permissions.html">Quantified permissions</a> · <a href="https://github.com/marcoeilers/nagini/wiki#predicates">Nagini predicates</a></p>
+      </section>
+
+      <section id="logical-models">
+        <p class="eyebrow">13 / LOGICAL MODELS</p>
+        <h2>Pure helpers, collections, and quantifiers</h2>
+        <p><strong>Useful according to the contract:</strong> pure specification functions name reusable expressions, such as the logical contents of a list. They cannot change executable state, and reading heap data still requires permission. Logical sequences, sets, and maps describe contents, order, membership, or multiplicity without adding executable collection types to the source subset.</p>
+        <p>Quantifiers express properties such as “every element meets this condition”. These features matter for many data-structure contracts, but a scalar example does not need every collection type or every quantifier form. Choose them using the intended examples rather than copying the whole Viper language.</p>
+        <p><strong>Logical recursion needs a separate termination rule.</strong> Viper documents a nonterminating recursive specification function that introduces a contradiction when termination is not checked. Prusti warns about the same risk and leaves pure-function termination to its users. Those defaults are not suitable for unrestricted agent-generated definitions.</p>
+        <p><strong>Proposal:</strong> begin with nonrecursive defined helpers. Admit recursive helpers only with a checked decreasing measure or another sound rule that makes the definition well-founded. This does not require ordinary executable functions to terminate and does not reopen R1.10.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/functions.html">Viper functions and the nontermination example</a> · <a href="https://prusti.github.io/prusti/user-guide/verify/pure.html">Prusti termination warning</a> · <a href="https://viper.ethz.ch/tutorial/print.html#built-in-types">Logical collection types</a> · <a href="https://github.com/marcoeilers/nagini/wiki#pure-functions">Nagini pure functions</a></p>
+      </section>
+
+      <section id="generated-encoding">
+        <p class="eyebrow">14 / TRANSLATOR-OWNED REPRESENTATION</p>
+        <h2>Preserve source operations without giving the agent control over them</h2>
+        <p>The translation needs typed arithmetic and conversions, allocation and initialization, field reads and updates, struct copying, enum construction and matching, and calls with the correct receiver and dispatch. FormalCangjie may keep source forms or use simpler internal operations. These describe the executable program; they are not agent proof edits.</p>
+        <h3>Wrapping integers</h3>
+        <p>Keep width and signedness. Under the chosen policy, adding one to <code>Int32</code>’s maximum produces its minimum. It must not produce a larger mathematical integer or become a mandatory overflow-freedom check. Conversions, division, remainder, negative operands, and signed division overflow need explicit source-correct rules. Similar operator spelling is not enough. Safety checks such as nonzero divisors remain protected.</p>
+        <p class="research-sources">Source: <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/reflect_and_annotation/anno.html">Cangjie overflow and conversion policies</a></p>
+        <h3>Values and references</h3>
+        <p>Structs and enums need value representations; classes need reference identity and heap state. Copying a struct copies its value fields but retains references to the same class objects. Prusti’s snapshots illustrate how structured values can be represented using Viper domains, constructors, and generated axioms. They are not a reason to turn Cangjie references into deep copies.</p>
+        <p>The Prusti developer page marks its enum account as not fully implemented. Treat it as an encoding example, not proof of complete current support. Our enum encoding must preserve variants and payloads, without letting matches encounter impossible source values. Generated domain axioms remain translator-owned.</p>
+        <p class="research-sources">Sources: <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Prusti value snapshots and enums</a> · <a href="https://github.com/viperproject/gobra/blob/4a7186bf2fcdbf47ab3e8790b9b98a39de31c8e8/src/main/scala/viper/gobra/translator/encodings/structs/StructEncoding.scala">Gobra struct encoding</a></p>
+        <h3>Construction and interfaces</h3>
+        <p>Viper allocation provides a fresh reference and access to fields, not a completed Cangjie constructor or its invariant. Actual initialization and source type information must be represented. Viper itself has no source-language classes.</p>
+        <p>Direct interfaces still require checking that each implementation accepts calls allowed by its interface contract and establishes the promised results and returned permissions. Gobra uses abstract predicates and implementation proofs for this. FormalCangjie can generate obligations at explicit implementations without adopting Gobra’s proof-block syntax or assuming that implementations meet interfaces as an axiom.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/print.html#assignments">Viper allocation and calls</a> · <a href="https://viper.ethz.ch/tutorial/print.html#fields">Viper fields</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra interface contracts and proofs</a></p>
+      </section>
+
+      <section id="proof-authority">
+        <p class="eyebrow">15 / AGENT AUTHORITY</p>
+        <h2>New proof features do not automatically mean new edit permissions</h2>
+        <p>The current agent actions are assertions, loop invariants, and contracts on eligible non-public functions without user contracts. That list does not authorize predicate declarations, pure helper definitions, fold/unfold commands, or new ghost programs. Predicates and helpers can start as user/translator-owned, with generated opening and closing steps. Exposing more proof actions needs an explicit decision.</p>
+        <p><strong>Protect definitions used by protected contracts.</strong> Otherwise, changing a helper or predicate could weaken a user requirement without changing the contract text.</p>
+        <p>Do not expose raw <code>inhale</code>, <code>assume</code>, arbitrary axioms, unchecked bodyless proof helpers, or edits to trusted declarations. The backend may use assumptions justified by checked contracts and translation rules; that does not let the agent choose assumptions.</p>
+        <p>General ghost variables, ghost loops, lemma procedures, manual quantifier triggers, and Viper magic wands are not all needed merely because another tool supports them. Triggers guide which quantifier instances the solver tries; they are not new truths. Rust borrow-expiry machinery is not a default requirement for Cangjie references.</p>
+        <p>Any future proof procedure removed before execution needs checked termination and restrictions on effects. A procedure that reaches no return by calling itself forever cannot be erased and then used as a proof of <code>false</code>. Nagini’s unchecked <code>Decreases(None)</code> and Gobra’s termination-check escape hatches must not become agent permissions.</p>
+        <p class="research-sources">Sources: <a href="https://github.com/marcoeilers/nagini/wiki#pure-functions">Nagini termination options</a> · <a href="https://github.com/marcoeilers/nagini/wiki#rules-for-ghost-code">Ghost-code restrictions</a> · <a href="https://github.com/viperproject/gobra/blob/4a7186bf2fcdbf47ab3e8790b9b98a39de31c8e8/src/main/scala/viper/gobra/frontend/info/implementation/typing/TerminationTyping.scala">Gobra termination checking</a></p>
+      </section>
+
+      <section id="construct-next-step">
+        <p class="eyebrow">16 / SUGGESTED NEXT STEP</p>
+        <h2>Design the contract language before a general ghost language</h2>
+        <ol>
+          <li>Define contract expressions: return values, old values, arithmetic meaning, and heap access.</li>
+          <li>Define predicate and class-invariant rules, including when predicates are opened and restored.</li>
+          <li>Define value/reference representations and the source operations that the translator preserves.</li>
+          <li>Use a wrapping counter, two aliases to one object, a struct containing a class reference, a linked-list update, an enum match, and an interface call to test whether the rules are sufficient.</li>
+          <li>Only then decide which additional proof operations the agent needs, with checked rules and protected definitions.</li>
+        </ol>
+        <p>These are proposals for R1.12, not accepted changes. They do not ask again whether the translator is trusted. Whole-run acceptance remains R1.13; contract compatibility and dependent-proof reuse remain R1.2.</p>
       </section>
     </article>
   </main>
