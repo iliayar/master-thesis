@@ -24,11 +24,11 @@
         <p class="eyebrow">RESEARCH NOTES · R1.12</p>
         <h2>Contract and proof language</h2>
         <p>These are proposals, not accepted language changes. R1.12 remains open. The full discussion is in <code>issues/R1.12.typ</code>. For the separate question of preserving source behavior, see <a href="/research-r1-11.html">R1.11 research</a>.</p>
-        <p>This overview starts from familiarity with dependent types and inductive definitions. It focuses on their counterparts in verification languages: how declarations become verification conditions, how heap resources enter the proof context, and why otherwise familiar proofs can need different annotations.</p>
+        <p>Start with the Boolean cell below. It isolates two jobs that need different annotations in Viper: opening a field for a write and telling a caller what that write accomplished.</p>
       </header>
       <nav class="research-contents" aria-label="Overview contents">
         <h3>In this overview</h3>
-        <p><a href="#verifier-map">Start here: from dependent types to verification conditions</a></p>
+        <p><a href="#verifier-map">Try it: verify a setter, then break it two ways</a></p>
         <ol>
           <li><a href="#verification-constructs">R1.12: what FormalCangjie needs for verification</a></li>
           <li><a href="#construct-comparison">What Gobra, Nagini, and Prusti provide</a></li>
@@ -51,28 +51,40 @@
       </nav>
 
       <section id="verifier-map">
-        <p class="eyebrow">START HERE / PROOF-ASSISTANT CONNECTIONS</p>
-        <h2>What changes when the proof goes through a verifier?</h2>
-        <p>Consider a vector lookup. In a proof assistant the length and bound might be indices of the argument types. Here the frontend emits a Viper program with contracts. One backend reasons along symbolic execution paths; another generates verification conditions (VCs). Both ask an SMT solver to establish obligations such as the bound on a particular lookup. What matters for this example is which hypotheses reach that query.</p>
-        <h3>Indexed types become values plus relations</h3>
-        <p>Represent <code>Vec A n</code> by a sequence <code>xs</code> and the equation <code>|xs| == n</code>. Represent <code>Fin n</code> by an integer <code>i</code> with <code>0 &lt;= i &amp;&amp; i &lt; n</code>. Here is the lookup for integer elements. The index <code>n</code> is an explicit logical argument; it need not be passed in the executable program.</p>
-        <pre><code>// Viper encoding of the lookup; mathematical Int indices.
-function get(xs: Seq[Int], n: Int, i: Int): Int
-  requires |xs| == n
-  requires 0 &lt;= i &amp;&amp; i &lt; n
-{ xs[i] }</code></pre>
-        <p>Inside <code>get</code>, the two preconditions together justify the read. At a call, both become caller obligations. Suppose <code>xs</code> came from a method <code>make(n)</code> whose body builds exactly <code>n</code> elements. Without <code>ensures |out| == n</code>, even a caller holding <code>i: Fin n</code> in the source model lacks the first fact after translation. Inspecting the builder's body or adding a solver trigger won't recover it. The fix belongs in the translation of the indexed return type. Similarly, quantifying over all encoded vectors of length <code>n</code> needs a guard restricting the backend sequence sort to that length.</p>
-        <h3>Inductive values, recursive relations, and owned heaps are different representations</h3>
-        <ul>
-          <li><strong>Inductive values:</strong> an ADT supplies constructors, discriminators, and selectors. Viper's ADT plugin lowers these to a domain theory; see <a href="#value-datatypes">the datatype encoding</a>.</li>
-          <li><strong>Pure logical relations:</strong> a Boolean-valued function may define a relation when it has a suitable terminating definition. A general inductively defined relation is not automatically represented by a recursive Boolean function or by equations between uninterpreted symbols. A derivation ADT plus a judgment-validity relation is one possible encoding, but that choice needs its own proof operations and coverage argument.</li>
-          <li><strong>Heap predicates:</strong> Viper's <code>predicate</code> packages permissions and facts with a least-fixpoint interpretation. Its instances sit in the resource state, and <code>fold</code>/<code>unfold</code> change that state. They are not ordinary proposition values or a general replacement for inductive families.</li>
-        </ul>
-        <h3>Method and loop boundaries determine the available context</h3>
-        <p>For a method with precondition <code>P</code> and postcondition <code>Q</code>, the body is checked under <code>P</code>; callers establish <code>P</code> and continue with <code>Q</code>. The caller cannot unfold the method body. In Viper, permissions are transferred with the contract, and facts about locations the callee may change need a returned postcondition or an applicable frame argument.</p>
-        <p>A loop is checked from its invariant at an arbitrary iteration, not by repeatedly running it from the concrete entry state. The invariant must establish the body obligations, survive one iteration, and imply the needed exit facts together with the negated guard. For heap code it also carries the loop's resources. A true fact established before the loop can be unavailable inside if the invariant does not retain the relevant relation or access.</p>
-        <p><strong>Reading a failure:</strong> first separate a missing contract/invariant fact, a missing heap resource, and an SMT instantiation or unfolding problem. They can all surface as a failed assertion, but require different repairs. The sections below use this distinction rather than treating every failure as a missing mathematical lemma.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/print.html#structure-of-viper-programs">Viper method contracts and verification architecture</a> · <a href="https://viper.ethz.ch/tutorial/print.html#introduction">Loop invariants</a> · <a href="https://viper.ethz.ch/tutorial/predicates.html">Predicate resources and least fixpoints</a> · <a href="https://viper.ethz.ch/tutorial/domains-adt.html">ADT translation</a>. The indexed-type and derivation encodings above are design explanations, not implemented FormalCangjie features.</p>
+        <p class="eyebrow">WORKED EXAMPLE / VIPER</p>
+        <h2>A field write succeeds, but what does the caller know?</h2>
+        <p>Save this as <code>cell.vpr</code> and verify it with Silicon, for example by selecting the Silicon backend in the Viper IDE. Then make each edit below separately, starting from the original file.</p>
+        <pre><code>field bit: Bool
+predicate Cell(c: Ref) { acc(c.bit) }
+
+function value(c: Ref): Bool
+  requires Cell(c)
+{ unfolding Cell(c) in c.bit }
+
+method put(c: Ref, b: Bool)
+  requires Cell(c)
+  ensures Cell(c)
+  ensures value(c) == b
+{
+  unfold Cell(c)
+  c.bit := b
+  fold Cell(c)
+}
+
+method client(c: Ref)
+  requires Cell(c)
+{
+  put(c, true)
+  assert value(c)
+}</code></pre>
+        <p><strong>Observed with Silicon <code>6b540aa4</code> and Z3 4.16.0:</strong> the file above verifies. Each one-line deletion below produced one error.</p>
+        <ol>
+          <li><strong>Remove <code>unfold Cell(c)</code>.</strong> At <code>c.bit := b</code>, Silicon reports: <q>Assignment might fail. There might be insufficient permission to access c.bit</q>. The write permission is inside <code>Cell(c)</code>. Restore the unfold; don't add <code>acc(c.bit)</code> to the precondition. That would ask the caller for the same permission twice.</li>
+          <li><strong>Remove only <code>ensures value(c) == b</code>.</strong> The setter still verifies. At <code>assert value(c)</code> in the client, Silicon reports: <q>Assert might fail. Assertion value(c) might not hold.</q> The call returns <code>Cell(c)</code>, so the read is legal. Unfolding would expose a readable field whose value is still unknown. Restore the value postcondition.</li>
+        </ol>
+        <p><strong>Implication for FormalCangjie:</strong> the first repair could be an agent-inserted proof step under the proposed edit policy. The second changes the guarantee exported by the setter. If that contract is protected, the agent must report the missing guarantee rather than try more local assertions. The two failures need different controls in the proof editor.</p>
+        <p>Compare this with an immutable <code>Vec A n</code> modeled as a sequence <code>xs</code>. An index <code>i: Fin n</code> gives <code>0 &lt;= i &amp;&amp; i &lt; n</code>. If the sequence comes from a method, its return contract must carry <code>|xs| == n</code> to prove the bounds for <code>xs[i]</code>. There is no field permission to open in that example. For inductive values, see <a href="#value-datatypes">the ADT encoding</a>; for inductive proofs, see <a href="#proof-example">the recursive lemma</a>.</p>
+        <p class="research-sources">Viper references: <a href="https://viper.ethz.ch/tutorial/predicates.html">Fold, unfold, and temporary unfolding</a> · <a href="https://viper.ethz.ch/tutorial/functions.html">Heap-dependent model functions</a> · <a href="https://viper.ethz.ch/tutorial/print.html#methods">Method calls</a>.</p>
       </section>
 
       <section id="verification-constructs">
@@ -308,7 +320,7 @@ adt Choice {
         <h3>Hand-written domain encodings</h3>
         <p>A domain can instead provide constructors, selectors, and axioms. Those rules must cover the properties the source semantics needs: selectors recover constructor arguments; distinct variants differ; constructors are injective; admitted values have a source-valid shape. If arbitrary domain values can occur as source values, an encoding also needs an exhaustive shape rule or a validity condition carried through parameters, results, assignments, and quantifiers.</p>
         <p>Prusti's snapshot guide is a useful example and an important caution: it says the struct encoding omits the axiom that every domain value comes from the constructor because its examples did not need it. Its enum account is also marked incomplete. Neither is evidence that those omissions suit our general-proof target. For recursive values, the finite-value interpretation and the supported induction or termination rules need an explicit account too; a constructor declaration alone is not an induction proof.</p>
-        <p><strong>Recommendation:</strong> assess the standard ADT translation before inventing a new datatype axiom scheme. Still specify how source types map to it. Payloads represented by <code>Int</code> need source-width range rules, and references need the right source typing. An ADT does not supply wrapping arithmetic or Cangjie constructor semantics. Check the chosen backend version and plugin configuration; this research has not tested a local Viper installation.</p>
+        <p><strong>Recommendation:</strong> assess the standard ADT translation before inventing a new datatype axiom scheme. Payloads represented by <code>Int</code> need source-width range rules, and references need the right source typing. An ADT does not supply wrapping arithmetic or Cangjie constructor semantics. The datatype declarations here are illustrative; the local Silicon run tested the cell example, not the ADT plugin.</p>
         <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/domains-adt.html">Viper ADT plugin, constructor tests, and selectors</a> · <a href="https://viper.ethz.ch/tutorial/domains.html">Domain types and functions</a> · <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Prusti snapshots, omitted exhaustiveness axiom, and enum limits</a></p>
       </section>
 
