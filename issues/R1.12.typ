@@ -517,6 +517,117 @@
     erasing them must preserve executable signatures and behavior.
     The author's broader goal is recorded, but the exact calculus and extension
     of the permitted edit list remain design decisions. R1.12 stays open.
+
+    *Class and datatype research — member restrictions and separate proofs.*
+    The author asks whether Viper can limit a class's fields and methods,
+    whether classes can be verified separately and exposed through domain
+    axioms, and what FormalCangjie must retain. This is a research request,
+    not acceptance of an encoding or a new permission to introduce axioms.
+    The expanded comparison and a Boolean-cell contract sketch are on the
+    #link("http://thesis.pc.l/research-r1-12.html#class-shape")[
+      R1.12 research page, sections 14–17
+    ].
+
+    *Member legality, heap access, and call behavior are different checks.*
+    Viper has one `Ref` type and globally declared fields; every object has
+    every field. Methods are top-level declarations. FormalCangjie must retain
+    protected source types, member signatures, visibility, and interface
+    implementations, even when methods become functions with receiver arguments.
+    Source checking rejects nonexistent or inaccessible members and wrong
+    receiver types. Generated unique names avoid collisions, not private access.
+    Permissions or resource predicates then limit the locations a call may
+    read/write; contracts describe its behavior and returned resources.
+    Allocating with `new(Cell_value)` grants only that field's permission,
+    but does not make other globally declared fields cease to exist.
+
+    A class-specific domain wrapper around `Ref` is possible, but needs rules
+    for reference identity and conversions. The simpler starting proposal is
+    typed source references lowered to `Ref`, with an explicit representation
+    for interface values where needed. Type tags describe immutable type facts,
+    not permission or invariant validity. Viewing an object through an interface
+    must preserve aliases. No source-observable absence of unrelated backend
+    fields needs to be invented. Class membership does not impose tree ownership.
+
+    *Structs and enums are values, not class heaps.*
+    Viper's current ADT plugin supplies constructors, variant tests, and checked
+    payload selection, and translates to domains. A single-constructor datatype
+    can model a struct; multiple constructors can model enum variants. A stored
+    class reference remains a reference when the surrounding value is copied.
+    The translation still needs source integer bounds/wrapping, correct source
+    equality, initialization, and rules for recursive values and induction.
+    A manual domain encoding instead needs constructor/selector laws,
+    disjoint variants, injectivity, and source-valid shapes. Arbitrary domain
+    values need an exhaustive shape rule or an appropriate validity condition,
+    including in source quantifiers. Prusti explicitly omits its struct
+    exhaustiveness axiom and marks its enum account incomplete; this cannot
+    settle the encoding for our general-proof target. Assess the standard ADT
+    translation before writing a new axiom scheme.
+
+    *Separate class checking is supported through method contracts.*
+    Viper callers already use contracts rather than method bodies. A class's
+    methods can share a resource predicate describing its fields and invariant;
+    clients can use that predicate abstractly. Abstract Viper predicates cannot
+    be folded/unfolded. Separate client and implementation tasks therefore need
+    a controlled correspondence between the exported predicate and its concrete
+    definition, not unrelated declarations with matching names.
+    Construction establishes the promised state, and each method checks its
+    contract. Interface implementations must also meet the interface contract.
+    Gobra's implementation proofs provide a concrete precedent: unfold the
+    representation predicate, call the implementation, and restore the exported
+    predicate. Nagini generates separate behavioral-subtyping obligations.
+    Invariants must be restored where required, including before relevant
+    callbacks, rather than assumed at every instruction.
+
+    *Domain axioms are not verified method interfaces.*
+    Domain functions are total, have no preconditions or bodies, and do not read
+    the heap. Domain axioms are global assumptions, not proved obligations.
+    A domain function of a reference alone cannot track its mutable field value.
+    Use a permission-requiring model function, explicit ghost model value,
+    or explicit state argument instead. A domain can describe immutable abstract
+    states and mathematical transitions, but each implementation must still
+    establish the relation between its concrete heap behavior and that model.
+    Turning a conditional method postcondition into a global axiom is not this
+    check. An inconsistent axiom can prove `false`; an unsuccessful attempt to
+    prove `false` does not establish consistency.
+
+    Generated datatype/type axioms remain trusted translation rules. A
+    separately proved mathematical theorem needs a controlled link to its proof
+    before any export as an assumption. Prefer contracts and checked lemmas for
+    class behavior. User axioms for explicitly unverified experimental
+    dependencies remain declared assumptions, not verified class implementations.
+    Agent-chosen axioms remain forbidden.
+
+    *Proposed FormalCangjie capabilities:* protected type/member information;
+    abstract state predicates and model functions; clear invariant boundaries;
+    checked fold/unfold and implementation-adapter proofs; and identified
+    imported/exported contracts and definitions. Concrete syntax and task
+    boundaries remain open. A weak interface may omit facts needed by clients;
+    that does not authorize agent changes to protected contracts.
+    Bodyless declarations in client tasks are assumptions there; success must
+    account for matching implementation checks and dependencies. Mutually
+    recursive executable methods may use contract-based partial correctness,
+    but circular nonterminating ghost proofs remain invalid. Proof reuse stays
+    R1.2 and whole-run acceptance stays R1.13. R1.12 remains open.
+
+    Sources: #link("https://viper.ethz.ch/tutorial/print.html#fields")[
+      Viper fields and top-level methods
+    ]; #link("https://viper.ethz.ch/tutorial/print.html#structure-of-viper-programs")[
+      modular verification
+    ]; #link("https://viper.ethz.ch/tutorial/predicates.html")[
+      abstract predicates, allocation, and folding
+    ]; #link("https://viper.ethz.ch/tutorial/domains-adt.html")[
+      ADT plugin
+    ]; #link("https://viper.ethz.ch/tutorial/domains.html")[
+      domain restrictions
+    ]; #link("https://viper.ethz.ch/tutorial/domains-axiomatising.html#axiom-caused-unsoundness")[
+      axiom-caused unsoundness
+    ]; #link("https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html")[
+      Prusti value encodings and their limits
+    ]; #link("https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces")[
+      Gobra interface implementation proofs
+    ]; #link("https://pm.inf.ethz.ch/publications/EilersMueller18.pdf")[
+      Nagini, sections 2–3
+    ]. These sources and examples were read, not run in a local Viper backend.
   ]
   #answer[]
 ]

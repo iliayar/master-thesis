@@ -41,6 +41,10 @@
           <li><a href="#proof-example">Example: induction over lists</a></li>
           <li><a href="#target-logic-limits">Viper limits that shape the proof language</a></li>
           <li><a href="#construct-next-step">Suggested design order</a></li>
+          <li><a href="#class-shape">Classes: limiting fields and methods</a></li>
+          <li><a href="#value-datatypes">Structs and enums: domains or algebraic datatypes</a></li>
+          <li><a href="#class-modularity">Checking each class separately: contracts, not free axioms</a></li>
+          <li><a href="#class-formalcangjie">What FormalCangjie must retain</a></li>
         </ol>
       </nav>
 
@@ -227,6 +231,90 @@
         </ol>
         <p>These are proposals for R1.12, not accepted changes. They do not ask again whether the translator is trusted. Whole-run acceptance remains R1.13; contract compatibility and dependent-proof reuse remain R1.2.</p>
         <p>The proposed agent additions are fresh, checked proof declarations and proof blocks. Ghost parameters, results, state, and calls must disappear without changing executable signatures or behavior. This research recommends that extension; it does not claim the current edit policy already permits it or that a completeness theorem has been established.</p>
+      </section>
+
+      <section id="class-shape">
+        <p class="eyebrow">14 / CLASSES AND MEMBER ACCESS</p>
+        <h2>Viper has objects, but no class-specific field sets</h2>
+        <p><strong>Short answer:</strong> use source typing to limit which members exist, permissions to limit which fields a method can access, and contracts to describe calls. A Viper <code>domain</code> is useful for mathematical values and type information, but is not a class declaration or a method-access boundary.</p>
+        <p>Viper has one built-in reference type, <code>Ref</code>. Every object has all globally declared fields. A declaration such as <code>field Cell_value: Bool</code> does not say that only cells have that field. Likewise, <code>method Cell_set(self: Ref, value: Bool)</code> is a top-level method, not a member attached to a Viper class.</p>
+        <h3>Three separate restrictions</h3>
+        <dl>
+          <dt>Which members are legal?</dt>
+          <dd>The FormalCangjie type checker must know that <code>Cell</code> declares <code>value</code> and <code>set</code>, and reject unrelated fields, wrong receiver types, and forbidden private access. Lowering can use unique names such as <code>Cell_value</code> and <code>Cell_set</code>. Unique names prevent collisions; they do not enforce visibility by themselves. Raw agent-written Viper must not bypass the source checks.</dd>
+          <dt>Which locations may this call access?</dt>
+          <dd>Use field permissions or predicates carrying them. A positive permission allows reading; full permission allows writing. A constructor can allocate with <code>new(Cell_value)</code> rather than <code>new(*)</code>, so it receives permission only to the listed field. It must then initialize it. This limits available access, not the universe of fields that Viper objects possess. A call's footprint may include other objects, not just its receiver.</dd>
+          <dt>Which method may be called, and what does it promise?</dt>
+          <dd>Source name resolution and visibility select the allowed declaration. The generated Viper call checks the receiver facts, arguments, and permissions in that declaration's precondition. Its postcondition supplies the result and returned permissions. A contract is not a replacement for checking that a method is a legal member of the source type.</dd>
+        </dl>
+        <h3>Representing nominal types and interface values</h3>
+        <p>For statically resolved calls, protected type information and the typed translation may suffice; not every class needs a runtime tag. Where interfaces or supported runtime type tests need dynamic information, the encoding can use immutable type tags or a boxed pair of a type tag and a value. The translator must establish and preserve the connection between a reference, its type, and its implementation. A type tag is not field permission and does not prove the class invariant.</p>
+        <p>A separate domain type for each class reference is another option, with a mapping back to <code>Ref</code> for heap access. That adds rules for identity, conversions, and interface boxing. The same object viewed through a class and an interface must still alias; wrappers must not turn it into a different source object or create fresh permissions. For this thesis's classes without inheritance, <strong>typed source references lowered to <code>Ref</code>, with explicit interface representation where needed, are the simpler starting proposal.</strong></p>
+        <p><strong>No need to prove that unrelated Viper fields do not exist.</strong> They may remain irrelevant parts of the backend state, provided supported source code cannot observe or modify them and generated operations preserve source behavior. Conversely, a finite class declaration does not bound the number of allocated objects or forbid shared and cyclic references.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/print.html#fields">Viper fields</a> · <a href="https://viper.ethz.ch/tutorial/print.html#methods">Viper methods</a> · <a href="https://viper.ethz.ch/tutorial/predicates.html">Allocation and field permissions</a> · <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini, §3: source typing, type domains, and generated subtyping checks</a></p>
+      </section>
+
+      <section id="value-datatypes">
+        <p class="eyebrow">15 / VALUE TYPES</p>
+        <h2>Use values for structs and enums; references for mutable objects</h2>
+        <p><strong>Algebraic datatypes are a direct option.</strong> Viper's current tutorial documents an ADT plugin, enabled by default, which translates datatype declarations into domains. A one-constructor datatype can represent a struct; one constructor per variant can represent an enum. The plugin provides constructor tests and payload selectors; selecting a payload requires establishing the correct variant. This is value structure, not allocation or field permission.</p>
+        <pre><code>// Illustrative Viper declarations; not run in this research.
+adt PairValue {
+    Pair(flag: Bool, object: Ref)
+}
+adt Choice {
+    Empty()
+    Present(payload: PairValue)
+}</code></pre>
+        <p>Copying <code>PairValue</code> keeps its <code>object</code> reference unchanged. It does not copy the object's fields or its permissions. Updating a source struct can be represented by constructing an updated value and assigning it to the correct source location. A source class, by contrast, keeps its reference identity while its heap fields change. Source equality, including any supported custom equality, must not silently become backend structural equality.</p>
+        <h3>Hand-written domain encodings</h3>
+        <p>A domain can instead provide constructors, selectors, and axioms. Those rules must cover the properties the source semantics needs: selectors recover constructor arguments; distinct variants differ; constructors are injective; admitted values have a source-valid shape. If arbitrary domain values can occur as source values, an encoding also needs an exhaustive shape rule or a validity condition carried through parameters, results, assignments, and quantifiers.</p>
+        <p>Prusti's snapshot guide is a useful example and an important caution: it says the struct encoding omits the axiom that every domain value comes from the constructor because its examples did not need it. Its enum account is also marked incomplete. Neither is evidence that those omissions suit our general-proof target. For recursive values, the finite-value interpretation and the supported induction or termination rules need an explicit account too; a constructor declaration alone is not an induction proof.</p>
+        <p><strong>Recommendation:</strong> assess the standard ADT translation before inventing a new datatype axiom scheme. Still specify how source types map to it. Payloads represented by <code>Int</code> need source-width range rules, and references need the right source typing. An ADT does not supply wrapping arithmetic or Cangjie constructor semantics. Check the chosen backend version and plugin configuration; this research has not tested a local Viper installation.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/domains-adt.html">Viper ADT plugin, constructor tests, and selectors</a> · <a href="https://viper.ethz.ch/tutorial/domains.html">Domain types and functions</a> · <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Prusti snapshots, omitted exhaustiveness axiom, and enum limits</a></p>
+      </section>
+
+      <section id="class-modularity">
+        <p class="eyebrow">16 / SEPARATE CLASS VERIFICATION</p>
+        <h2>Yes to separate proofs; use checked contracts rather than new axioms</h2>
+        <p>Viper already verifies methods modularly: callers use a method's contract, not its body. A class can therefore be a convenient group of verification tasks. Its constructors establish the promised state; its methods prove their contracts using contracts of called methods. Classes need not be verified in dependency order merely because they call one another. The final result still depends on checking every required body and interface obligation, or clearly identifying a permitted trusted dependency.</p>
+        <h3>An interface can hide the representation</h3>
+        <p>Export method contracts plus an abstract resource predicate such as <code>CellState(c, value)</code>. The implementation defines that predicate using its fields and invariant. Clients carry the predicate through calls without opening it. Viper permits bodyless, abstract predicates; those cannot be folded or unfolded. Hiding a body in a client task therefore needs a controlled link to the concrete definition used in the implementation task—not two unrelated predicates that happen to have the same name.</p>
+        <p>A Boolean cell gives a small <strong>contract sketch, not tested Viper code</strong>:</p>
+        <ul>
+          <li><code>create()</code> returns <code>c</code> with <code>CellState(c, false)</code>.</li>
+          <li><code>set(c, newValue)</code> consumes <code>CellState(c, oldValue)</code> and returns <code>CellState(c, newValue)</code>. Here <code>oldValue</code> is a logical contract parameter, not an added executable argument.</li>
+          <li>The implementation defines the state predicate using permission to <code>c.Cell_value</code> and the equation <code>c.Cell_value == value</code>. It opens the predicate, writes the field, and closes the new state predicate.</li>
+          <li>A client can reason about the change without knowing the field name. The real declaration, definition, and checked method bodies justify that contract; no global axiom says the setter is correct.</li>
+        </ul>
+        <p>This deliberately simple predicate owns the cell's field exclusively. It is not a proposed restriction on all classes. Shared read access, aliases, and larger object graphs need suitable fractional permissions or other footprints. A class invariant holds at the chosen contract boundaries, not automatically at every instruction or for every arbitrary <code>Ref</code>. A method may temporarily break it; callbacks and calls that require it must see it restored.</p>
+        <h3>Language interfaces require implementation checks</h3>
+        <p>Gobra provides the relevant precedent: interfaces declare method contracts and abstract predicates describing hidden state. Implementation proofs connect those predicates to concrete fields and check that each implementation accepts the interface's allowed calls and returns its promised facts and resources. Its tutorial uses small wrappers that unfold a predicate, call the concrete method, and fold it again. Nagini also generates separate behavioral-subtyping obligations.</p>
+        <p>FormalCangjie's direct interface implementations need this connection even without class inheritance. Interface calls must reach the corresponding checked implementation while preserving the receiver's identity. Do not turn “class C implements interface I” into an unchecked axiom about behavior. Nor should separate verification assume that the currently listed implementations are all that can ever exist unless the selected program model is explicitly closed.</p>
+        <h3>Why a domain is not that interface</h3>
+        <p>Domain functions are total, heap-independent mathematical functions with no bodies or preconditions. Domain axioms are assumed globally and cannot read heap fields or permissions. Thus <code>valueOf(c)</code> as a domain function cannot mean “the current mutable value of c”: for a fixed argument it denotes the same value after a write. Use a heap-dependent specification function with read permissions, an explicit ghost model value, or an explicit state parameter instead.</p>
+        <p>A domain may define an immutable abstract state and a mathematical transition on it. A method contract can then relate the concrete heap before and after a call to those states. But checking that relation is still required. Moving the entire heap into an explicit state model is possible in principle; it also makes allocation, aliasing, and framing the frontend's responsibility rather than avoiding them.</p>
+        <p><strong>Do not export a state-dependent method postcondition as an unconditional domain axiom.</strong> A checked method contract is conditional on its precondition and describes a call; it does not establish a timeless fact about every object. Viper does not prove domain axioms. Inconsistent axioms can make <code>assert false</code> verify, and failing to prove <code>false</code> is only a smoke check, not a consistency proof.</p>
+        <p>Generated datatype/type axioms remain part of the trusted translation. A separately proved mathematical theorem could be exported through a controlled proof-linked mechanism, but copying it into an axiom does not create that mechanism. For class behavior, method contracts and checked lemmas already provide the safer route. The existing experimental allowance for user-supplied axioms on explicitly unverified dependencies remains a declared assumption, not a claim that those classes have been verified.</p>
+        <p><strong>Separate checking is not proof-cache acceptance.</strong> If client tasks contain bodyless method declarations, those are assumptions within that task. Whole-run success must account for their matching implementation checks and exact contracts, predicate definitions, model definitions, and trusted assumptions. Mutually recursive executable methods may use each other's contracts for partial correctness; that does not license circular proofs by nonterminating ghost lemmas. Dependency reuse remains R1.2 and whole-run acceptance remains R1.13.</p>
+        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/print.html#structure-of-viper-programs">Modular method verification</a> · <a href="https://viper.ethz.ch/tutorial/predicates.html">Abstract predicates and fold/unfold</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra interface and implementation proofs</a> · <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini, §§2–3</a> · <a href="https://viper.ethz.ch/tutorial/domains.html">Domain restrictions</a> · <a href="https://viper.ethz.ch/tutorial/domains-axiomatising.html#axiom-caused-unsoundness">Axiom-caused unsoundness</a></p>
+      </section>
+
+      <section id="class-formalcangjie">
+        <p class="eyebrow">17 / FORMALCANGJIE REQUIREMENTS</p>
+        <h2>Keep a typed class model, even if methods become functions</h2>
+        <p><strong>Proposed design:</strong> retain source type and member declarations as protected information. Lower executable methods and constructors to ordinary functions with explicit receivers where appropriate, as already planned. Lower classes to references and heap resources; lower structs and immutable enums to values. Class syntax need not survive unchanged, but its restrictions must not disappear.</p>
+        <dl>
+          <dt>Protected declarations</dt>
+          <dd>Record type identity, declared fields and their types, visibility, method signatures, constructor rules, and explicit interface implementations. Preserve source member resolution and the distinction between value copying and reference identity. Reject agent edits that invent members or bypass private access.</dd>
+          <dt>Contracts for abstract state</dt>
+          <dd>Provide named resource predicates, model values or permission-requiring model functions, and rules for when invariants hold. Predicates can have private definitions and exported uses. Public behavioral contracts should describe the state clients need, without requiring clients to know private fields. A weak interface can hide facts needed for a valid client proof; an authorized specification change may then be needed. This does not permit the agent to change protected contracts or invent axioms.</dd>
+          <dt>Checked representation and interface connections</dt>
+          <dd>Check construction, every method body, and every class-to-interface contract connection. Provide checked predicate opening/closing and lemma or adapter proofs when automation needs help. This is within the proposed proof layer, not a new executable operation.</dd>
+          <dt>Stable verification boundaries</dt>
+          <dd>Identify which declarations and definitions a class task imports and which verified contracts it exports. Keep definitions used by protected requirements protected too. Whether classes are checked in one Viper input or separate jobs is an implementation choice; splitting files alone does not enforce abstraction or establish successful verification.</dd>
+        </dl>
+        <p><strong>Decision still open:</strong> the exact predicate/model syntax, interface-value representation, and task boundaries. This research recommends the capabilities and separates the choices; it does not add raw domains or axioms to the agent's allowed edits, adopt a new class feature, or close R1.12.</p>
       </section>
     </article>
   </main>

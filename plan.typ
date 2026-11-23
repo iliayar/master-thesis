@@ -217,8 +217,9 @@ preserved.]
 #external-issue("R1.12", kind: "hole", summary: [
   Research now targets general proof support, not an example-driven minimum:
   checked definitions, lemmas, induction, quantified proofs, ghost history,
-  and heap-resource rules. Viper limits and completeness claims are separated.
-  Concrete rules and expanded agent edits remain design proposals.
+  and heap-resource rules. Class research separates typed members, permissions,
+  checked interfaces, and datatype axioms. Viper limits and completeness claims
+  are explicit; concrete rules and expanded agent edits remain proposals.
 ])
 
 #external-issue("R1.13", kind: "hole", summary: [
