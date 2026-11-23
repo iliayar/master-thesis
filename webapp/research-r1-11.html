@@ -27,7 +27,7 @@
         <p><strong>R1.11 asks three questions:</strong></p>
         <ol>
           <li><strong>Same program.</strong> Does the translated code behave like the original Cangjie code?</li>
-          <li><strong>Safe proof edits.</strong> Can the agent add proof annotations without changing the program or the user’s requirements? Annotations are statements used by the verifier, such as assertions and loop invariants.</li>
+          <li><strong>Proof erasure and contract stability.</strong> Which frontend checks separate ghost effects from executable effects, and which declarations remain fixed during proof repair?</li>
           <li><strong>Current proofs.</strong> After a source change, are we checking the new code and contracts rather than relying on an old result?</li>
         </ol>
       </header>
@@ -47,8 +47,7 @@
         <p class="eyebrow">01 / GOBRA</p>
         <h2>Keep proof code separate from running code</h2>
         <p>Gobra adds contracts, assertions, loop invariants, and <strong>ghost code</strong> to Go. Ghost code stores data or performs computations only to help a proof; it is removed before the program runs. Gobra checks names and types, builds an internal program representation, then translates it to Viper, the verification language used by its backend.</p>
-        <blockquote><p>Proof code may read program data, but it must not change how the program runs.</p></blockquote>
-        <p>Gobra checks assignments, calls, and branches for this separation. Its documentation requires termination proofs for ghost functions and pure functions used in specifications. Pure functions do not change program state. Termination proofs for ordinary functions are optional.</p>
+        <p>Gobra classifies assignments, calls, and branches by ghost dependence. Its documentation requires termination proofs for ghost and pure specification functions, while ordinary functions may use partial correctness. The relevant design is therefore an effect/erasure discipline plus termination obligations, rather than a single “ghost” flag copied into Viper.</p>
         <p>Removing ghost code needs care. Suppose an ordinary function changes program data, but its result is stored only in a ghost variable. Removing the variable must not remove the call and its changes to program data.</p>
         <p><strong>For FormalCangjie:</strong> mark which parts describe executable code and which parts exist only for proofs. Keep names bound to the same declarations, use the same objects, and preserve evaluation order and branches when rewriting code into simpler forms. For example, translating a <code>for</code> loop must keep its update after <code>continue</code>. Copying a struct must not turn references in its fields into copies of the referenced objects.</p>
         <p><strong>Limit:</strong> these checks are not a formal proof of the whole Gobra translator. The local <code>assets/Gobra_Go_to_Viper_Implementation_Guide.pdf</code> describes the code, but does not prove it correct.</p>
@@ -58,14 +57,9 @@
       <section id="nagini">
         <p class="eyebrow">02 / NAGINI</p>
         <h2>Check proof code before translating it</h2>
-        <p>Marco Principe’s <em>Enabling Ghost Code in the Nagini Verifier</em> (February 2026) gives three rules:</p>
-        <dl>
-          <dt>Keep data separate</dt><dd>Ghost code cannot change program data. Executable code cannot depend on ghost data.</dd>
-          <dt>Keep control flow unchanged</dt><dd>Ghost code cannot change which executable statements run, for example by throwing an exception into ordinary code.</dd>
-          <dt>Proof computations must finish</dt><dd>Ghost code cannot loop forever and prevent later program statements or proof checks from being reached.</dd>
-        </dl>
-        <p>The implementation adds a <strong>Ghost Check</strong> step after source analysis and before translation to Viper. That step checks how ghost code is used. Separate proof obligations check that ghost computations terminate. Another step removes the ghost code.</p>
-        <p><strong>For R1.10:</strong> allowing ordinary functions to run forever does not mean proof computations may run forever too. Our current set of allowed annotations is smaller than Nagini’s ghost language. We can use these rules without adding ghost variables, classes, or loops.</p>
+        <p>Marco Principe’s <em>Enabling Ghost Code in the Nagini Verifier</em> (February 2026) separates three obligations: data noninterference, control-flow noninterference, and termination of ghost computation.</p>
+        <p>A <strong>Ghost Check</strong> pass runs after source analysis and before Viper translation. It checks the source-level uses of ghost data and effects; generated proof obligations handle ghost termination. Erasure is a separate transformation. This division is useful for FormalCangjie: member/type information and effect restrictions can be enforced before lowering, while recursive decreases become verifier obligations.</p>
+        <p>The connection to R1.10 is the split between executable partial correctness and termination of erased computations. R1.12 considers the additional proof constructs needed; this earlier study supplies the source-checking architecture rather than prescribing the whole ghost language.</p>
         <p><strong>Limit:</strong> the thesis lists missing checks that could let incorrect ghost code pass. They involve objects used in method calls, overridden operators, and imported files. These are limits of that thesis implementation, not necessarily of current Nagini. The original 2018 tool, the later ghost-code work, and current documentation describe different versions.</p>
         <p class="research-sources">Sources: <a href="https://ethz.ch/content/dam/ethz/special-interest/infk/chair-program-method/pm/documents/Education/Theses/Marco_Principe_BS_Report.pdf">Principe’s thesis, §§1.2.1 and 3.1–3.4</a> · <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Eilers and Müller, Nagini: A Static Verifier for Python (CAV 2018)</a> · <a href="https://github.com/marcoeilers/nagini/wiki">Specification documentation</a> · <a href="https://github.com/marcoeilers/nagini">Repository</a></p>
         <p class="research-sources">Further detail: <a href="https://pm.inf.ethz.ch/publications/Eilers2022.pdf">Eilers dissertation (2022)</a>, already stored locally as <code>assets/Eilers2022.pdf</code>.</p>
@@ -74,8 +68,8 @@
       <section id="why3-erasure">
         <p class="eyebrow">03 / WHY3</p>
         <h2>Prove that removing proof code is safe</h2>
-        <p>Filliâtre, Gondelman, and Paskevich’s <em>The Spirit of Ghost Code</em> defines a small ML-style language with mutable data and ghost code. A <strong>type-and-effect system</strong> checks both types and what code can do, such as writing data. Its rules prevent ghost code from changing executable behavior.</p>
-        <p>The paper defines how to remove ghost code, called <strong>erasure</strong>. It proves this safe using <strong>bisimulation</strong>: a relation between execution steps before and after removal. Why3 implements a related system with more features.</p>
+        <p>Filliâtre, Gondelman, and Paskevich’s <em>The Spirit of Ghost Code</em> gives a type-and-effect system for a small ML-style language with mutation and ghost code. The interesting transfer from proof-assistant erasure is how the effect rules handle shared mutable state and control flow.</p>
+        <p>The paper proves a bisimulation result for its erasure transformation. Why3 implements a related, richer system. This gives a formal model for the frontend discipline; it is not a proof of the complete Why3-to-backend pipeline.</p>
         <p>The result covers both returning and running forever. Removing ghost code must not change which happens or the program’s visible results. It does not require every executable function to terminate.</p>
         <p><strong>Limit:</strong> the proof applies to the paper’s language and rules. It does not prove the whole Why3 implementation or our Cangjie translation correct.</p>
         <p class="research-sources">Source: <a href="/assets/10.1007@s10703-016-0243-x.pdf">The Spirit of Ghost Code, Formal Methods in System Design (2016) — saved PDF</a> · <a href="https://doi.org/10.1007/s10703-016-0243-x">Publisher / DOI</a>.</p>
@@ -105,20 +99,20 @@
           <li>A caller proved using only that contract may keep its proof if the contract and its other proof inputs are unchanged.</li>
           <li>Changing contracts or logical definitions can make proofs that use them out of date.</li>
         </ul>
-        <p>The paper also reuses results for parts of a changed function, under checked conditions. This is more complex than rebuilding proof tasks and running old proofs again. The cache adds assumptions justified by earlier checks; this does not allow the agent to add arbitrary assumptions.</p>
-        <p><strong>Neither tool fixes a contract attached to the wrong function.</strong> A solver can prove a fresh, valid result about the wrong requirement.</p>
+        <p>The paper also reuses parts of changed verification tasks under checked conditions. Unlike replaying proof scripts, this reuses semantic results through the dependency information in the cache. It is a more involved design than regenerating VCs and rerunning candidate annotations.</p>
+        <p><strong>Application to this thesis:</strong> contract-to-declaration identity is an additional frontend dependency. Goal checksums or shape matching do not decide which source declaration owns a user contract after a rename or split.</p>
         <p class="research-sources">Source: <a href="https://pm.inf.ethz.ch/publications/LeinoWuestholz2015.pdf">Fine-grained Caching of Verification Results (2015), §§2–3</a>.</p>
       </section>
 
       <section id="recommendation">
         <p class="eyebrow">06 / SUGGESTED DESIGN</p>
         <h2>Keep the program fixed while the agent repairs its proofs</h2>
-        <p>These are suggested rules for the translation. They do not require a second checker or a general ghost-code language.</p>
+        <p>The accepted R1.11 requirements lead to three separate frontend responsibilities. The question of how rich the proof language should be is handled in R1.12.</p>
         <h3>A. Keep program behavior unchanged</h3>
         <p>After removing proof-only additions, the translated program must behave like the supported Cangjie source. The syntax may be simpler, but data changes, return values, modeled runtime failures, and possible nontermination must be preserved. Translating a method into a function must use the same receiver object and evaluation order.</p>
         <h3>B. Protect code and required checks</h3>
         <p>For a fixed source version, agent edits must not change executable code, user contracts, or translator-generated safety checks. Contracts must stay attached to the same declarations and refer to the same variables. The accepted limits on editing public and non-public function contracts still apply.</p>
-        <p><strong>Removing ghost code is not enough to check this.</strong> A weaker postcondition leaves executable behavior unchanged but asks the verifier to prove less. The allowed structural-edit operations must protect the requirements as well as the code.</p>
+        <p>There are two different preservation conditions: erasure preserves executable semantics, while the edit boundary preserves the verification task's requirements. In particular, erasure does not observe contract changes. This is why declaration ownership belongs in the frontend model rather than the ghost-effect check.</p>
         <h3>C. Rebuild from current source and check reused work</h3>
         <ol>
           <li>Generate the program representation and protected contracts from the <strong>current</strong> source.</li>

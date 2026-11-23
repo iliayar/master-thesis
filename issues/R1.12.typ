@@ -327,19 +327,23 @@
     or an accepted expansion of that list. The following capabilities need an
     explicit representation or a justified equivalent:
 
-    + *Logical definitions and models.* Mathematical integers, structured logical
-      values, collections, quantifiers, pure functions, and logical predicates.
-      Permit new checked definitions instead of requiring every useful concept
-      to have been anticipated by the translator. Keep these distinct from
-      resource predicates, whose permissions cannot be duplicated.
-    + *Local proof steps.* Intermediate assertions, equality substitution,
-      case splits, and scoped proofs of implications or contradictions.
-      A hypothesis introduced while proving an implication is local; it does
-      not become a free assumption in the surrounding program.
-    + *Quantifier reasoning.* Prove a universal claim for an arbitrary fresh
-      value; instantiate it at a chosen value; supply an existential witness;
-      or use a witness from an existence fact already established. Witness
-      selection must not invent existence or add a hidden program precondition.
+    + *Logical definitions and models.* For example, encode `Vec A n` as a
+      sequence `xs` with `|xs| == n`. The length relation becomes a caller
+      obligation on input and a callee obligation on output. Omitting it from
+      a return contract loses the fact at every modular call. An ADT describes
+      constructor values; a Viper function can compute a logical model; a
+      resource predicate packages heap permissions. These representations have
+      different elimination operations: variant tests, function expansion, or
+      `unfold`. None supplies general indexed inductive families by itself.
+    + *Local proof steps.* A branch splits the verification conditions. An
+      intermediate assertion is a goal at that point and a fact for subsequent
+      goals. A separate ghost lemma can hide the intermediate reasoning from
+      callers, which use its postcondition rather than its body.
+    + *Quantifier reasoning.* A parameterized lemma call gives a particular
+      instance; using a quantified hypothesis through SMT instead depends on
+      which terms match its triggers. A ghost witness can make the intended
+      instance explicit. Viper's pure existential cannot directly package
+      a reference with an owned field; see the resource limits below.
     + *Lemmas and induction.* Declare proof helpers with checked bodies and
       invoke their proved contracts. Recursive lemma calls require a checked
       decreasing measure or another sound induction rule. Ghost proof loops
@@ -360,15 +364,15 @@
       Calculation chains or a special `assert by` syntax can be shorthand
       for smaller proof steps. They need not be separate logical primitives.
 
-    *Concrete induction example.*
-    To prove that the length of concatenated logical lists is the sum of their
-    lengths, induct on the first list. The empty case follows from the
-    definitions. For a head followed by a tail, use the claim for the smaller
-    tail; then adding one to both sides gives the result for the whole list.
-    A recursive ghost lemma expresses that argument once for every length.
-    Repeatedly unfolding a definition a fixed number of times does not express
-    this unbounded induction. This is a mathematical proof outline, not tested
-    FormalCangjie syntax or a claim that a particular SMT query fails.
+    *Where the induction hypothesis enters the verification condition.*
+    A recursive lemma for `len(append(a, b)) == len(a) + len(b)` can match on
+    `a` and call itself on the tail `t`. The call generates a decrease goal;
+    its instantiated postcondition supplies the induction hypothesis about
+    `append(t, b)`. The remaining equality needs the constructor equations
+    exposed to the solver, not further recursive calls. For a heap-list
+    representation, the call may also need the tail resource obtained by
+    opening the head predicate. The web research includes the
+    #link("http://thesis.pc.l/research-r1-12.html#proof-example")[proof sketch].
 
     *Safety conditions stay mandatory.*
     Proof procedures must terminate and preserve executable state. Recursive
