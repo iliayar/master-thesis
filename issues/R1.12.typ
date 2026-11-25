@@ -527,9 +527,9 @@
     whether classes can be verified separately and exposed through domain
     axioms, and what FormalCangjie must retain. This is a research request,
     not acceptance of an encoding or a new permission to introduce axioms.
-    The expanded comparison and a Boolean-cell contract sketch are on the
+    The comparison and the Boolean-cell verification result are on the
     #link("http://thesis.pc.l/research-r1-12.html#class-shape")[
-      R1.12 research page, sections 14–17
+      R1.12 research page under class members and separate verification
     ].
 
     *Member legality, heap access, and call behavior are different checks.*

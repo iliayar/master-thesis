@@ -20,351 +20,59 @@
   </nav>
   <main id="main-content" class="research-main" tabindex="-1">
     <article class="research-article">
-      <header class="research-intro">
-        <p class="eyebrow">RESEARCH NOTES · R1.12</p>
-        <h2>Contract and proof language</h2>
-        <p>These are proposals, not accepted language changes. R1.12 remains open. The full discussion is in <code>issues/R1.12.typ</code>. For the separate question of preserving source behavior, see <a href="/research-r1-11.html">R1.11 research</a>.</p>
-        <p>Start with the Boolean cell below. It isolates two jobs that need different annotations in Viper: opening a field for a write and telling a caller what that write accomplished.</p>
+      <header class="research-intro" id="verification-constructs">
+        <p class="eyebrow">R1.12 · OPEN</p>
+        <h2>What must FormalCangjie retain or add when it translates to Viper?</h2>
+        <p>Two things can get lost: a source restriction, such as which methods a class implements, and a proof operation, such as opening a predicate to update a private field. The proposed split is to keep source declarations protected and give the proof language separate operations for reasoning about them. The choices below are proposals, not changes to the accepted language.</p>
       </header>
-      <nav class="research-contents" aria-label="Overview contents">
-        <h3>In this overview</h3>
-        <p><a href="#verifier-map">Try it: verify a setter, then break it two ways</a></p>
+      <nav class="research-contents" aria-label="Design questions">
         <ol>
-          <li><a href="#verification-constructs">R1.12: what FormalCangjie needs for verification</a></li>
-          <li><a href="#construct-comparison">What Gobra, Nagini, and Prusti provide</a></li>
-          <li><a href="#contract-expressions">Contract expressions and old values</a></li>
-          <li><a href="#heap-access">Heap access, aliases, and framing</a></li>
-          <li><a href="#resource-predicates">Predicates and class invariants</a></li>
-          <li><a href="#logical-models">Pure helpers, quantifiers, and logical collections</a></li>
-          <li><a href="#generated-encoding">Translator-owned operations and representations</a></li>
-          <li><a href="#proof-authority">What the agent may edit</a></li>
-          <li><a href="#proof-target">Logic coverage versus solver automation</a></li>
-          <li><a href="#proof-methods">How proof steps are expressed in verifiers</a></li>
-          <li><a href="#proof-example">Induction as a recursive lemma procedure</a></li>
-          <li><a href="#target-logic-limits">Viper limits that shape the proof language</a></li>
-          <li><a href="#construct-next-step">Suggested design order</a></li>
-          <li><a href="#class-shape">Classes: limiting fields and methods</a></li>
-          <li><a href="#value-datatypes">Structs and enums: domains or algebraic datatypes</a></li>
-          <li><a href="#class-modularity">Separate class verification and exported interfaces</a></li>
-          <li><a href="#class-formalcangjie">What FormalCangjie must retain</a></li>
+          <li><a href="#class-shape">How do we limit a class to its own fields and methods?</a></li>
+          <li><a href="#class-modularity">Can each class be verified separately and exposed through an interface?</a></li>
+          <li><a href="#value-datatypes">How should structs, enum variants, and wrapping integers be represented?</a></li>
+          <li><a href="#heap-access">What should contracts say about aliases and shared state?</a></li>
+          <li><a href="#proof-target">Which proofs must the agent be able to express when assertions are not enough?</a></li>
         </ol>
       </nav>
 
-      <section id="verifier-map">
-        <p class="eyebrow">WORKED EXAMPLE / VIPER</p>
-        <h2>A field write succeeds, but what does the caller know?</h2>
-        <p>Save this as <code>cell.vpr</code> and verify it with Silicon, for example by selecting the Silicon backend in the Viper IDE. Then make each edit below separately, starting from the original file.</p>
-        <pre><code>field bit: Bool
-predicate Cell(c: Ref) { acc(c.bit) }
-
-function value(c: Ref): Bool
-  requires Cell(c)
-{ unfolding Cell(c) in c.bit }
-
-method put(c: Ref, b: Bool)
-  requires Cell(c)
-  ensures Cell(c)
-  ensures value(c) == b
-{
-  unfold Cell(c)
-  c.bit := b
-  fold Cell(c)
-}
-
-method client(c: Ref)
-  requires Cell(c)
-{
-  put(c, true)
-  assert value(c)
-}</code></pre>
-        <p><strong>Observed with Silicon <code>6b540aa4</code> and Z3 4.16.0:</strong> the file above verifies. Each one-line deletion below produced one error.</p>
-        <ol>
-          <li><strong>Remove <code>unfold Cell(c)</code>.</strong> At <code>c.bit := b</code>, Silicon reports: <q>Assignment might fail. There might be insufficient permission to access c.bit</q>. The write permission is inside <code>Cell(c)</code>. Restore the unfold; don't add <code>acc(c.bit)</code> to the precondition. That would ask the caller for the same permission twice.</li>
-          <li><strong>Remove only <code>ensures value(c) == b</code>.</strong> The setter still verifies. At <code>assert value(c)</code> in the client, Silicon reports: <q>Assert might fail. Assertion value(c) might not hold.</q> The call returns <code>Cell(c)</code>, so the read is legal. Unfolding would expose a readable field whose value is still unknown. Restore the value postcondition.</li>
-        </ol>
-        <p><strong>Implication for FormalCangjie:</strong> the first repair could be an agent-inserted proof step under the proposed edit policy. The second changes the guarantee exported by the setter. If that contract is protected, the agent must report the missing guarantee rather than try more local assertions. The two failures need different controls in the proof editor.</p>
-        <p>Compare this with an immutable <code>Vec A n</code> modeled as a sequence <code>xs</code>. An index <code>i: Fin n</code> gives <code>0 &lt;= i &amp;&amp; i &lt; n</code>. If the sequence comes from a method, its return contract must carry <code>|xs| == n</code> to prove the bounds for <code>xs[i]</code>. There is no field permission to open in that example. For inductive values, see <a href="#value-datatypes">the ADT encoding</a>; for inductive proofs, see <a href="#proof-example">the recursive lemma</a>.</p>
-        <p class="research-sources">Viper references: <a href="https://viper.ethz.ch/tutorial/predicates.html">Fold, unfold, and temporary unfolding</a> · <a href="https://viper.ethz.ch/tutorial/functions.html">Heap-dependent model functions</a> · <a href="https://viper.ethz.ch/tutorial/print.html#methods">Method calls</a>.</p>
-      </section>
-
-      <section id="verification-constructs">
-        <p class="eyebrow">01 / R1.12 RESEARCH</p>
-        <h2>What does FormalCangjie need for verification?</h2>
-        <p>The design target is a language for expressing general proofs in the selected logic, not just annotations sufficient for a fixed example set. The useful comparison is between <strong>representations and their proof operations</strong>: values versus heap models, definitions versus method contracts, induction versus unfolding, and logical quantifiers versus resource assertions.</p>
-        <p>The earlier minimal-feature recommendation is withdrawn. The remaining question is which capabilities map directly to Viper and which need frontend encodings or an additional proof interface. <a href="#proof-target">Logic coverage and solver automation</a> are separate parts of that assessment.</p>
-        <p>This research keeps the existing subset: wrapping signed/unsigned 32/64-bit integers, structs, class references, immutable enums, ordinary control flow, recursion, and direct interface implementations. It does not add concurrency, exception syntax, or class inheritance. Both translations remain trusted; formal proofs of the translator are outside scope. R1.12 remains open while its concrete rules are designed.</p>
-      </section>
-
-      <section id="construct-comparison">
-        <p class="eyebrow">02 / COMPARABLE TOOLS</p>
-        <h2>What the other tools provide</h2>
-        <h3>Gobra: explicit permissions and predicate operations</h3>
-        <p>Gobra provides contracts, old values, field permissions, recursive predicates, pure functions, quantifiers, and mathematical collections. It separates copied struct values from shared heap storage, using mathematical tuples for the former. Interface implementation proofs connect concrete methods and field access to the interface contract. Simple proof adapters can be inferred; the tutorial describes limits when opening or closing predicates is needed.</p>
-        <p class="research-sources">Sources: <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">Gobra tutorial</a> · <a href="https://arxiv.org/abs/2105.13840">Gobra paper, §§2–3</a> · <a href="https://github.com/viperproject/gobra/blob/4a7186bf2fcdbf47ab3e8790b9b98a39de31c8e8/src/main/scala/viper/gobra/translator/encodings/structs/StructEncoding.scala">Pinned struct encoding</a></p>
-        <h3>Nagini: contracts describe values and owned fields</h3>
-        <p>Nagini provides <code>Requires</code>, <code>Ensures</code>, <code>Invariant</code>, <code>Assert</code>, <code>Old</code>, <code>Result</code>, permissions, predicates, pure functions, quantifiers, and logical collections. Its published constructor example initializes fields, closes a predicate, and returns that predicate to the caller. These are useful class-verification examples; Python-specific dynamic field creation and inheritance are not requirements for Cangjie.</p>
-        <p class="research-sources">Sources: <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini paper, pp. 3–5</a> · <a href="https://github.com/marcoeilers/nagini/wiki">Specification reference</a> · <a href="https://github.com/marcoeilers/nagini/blob/41acfee97cc32d262636dd4b66cfca5a895b788f/tests/functional/verification/examples/iap_bst.py">Pinned tree example</a></p>
-        <h3>Prusti: hide permissions using Rust ownership</h3>
-        <p>Prusti gets ownership and framing information from Rust’s type system. Users can therefore focus on functional properties rather than writing every permission. This shows that backend permissions need not all appear in the user language. It does <strong>not</strong> show that the same inference works for ordinary Cangjie references: we cannot assume Rust’s ownership guarantees.</p>
-        <p class="research-sources">Sources: <a href="https://www.pm.inf.ethz.ch/research/prusti.html">Prusti’s ownership-based approach</a> · <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Snapshot encoding</a></p>
-        <p><strong>Evidence limit:</strong> these sources describe different releases and research stages. Source examples were read, not executed. None of these comparisons establishes a correct encoding of our Cangjie subset. In particular, Go/Python arithmetic examples and Prusti’s overflow-checking or unbounded-integer modes are not our wrapping semantics.</p>
-        <p class="research-sources">Arithmetic comparison: <a href="https://github.com/prusti/prusti/blob/main/README.md">Prusti README</a></p>
-      </section>
-
-      <section id="contract-expressions">
-        <p class="eyebrow">03 / CONTRACT EXPRESSIONS</p>
-        <h2>Return values, old values, and arithmetic</h2>
-        <p>In Viper, a method postcondition refers to output parameters; a function postcondition uses <code>result</code>. <code>old(e)</code> selects the pre-call heap. Unlike a proposition over an explicit state record, a specification with field reads also has access obligations: <code>x.f == v</code> needs permission to read <code>x.f</code>.</p>
-        <p>Viper calls this <strong>self-framing</strong>. In <code>acc(x.f) &amp;&amp; x.f == v</code>, the first conjunct supplies access for the second. Short-circuit guards similarly establish definedness for operations such as division. Thus a mathematically meaningful formula can fail specification checking before its truth is considered, because its heap reads or partial operations are not justified in that context.</p>
-        <p><strong>Old values need precise rules.</strong> Viper’s <code>old</code> reads the earlier heap but does not rewind local variables. Capturing a mutable local needs a saved value if FormalCangjie promises that behavior. Saving an old reference is not a deep copy of the object’s old fields. Function-entry state is also different from loop-entry state.</p>
-        <p><strong>Proposal:</strong> keep machine arithmetic and mathematical arithmetic distinct. Source-typed expressions follow the chosen wrapping rules. A separate mathematical integer type, with an explicit conversion from source integers, would make bounds and counts easier to state without accidental wrapping. Quantifying over <code>Int32</code> must range over its values, not unrestricted Viper integers.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/permissions-self-framing.html">Well-defined assertions and heap reads</a> · <a href="https://viper.ethz.ch/tutorial/permissions-exclusive.html">Old heap values</a> · <a href="https://viper.ethz.ch/tutorial/print.html#integer-expressions">Viper integers</a> · <a href="https://github.com/marcoeilers/nagini/wiki#contract-expressions">Nagini contract expressions</a></p>
-      </section>
-
-      <section id="heap-access">
-        <p class="eyebrow">04 / HEAP ACCESS</p>
-        <h2>Describe readable and writable fields</h2>
-        <p><strong>Needed for mutable objects:</strong> a sound account of which fields a function or loop may read and write, including when references point to the same object. The fields involved are its <strong>footprint</strong>. Knowing what a call cannot change lets the verifier retain facts about other fields; this is called <strong>framing</strong>.</p>
-        <p>In Viper’s native heap model, <code>acc(x.f, p)</code> describes field permission. A positive fraction permits reading; full permission permits writing. Method preconditions transfer permissions to the callee, and postconditions return the promised permissions. Permissions are resources, not Boolean facts that can be copied without limit. Loop invariants must carry the access needed by the loop body too.</p>
-        <p><strong>Surface syntax is a choice.</strong> FormalCangjie could expose access assertions, offer a higher-level read/write footprint, or generate permissions with checked rules. We have not established complete automatic inference. Another heap model is possible, but still needs sound rules for aliases and effects.</p>
-        <p><strong>Do not silently exclude aliases.</strong> Full permission to both <code>x.f</code> and <code>y.f</code> requires <code>x != y</code>. Adding that condition is not harmless bookkeeping if the original function permits the same object as both arguments. Generated permissions must not narrow a protected public or user contract. Copying a reference must not create another full permission to its fields.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/permissions.html">Permissions and framing</a> · <a href="https://viper.ethz.ch/tutorial/permissions-exclusive.html">Exclusive permissions and aliasing</a> · <a href="https://github.com/marcoeilers/nagini/wiki#permission-assertions">Nagini permissions</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">Gobra permission examples</a></p>
-      </section>
-
-      <section id="resource-predicates">
-        <p class="eyebrow">05 / PREDICATES AND INVARIANTS</p>
-        <h2>Name groups of fields and their properties</h2>
-        <p>A recursive predicate such as <code>list(x)</code> can package the head's field permissions and a predicate for its tail. Its instance is opaque until opened: holding <code>list(x)</code> does not directly expose <code>x.next</code>. This is a proof-state distinction, not merely whether the solver has unfolded a logical definition.</p>
-        <p><code>unfold list(x)</code> exchanges the predicate resource for its body. <code>fold list(x)</code> checks the body and packages it again. An expression such as <code>unfolding list(x) in model(x)</code> opens it temporarily for a specification expression. A common failure is having the required resource in folded form while a field access expects it open, or having the fields open while a call expects the predicate.</p>
-        <p><strong>Class invariants:</strong> a state predicate can package the invariant with its footprint. A constructor returns the predicate; an update method opens it, changes fields, and restores it at the next required boundary. The nontrivial design choice is which calls and callbacks require the packaged state, particularly while an update temporarily breaks the invariant. Viper does not choose that protocol for the frontend.</p>
-        <p><strong>Tree ownership is not general class semantics.</strong> Simple recursive list/tree predicates can exclude shared nodes or cycles. Viper also supports quantified permissions, which describe access to a set of heap locations. General shared or cyclic heaps need suitable predicates, quantified footprints, or another sound representation—not an unstated ban on those heaps.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/predicates.html">Predicates, opening/closing, and recursive structures</a> · <a href="https://viper.ethz.ch/tutorial/quantified-permissions.html">Quantified permissions</a> · <a href="https://github.com/marcoeilers/nagini/wiki#predicates">Nagini predicates</a></p>
-      </section>
-
-      <section id="logical-models">
-        <p class="eyebrow">06 / LOGICAL MODELS</p>
-        <h2>Pure helpers, collections, and quantifiers</h2>
-        <p>Viper offers three distinct mechanisms. A top-level <code>function</code> may have an expression body and may read the heap through a permission precondition. A Boolean-valued function can name a pure logical relation. A resource <code>predicate</code> packages heap assertions. A <code>domain function</code> is an uninterpreted, heap-independent symbol governed by a theory.</p>
-        <p><strong>At a function definition:</strong> Viper checks that the precondition supplies the permissions needed by the body and postcondition, and that the body establishes the postcondition. <strong>At an application:</strong> the precondition is an obligation; by default, the caller can use a body equation if there is a body, as well as the postcondition. A method caller sees only the contract. A heap-dependent model such as <code>contents(x): Seq[Int]</code> needs a readable footprint even though applying it is side-effect free; a function postcondition cannot transfer resources.</p>
-        <p><strong>Unfolding is not kernel reduction.</strong> Viper's tutorial describes one default expansion of a function body, with further expansion tied to folding/unfolding predicates in its precondition. An inductive fact such as nonnegative list length may need to be stated as a function postcondition even when it follows from the recursive definition. The solver does not automatically derive every induction theorem from the equations.</p>
-        <p><strong>Termination is a tool-specific obligation here.</strong> Viper does not enable function termination checking by default. Its tutorial demonstrates a recursive function with a false postcondition accepted without that check; Prusti likewise documents leaving pure-function termination to users. A FormalCangjie recursive-definition rule therefore needs a concrete mapping to enabled termination checks or a well-founded encoding. This is the relevant difference from a proof assistant that rejects the definition at elaboration.</p>
-        <p>Viper already has immutable sequences, sets, multisets, and maps. They give models for contents and history without adding executable collection types to Cangjie. Quantified properties over them still need usable instantiations; built-in collection support does not eliminate auxiliary lemmas. The proposed recursive-helper support replaces the first pass's nonrecursive-only restriction. Executable partial correctness remains unchanged.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/functions.html">Viper functions and the nontermination example</a> · <a href="https://prusti.github.io/prusti/user-guide/verify/pure.html">Prusti termination warning</a> · <a href="https://viper.ethz.ch/tutorial/print.html#built-in-types">Logical collection types</a> · <a href="https://github.com/marcoeilers/nagini/wiki#pure-functions">Nagini pure functions</a></p>
-      </section>
-
-      <section id="generated-encoding">
-        <p class="eyebrow">07 / TRANSLATOR-OWNED REPRESENTATION</p>
-        <h2>Preserve source operations without giving the agent control over them</h2>
-        <p>The translation needs typed arithmetic and conversions, allocation and initialization, field reads and updates, struct copying, enum construction and matching, and calls with the correct receiver and dispatch. FormalCangjie may keep source forms or use simpler internal operations. These describe the executable program; they are not agent proof edits.</p>
-        <h3>Wrapping integers</h3>
-        <p>Keep width and signedness. Under the chosen policy, adding one to <code>Int32</code>’s maximum produces its minimum. It must not produce a larger mathematical integer or become a mandatory overflow-freedom check. Conversions, division, remainder, negative operands, and signed division overflow need explicit source-correct rules. Similar operator spelling is not enough. Safety checks such as nonzero divisors remain protected.</p>
-        <p class="research-sources">Source: <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/reflect_and_annotation/anno.html">Cangjie overflow and conversion policies</a></p>
-        <h3>Values and references</h3>
-        <p>Structs and enums need value representations; classes need reference identity and heap state. Copying a struct copies its value fields but retains references to the same class objects. Prusti’s snapshots illustrate how structured values can be represented using Viper domains, constructors, and generated axioms. They are not a reason to turn Cangjie references into deep copies.</p>
-        <p>The Prusti developer page marks its enum account as not fully implemented. Treat it as an encoding example, not proof of complete current support. Our enum encoding must preserve variants and payloads, without letting matches encounter impossible source values. Generated domain axioms remain translator-owned.</p>
-        <p class="research-sources">Sources: <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Prusti value snapshots and enums</a> · <a href="https://github.com/viperproject/gobra/blob/4a7186bf2fcdbf47ab3e8790b9b98a39de31c8e8/src/main/scala/viper/gobra/translator/encodings/structs/StructEncoding.scala">Gobra struct encoding</a></p>
-        <h3>Construction and interfaces</h3>
-        <p>Viper allocation provides a fresh reference and access to fields, not a completed Cangjie constructor or its invariant. Actual initialization and source type information must be represented. Viper itself has no source-language classes.</p>
-        <p>Direct interfaces still require checking that each implementation accepts calls allowed by its interface contract and establishes the promised results and returned permissions. Gobra uses abstract predicates and implementation proofs for this. FormalCangjie can generate obligations at explicit implementations without adopting Gobra’s proof-block syntax or assuming that implementations meet interfaces as an axiom.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/print.html#assignments">Viper allocation and calls</a> · <a href="https://viper.ethz.ch/tutorial/print.html#fields">Viper fields</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra interface contracts and proofs</a></p>
-      </section>
-
-      <section id="proof-authority">
-        <p class="eyebrow">08 / AGENT AUTHORITY</p>
-        <h2>Proof operations needed beyond the current edit list</h2>
-        <p>The current list permits assertions, loop invariants, and eligible non-public contracts. Proposed additions are declaring a model function or state predicate, calling a lemma, supplying a ghost witness or history value, and opening or closing a resource predicate.</p>
-        <p>The important dependency is between exported contracts and their model definitions. If a public contract mentions <code>contents(x)</code> or <code>State(x)</code>, those definitions are part of that contract's meaning and verification dependencies. Fresh local proof helpers and definitions behind a protected contract need different edit permissions.</p>
-        <p>Backend instructions such as <code>inhale</code> implement contract entry and other translation rules; frontend proof operations instead expose lemma calls, predicate transformations, and witness obligations. The accepted policy excludes raw assumptions and agent axioms. The concrete tool escape hatches to account for include Nagini's <code>Decreases(None)</code> and Gobra's unchecked termination options.</p>
-        <p class="research-sources">Sources: <a href="https://github.com/marcoeilers/nagini/wiki#pure-functions">Nagini termination options</a> · <a href="https://github.com/marcoeilers/nagini/wiki#rules-for-ghost-code">Ghost-code restrictions</a> · <a href="https://github.com/viperproject/gobra/blob/4a7186bf2fcdbf47ab3e8790b9b98a39de31c8e8/src/main/scala/viper/gobra/frontend/info/implementation/typing/TerminationTyping.scala">Gobra termination checking</a></p>
-      </section>
-
-      <section id="proof-target">
-        <p class="eyebrow">09 / SECOND PASS: PROOF TARGET</p>
-        <h2>Which proofs can be represented, and which will the solver find?</h2>
-        <p>For this project, three coverage questions matter:</p>
-        <ol>
-          <li><strong>Expression:</strong> can the contract language state the property?</li>
-          <li><strong>Proof:</strong> can the proof language express a derivation using the chosen proof rules?</li>
-          <li><strong>Automation:</strong> can the backend check the generated obligations, and can the agent find the proof?</li>
-        </ol>
-        <p>For example, a list property may be expressible as a quantified formula, but need a recursive lemma to provide its induction argument. That lemma's final arithmetic or quantified VC may still need an intermediate assertion or a different trigger. These are distinct gaps in the interface, not competing definitions of correctness.</p>
-        <h3>What “relative completeness” means</h3>
-        <p>Cook’s result for Hoare logic assumes an assertion language expressive enough to describe the required program-state properties and access to all true assertions of that language. Under those assumptions, its program proof rules do not lose valid program claims. This does not supply a working arithmetic oracle or establish completeness of Viper, its SMT backends, or our frontend.</p>
-        <p>The claim to assess is preservation of the chosen source proof rules through the encoding, not completeness of SMT search. Cook's theorem concerns its own assertion language and program calculus; it does not settle resource predicates, datatype encodings, or Viper's implementation. Fixed-width source integers also leave heaps and recursion potentially unbounded. The general logical limits are background; the research task is to identify the concrete unsupported rule or unsuccessful automation step.</p>
-        <p class="research-sources">Sources: <a href="https://www.cs.cornell.edu/courses/cs6110/2014sp/Lectures/lec17.pdf">Hoare logic and relative completeness, §§3–4</a> · <a href="https://www.cs.toronto.edu/~sacook/homepage/soundness.pdf">Cook’s 1978 paper</a> · <a href="https://www.cs.toronto.edu/~sacook/homepage/correction.pdf">Its 1981 completeness correction</a></p>
-      </section>
-
-      <section id="proof-methods">
-        <p class="eyebrow">10 / PROOF METHODS</p>
-        <h2>How proof-assistant steps appear in verifier code</h2>
-        <p>A proof-oriented frontend can turn a proof into a ghost procedure whose contract states the lemma. The body arranges a sequence of solver obligations. Viper itself has no dedicated <code>lemma</code> declaration: methods, functions, predicates, and generated obligations are the building blocks. Dafny and Why3 expose higher-level proof syntax over their own verification pipelines.</p>
-        <dl>
-          <dt>Definitions and mathematical models</dt>
-          <dd>Choose an expression-bodied function for a computable model, a Boolean-valued function for a definable pure relation, an ADT for structured values, or a resource predicate for heap structure. A heap-dependent function needs a readable footprint; recursive equations need the termination and unfolding treatment described <a href="#logical-models">above</a>. A general inductive relation may instead need explicit derivation data; it is not automatically supplied by Viper's predicate syntax.</dd>
-          <dt>Case splits and local reasoning</dt>
-          <dd>Ghost branches or separate lemma procedures split the generated goals. An intermediate <code>assert R</code> creates an obligation for <code>R</code> and makes it available afterward. This often replaces a named intermediate fact or a rewrite step. Dafny's local proof blocks can keep the helper reasoning scoped, reducing the facts and instantiations visible to later goals.</dd>
-          <dt>Universal and existential proofs</dt>
-          <dd>A parameterized lemma proving <code>P(x)</code> gives a reusable proof for arbitrary <code>x</code>; a call supplies an instance. Dafny also has a universal-proof statement. A witness can be a ghost value or a lemma result with a postcondition describing it; Why3's <code>any</code> and Dafny's such-that assignment generate an existence obligation. In Viper, pure <code>exists</code> is available, but it cannot contain resource assertions—relevant when encoding a dependent pair of a reference and owned heap state.</dd>
-          <dt>Lemmas and induction</dt>
-          <dd>Use a recursive ghost lemma with a decreasing measure, or a ghost loop with an invariant and a variant. The recursive call contributes the induction hypothesis through its postcondition. Structural induction is thus expressed in program form rather than by applying an eliminator term. <a href="#proof-example">The next example</a> separates the resulting decrease, recursive-call, and final arithmetic obligations.</dd>
-          <dt>Ghost values and history</dt>
-          <dd>An explicit state argument in a functional proof often becomes a ghost snapshot or history variable in imperative verification. <code>old</code> covers selected earlier heap states; a ghost sequence can record a traversal prefix or event trace across iterations. Its relation to current fields belongs in the invariant. Keeping a reference alone does not retain the referenced heap's previous contents.</dd>
-          <dt>Heap-resource proofs</dt>
-          <dd>Fold/unfold changes which representation of a resource is available. Quantified permissions handle pointwise access over a footprint; magic wands retain a resource transformation for later use. These require operations on the resource context, unlike ordinary Boolean rewrites. The common difficulties are unavailable folded resources, footprint aliasing, and reconstructing an invariant after mutation.</dd>
-          <dt>Proof guidance</dt>
-          <dd>Provide specific quantifier instances, intermediate equalities, and controlled definition expansion. A trigger selects terms that cause a quantified fact to be instantiated. A calculation block exposes intermediate equations; it is not the same as asking the SMT solver to discover the entire chain. More facts or more unfolding can also make a proof slower through extra instantiations.</dd>
-        </dl>
-        <p><strong>Typical quantifier problem:</strong> for a hypothesis <code>forall x :: {f(x)} P(x)</code>, the trigger uses ground terms shaped like <code>f(t)</code> to select instances. If no suitable term reaches the solver, the desired <code>P(t)</code> may remain unavailable. A trigger whose instantiation creates another matching term can instead cause a matching loop. This is why an explicit lemma application can be more stable than a broad quantified theorem.</p>
-        <h3>How Dafny and Why3 express these proofs</h3>
-        <p><strong>Dafny</strong> has checked lemma procedures, universal-proof statements, witness selection, local proof blocks, and calculation chains. Lemmas cannot modify state or allocate objects; other ghost methods may update ghost state. Recursive proofs use checked decreasing measures. Its executable <code>decreases *</code> option is not available to ghost methods or lemmas. The unchecked witness form <code>:| assume</code> is not suitable for agent use.</p>
-        <p><strong>Why3</strong> offers pure terminating <code>let lemma</code> functions, with recursion expressing induction. It also exposes proof transformations for introducing arbitrary values, supplying witnesses, and structural induction. Its <code>any</code> expression proves that a satisfying value exists; a trusted <code>val</code> declaration does not provide the same check.</p>
-        <p>These are two ways to supply proof steps: proof-only programs and explicit proof transformations. FormalCangjie can choose a smaller checked calculus instead of copying an entire ghost language, but it must account for the proof rules it promises to support. Calculation chains may be shorthand; checked induction and quantifier rules cannot simply be left to unspecified automation.</p>
-        <p class="research-sources">Sources: <a href="https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-lemmas">Dafny lemmas</a> · <a href="https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-forall-statement">Universal proofs</a> · <a href="https://dafny.org/latest/DafnyRef/DafnyRef.html#855-such-that-assignment">Checked witness selection</a> · <a href="https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-decreases-clause">Termination</a> · <a href="https://why3.org/doc/vcgen.html#lemma-functions">Why3 lemma functions</a> · <a href="https://why3.org/doc/syntaxref.html#the-any-expression">Why3 checked choice</a> · <a href="https://why3.org/doc/technical.html#why3:transform-induction_ty_lex">Structural induction</a> · <a href="https://why3.org/doc/technical.html#why3:transform-exists">Existential witness step</a></p>
-        <p class="research-sources">Sources: <a href="https://dafny.org/dafny/VerificationOptimization/VerificationOptimization">Dafny proof decomposition and solver limits</a> · <a href="https://why3.org/doc/starting.html">Why3 goal transformations and interactive proofs</a> · <a href="/assets/10.1007@s10703-016-0243-x.pdf">The Spirit of Ghost Code, §§1–2 and 5 — saved PDF</a></p>
-        <p class="research-sources">Viper mechanics: <a href="https://viper.ethz.ch/tutorial/functions.html">Function body equations and expansion</a> · <a href="https://viper.ethz.ch/tutorial/quantifiers.html">Triggers, instantiation, and existential witnesses</a></p>
-      </section>
-
-      <section id="proof-example">
-        <p class="eyebrow">11 / INDUCTION EXAMPLE</p>
-        <h2>Induction as a recursive lemma procedure</h2>
-        <p>Take <code>len(append(a, b)) == len(a) + len(b)</code> for a custom logical list. The induction is familiar; the verifier-specific question is where the induction hypothesis enters the proof context. In a Dafny-style frontend, a recursive lemma call supplies it through a postcondition:</p>
-        <pre><code>// Proof pseudocode; not tested syntax.
-lemma LenAppend(a, b)
-  ensures len(append(a, b)) == len(a) + len(b)
-  decreases size(a)
-{
-  match a {
-    Nil        =&gt; {}
-    Cons(h, t) =&gt; { LenAppend(t, b); }
-  }
-}</code></pre>
-        <p>The nonempty branch generates several different obligations:</p>
-        <ol>
-          <li>The branch provides the constructor case and selectors for <code>t</code>. One expansion of <code>append</code> and <code>len</code> exposes the outer constructor equations.</li>
-          <li>The call needs the lemma's precondition and the decrease <code>size(t) &lt; size(a)</code> in the selected well-founded order. With mathematical size, the corresponding nonnegativity facts are part of this argument.</li>
-          <li>The recursive call's postcondition contributes <code>len(append(t, b)) == len(t) + len(b)</code> as the induction hypothesis.</li>
-          <li>The remaining VC is an equality solved using those equations and arithmetic. An intermediate assertion may be needed if the relevant equation is not exposed by the frontend's unfolding strategy.</li>
-        </ol>
-        <p>This is not implemented by unlimited recursive expansion. A built-in sequence theory may already know a concatenation-length fact; a custom recursively defined function usually needs its own lemmas. Dafny's tutorial demonstrates this with a sequence-count function and also uses a ghost loop for a variable-length chain of facts.</p>
-        <p>For a heap list, add resource obligations: open the head predicate to obtain the tail resource, supply the recursive lemma's footprint, and return the resource required by the caller. For an immutable ADT, those permission steps are absent. This is why an identical mathematical induction can require different verifier code for a logical list and a linked heap structure.</p>
-        <p class="research-sources">Source: <a href="https://dafny.org/latest/OnlineTutorial/Lemmas">Dafny’s worked lemma and induction examples</a></p>
-      </section>
-
-      <section id="target-logic-limits">
-        <p class="eyebrow">12 / TARGET LOGIC LIMITS</p>
-        <h2>Viper is not an unrestricted proof calculus</h2>
-        <h3>Existential resource assertions need an encoding</h3>
-        <p>Viper allows resource assertions under <code>forall</code>, but not directly under <code>exists</code>. A claim that there exists an owned object cannot simply become <code>exists x :: acc(x.f)</code>. Ghost witness parameters or hidden fields can handle particular cases, but this research has not established a general encoding. If the selected logic includes resource existentials, that gap needs a design—not just a keyword.</p>
-        <h3>Quantified permissions have an aliasing restriction</h3>
-        <p>Where a quantified permission requires access, distinct quantified inputs must map to distinct receiver locations. Quantifying over indices into possibly aliased references can violate this rule. Quantifying over a set of distinct object identities can represent owned nodes of a shared or cyclic graph, while separate value properties describe repeated references. Do not assume distinctness merely to make verification pass.</p>
-        <h3>Magic wands carry resources for later use</h3>
-        <p>A Viper magic wand <code>A --* B</code> stores resources that can later be combined with <code>A</code> to obtain <code>B</code>. <code>package</code> proves that transformation and captures its needed resources; <code>apply</code> consumes the wand and <code>A</code> to obtain <code>B</code>. This is not an ordinary implication or just a lemma with <code>requires A; ensures B</code>.</p>
-        <p>For example, a traversal can retain resources for a visited list prefix and later rebuild the whole-list predicate when given the suffix. Segment predicates and lemmas can handle that particular pattern. That does not establish a general replacement for every wand. If wands are in the chosen logic, their proof rules or a justified encoding belong in the proof language.</p>
-        <h3>Termination needs more than one annotation</h3>
-        <p>Viper describes method/loop termination checking as experimental and says those checks do not check function applications inside methods for termination. A loop’s decreasing measure alone does not prove that everything inside its body terminates. FormalCangjie must cover called logical functions, nested loops, and recursive call cycles; emitting a <code>decreases</code> clause somewhere is not a complete safety rule for erased proof code.</p>
-        <h3>Logical functions and solver guidance have limits too</h3>
-        <p>Heap-dependent logical functions need readable footprints. Their postconditions cannot contain resource assertions. Pure-function read permissions also do not justify the same non-aliasing conclusions as full-permission method contracts. Quantifier triggers can miss needed instances or cause search loops; explicit proof steps must not be confused with a guarantee that every SMT run succeeds.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/quantifiers.html">Quantifier and resource restrictions</a> · <a href="https://viper.ethz.ch/tutorial/print.html#receiver-expressions-and-injectivity">Quantified permission injectivity</a> · <a href="https://viper.ethz.ch/tutorial/magic-wands.html">Wands and resource reconstruction</a> · <a href="https://viper.ethz.ch/tutorial/functions.html">Logical functions</a> · <a href="https://viper.ethz.ch/tutorial/print.html#statement-termination-experimental">Statement termination limitations</a></p>
-        <p><strong>Research qualification:</strong> <em>Sound Automation of Magic Wands</em> (CAV 2022) proves soundness and completeness of a package logic, but also reports implementation gaps and limits of automation. It identifies unsoundness in an earlier packaging algorithm. This is not a completeness theorem for Viper or FormalCangjie, and we have not established which algorithm an installed backend uses.</p>
-        <p class="research-sources">Source: <a href="https://pm.inf.ethz.ch/publications/DardinierParthasarathyWeeksSummersMuellerArxiv22.pdf">Dardinier et al., Sound Automation of Magic Wands</a></p>
-      </section>
-
-      <section id="construct-next-step">
-        <p class="eyebrow">13 / REVISED DESIGN DIRECTION</p>
-        <h2>Choose proof rules, then map them to checked constructs</h2>
-        <ol>
-          <li>State the target assertion logic and its proof rules, including heap resources and mathematical definitions. “Viper” alone does not specify a complete proof calculus.</li>
-          <li>Map each supported rule to a checked FormalCangjie construct or a documented encoding: definitions, scoped reasoning, quantifiers, induction, ghost history, and heap-resource operations.</li>
-          <li>Keep source-preserving translation and the protected user/translator requirements separate from this editable proof layer.</li>
-          <li>Use examples to expose missing rules, not to define the full language by whatever a few examples happen to need. Record backend restrictions instead of treating an unproved goal as invalid.</li>
-          <li>Update the permitted structural edits explicitly if this proposal is accepted. A proof-assistant or certificate path would be a separate backend decision, not an assumed fallback.</li>
-        </ol>
-        <p>These are proposals for R1.12, not accepted changes. They do not ask again whether the translator is trusted. Whole-run acceptance remains R1.13; contract compatibility and dependent-proof reuse remain R1.2.</p>
-        <p>The proposed agent additions are fresh, checked proof declarations and proof blocks. Ghost parameters, results, state, and calls must disappear without changing executable signatures or behavior. This research recommends that extension; it does not claim the current edit policy already permits it or that a completeness theorem has been established.</p>
-      </section>
-
       <section id="class-shape">
-        <p class="eyebrow">14 / CLASSES AND MEMBER ACCESS</p>
-        <h2>Viper has objects, but no class-specific field sets</h2>
-        <p><strong>Short answer:</strong> use source typing to limit which members exist, permissions to limit which fields a method can access, and contracts to describe calls. A Viper <code>domain</code> is useful for mathematical values and type information, but is not a class declaration or a method-access boundary.</p>
-        <p>Viper has one built-in reference type, <code>Ref</code>. Every object has all globally declared fields. A declaration such as <code>field Cell_value: Bool</code> does not say that only cells have that field. Likewise, <code>method Cell_set(self: Ref, value: Bool)</code> is a top-level method, not a member attached to a Viper class.</p>
-        <h3>Three separate restrictions</h3>
-        <dl>
-          <dt>Which members are legal?</dt>
-          <dd>The FormalCangjie type checker must know that <code>Cell</code> declares <code>value</code> and <code>set</code>, and reject unrelated fields, wrong receiver types, and forbidden private access. Lowering can use unique names such as <code>Cell_value</code> and <code>Cell_set</code>. Unique names prevent collisions; they do not enforce visibility by themselves. Raw agent-written Viper must not bypass the source checks.</dd>
-          <dt>Which locations may this call access?</dt>
-          <dd>Use field permissions or predicates carrying them. A positive permission allows reading; full permission allows writing. A constructor can allocate with <code>new(Cell_value)</code> rather than <code>new(*)</code>, so it receives permission only to the listed field. It must then initialize it. This limits available access, not the universe of fields that Viper objects possess. A call's footprint may include other objects, not just its receiver.</dd>
-          <dt>Which method may be called, and what does it promise?</dt>
-          <dd>Source name resolution and visibility select the allowed declaration. The generated Viper call checks the receiver facts, arguments, and permissions in that declaration's precondition. Its postcondition supplies the result and returned permissions. A contract is not a replacement for checking that a method is a legal member of the source type.</dd>
-        </dl>
-        <h3>Representing nominal types and interface values</h3>
-        <p>For statically resolved calls, protected type information and the typed translation may suffice; not every class needs a runtime tag. Where interfaces or supported runtime type tests need dynamic information, the encoding can use immutable type tags or a boxed pair of a type tag and a value. The translator must establish and preserve the connection between a reference, its type, and its implementation. A type tag is not field permission and does not prove the class invariant.</p>
-        <p>A separate domain type for each class reference is another option, with a mapping back to <code>Ref</code> for heap access. That adds rules for identity, conversions, and interface boxing. The same object viewed through a class and an interface must still alias; wrappers must not turn it into a different source object or create fresh permissions. For this thesis's classes without inheritance, <strong>typed source references lowered to <code>Ref</code>, with explicit interface representation where needed, are the simpler starting proposal.</strong></p>
-        <p><strong>No need to prove that unrelated Viper fields do not exist.</strong> They may remain irrelevant parts of the backend state, provided supported source code cannot observe or modify them and generated operations preserve source behavior. Conversely, a finite class declaration does not bound the number of allocated objects or forbid shared and cyclic references.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/print.html#fields">Viper fields</a> · <a href="https://viper.ethz.ch/tutorial/print.html#methods">Viper methods</a> · <a href="https://viper.ethz.ch/tutorial/predicates.html">Allocation and field permissions</a> · <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini, §3: source typing, type domains, and generated subtyping checks</a></p>
-      </section>
-
-      <section id="value-datatypes">
-        <p class="eyebrow">15 / VALUE TYPES</p>
-        <h2>Use values for structs and enums; references for mutable objects</h2>
-        <p><strong>Algebraic datatypes are a direct option.</strong> Viper's current tutorial documents an ADT plugin, enabled by default, which translates datatype declarations into domains. A one-constructor datatype can represent a struct; one constructor per variant can represent an enum. The plugin provides constructor tests and payload selectors; selecting a payload requires establishing the correct variant. This is value structure, not allocation or field permission.</p>
-        <pre><code>// Illustrative Viper declarations; not run in this research.
-adt PairValue {
-    Pair(flag: Bool, object: Ref)
-}
-adt Choice {
-    Empty()
-    Present(payload: PairValue)
-}</code></pre>
-        <p>Copying <code>PairValue</code> keeps its <code>object</code> reference unchanged. It does not copy the object's fields or its permissions. Updating a source struct can be represented by constructing an updated value and assigning it to the correct source location. A source class, by contrast, keeps its reference identity while its heap fields change. Source equality, including any supported custom equality, must not silently become backend structural equality.</p>
-        <h3>Hand-written domain encodings</h3>
-        <p>A domain can instead provide constructors, selectors, and axioms. Those rules must cover the properties the source semantics needs: selectors recover constructor arguments; distinct variants differ; constructors are injective; admitted values have a source-valid shape. If arbitrary domain values can occur as source values, an encoding also needs an exhaustive shape rule or a validity condition carried through parameters, results, assignments, and quantifiers.</p>
-        <p>Prusti's snapshot guide is a useful example and an important caution: it says the struct encoding omits the axiom that every domain value comes from the constructor because its examples did not need it. Its enum account is also marked incomplete. Neither is evidence that those omissions suit our general-proof target. For recursive values, the finite-value interpretation and the supported induction or termination rules need an explicit account too; a constructor declaration alone is not an induction proof.</p>
-        <p><strong>Recommendation:</strong> assess the standard ADT translation before inventing a new datatype axiom scheme. Payloads represented by <code>Int</code> need source-width range rules, and references need the right source typing. An ADT does not supply wrapping arithmetic or Cangjie constructor semantics. The datatype declarations here are illustrative; the local Silicon run tested the cell example, not the ADT plugin.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/domains-adt.html">Viper ADT plugin, constructor tests, and selectors</a> · <a href="https://viper.ethz.ch/tutorial/domains.html">Domain types and functions</a> · <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Prusti snapshots, omitted exhaustiveness axiom, and enum limits</a></p>
+        <h2>How do we limit a class to its own fields and methods?</h2>
+        <p>In <a href="https://viper.ethz.ch/tutorial/print.html#fields">Viper</a>, every object has every declared field. A method is a top-level declaration. Generating <code>Cell_bit</code> instead of <code>bit</code> prevents a name collision; it does not prevent an unrelated receiver from using that field.</p>
+        <p><a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini (§3)</a> checks source types before translation, uses a Viper domain for subtype relations, and generates separate checks for behavioral subtyping. The type domain expresses which types are related; it does not establish that an object owns a field or that a method meets a contract.</p>
+        <p id="class-formalcangjie"><strong>For our subset:</strong> retain field owners, field types, visibility, method signatures, and explicit interface implementations. Resolve a member against those declarations before lowering the receiver to <code>Ref</code>. A class-specific domain wrapper would distinguish receiver types in more backend expressions, but each heap access would then need a conversion back to <code>Ref</code>. With no class inheritance, the simpler choice for statically resolved calls is to keep the source checks. Interface calls still need a connection to the right implementation, and conversion to the interface must preserve aliases.</p>
       </section>
 
       <section id="class-modularity">
-        <p class="eyebrow">16 / SEPARATE CLASS VERIFICATION</p>
-        <h2>Separate implementation proofs from the exported interface</h2>
-        <p>Viper already verifies methods modularly: callers use a method's contract, not its body. A class can therefore be a convenient group of verification tasks. Its constructors establish the promised state; its methods prove their contracts using contracts of called methods. Classes need not be verified in dependency order merely because they call one another. The final result still depends on checking every required body and interface obligation, or clearly identifying a permitted trusted dependency.</p>
-        <h3>An interface can hide the representation</h3>
-        <p>Export method contracts plus an abstract resource predicate such as <code>CellState(c, value)</code>. The implementation defines that predicate using its fields and invariant. Clients carry the predicate through calls without opening it. Viper permits bodyless, abstract predicates; those cannot be folded or unfolded. Hiding a body in a client task therefore needs a controlled link to the concrete definition used in the implementation task—not two unrelated predicates that happen to have the same name.</p>
-        <p>A Boolean cell gives a small <strong>contract sketch, not tested Viper code</strong>:</p>
-        <ul>
-          <li><code>create()</code> returns <code>c</code> with <code>CellState(c, false)</code>.</li>
-          <li><code>set(c, newValue)</code> consumes <code>CellState(c, oldValue)</code> and returns <code>CellState(c, newValue)</code>. Here <code>oldValue</code> is a logical contract parameter, not an added executable argument.</li>
-          <li>The implementation defines the state predicate using permission to <code>c.Cell_value</code> and the equation <code>c.Cell_value == value</code>. It opens the predicate, writes the field, and closes the new state predicate.</li>
-          <li>The client retains the abstract predicate across calls; the implementation proof uses its concrete field representation. This plays the role of reasoning through an abstract module signature rather than unfolding the implementation.</li>
-        </ul>
-        <p>This deliberately simple predicate owns the cell's field exclusively. It is not a proposed restriction on all classes. Shared read access, aliases, and larger object graphs need suitable fractional permissions or other footprints. A class invariant holds at the chosen contract boundaries, not automatically at every instruction or for every arbitrary <code>Ref</code>. A method may temporarily break it; callbacks and calls that require it must see it restored.</p>
-        <h3>Language interfaces require implementation checks</h3>
-        <p>FormalCangjie's direct interface implementations need the same adaptation even without inheritance. The proof obligation relates the interface precondition to the implementation precondition and the implementation postcondition back to the interface postcondition, including resource transformations. Interface dispatch then uses that established contract. An open-world interface model also needs to admit later implementations rather than enumerate only the current classes.</p>
-        <p>Gobra's stream interface declares <code>mem()</code> abstractly. In the counter implementation proof its definition is visible: the wrapper opens it, calls the concrete <code>next()</code> method with those permissions, then closes it for the interface caller. A signature match alone cannot supply that resource conversion. Nagini likewise generates separate behavioral-subtyping obligations.</p>
-        <h3>Why a domain is not that interface</h3>
-        <p>Domain functions are total, heap-independent mathematical functions with no bodies or preconditions. Domain axioms are assumed globally and cannot read heap fields or permissions. Thus <code>valueOf(c)</code> as a domain function cannot mean “the current mutable value of c”: for a fixed argument it denotes the same value after a write. Use a heap-dependent specification function with read permissions, an explicit ghost model value, or an explicit state parameter instead.</p>
-        <p>A domain may define an immutable abstract state and a mathematical transition on it. A method contract can then relate the concrete heap before and after a call to those states. But checking that relation is still required. Moving the entire heap into an explicit state model is possible in principle; it also makes allocation, aliasing, and framing the frontend's responsibility rather than avoiding them.</p>
-        <p><strong>Exporting proved facts as axioms can be a valid module boundary.</strong> The question is what theorem has been exported and how the build records its dependency on the implementation proof. Viper's <code>domain</code> is only the receiving theory: it does not associate an axiom with a checked method body. A state-dependent method contract would need an explicit state/transition encoding before it could become a theorem in that theory. Native method contracts and abstract predicates already provide that boundary for heap-manipulating code.</p>
-        <p>For mathematical models, generated datatype/type axioms remain part of the trusted translation; a proved model law could be exported with its proof dependency. Viper's tutorial gives an <code>assert false</code> smoke test for inconsistent axiom sets, but that is a debugging aid, not a module-proof mechanism. The experimental user axioms for explicitly unverified dependencies remain a separate, declared trust choice.</p>
-        <p><strong>Separate checking is not proof-cache acceptance.</strong> If client tasks contain bodyless method declarations, those are assumptions within that task. Whole-run success must account for their matching implementation checks and exact contracts, predicate definitions, model definitions, and trusted assumptions. Mutually recursive executable methods may use each other's contracts for partial correctness; that does not license circular proofs by nonterminating ghost lemmas. Dependency reuse remains R1.2 and whole-run acceptance remains R1.13.</p>
-        <p class="research-sources">Sources: <a href="https://viper.ethz.ch/tutorial/print.html#structure-of-viper-programs">Modular method verification</a> · <a href="https://viper.ethz.ch/tutorial/predicates.html">Abstract predicates and fold/unfold</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra interface and implementation proofs</a> · <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini, §§2–3</a> · <a href="https://viper.ethz.ch/tutorial/domains.html">Domain restrictions</a> · <a href="https://viper.ethz.ch/tutorial/domains-axiomatising.html#axiom-caused-unsoundness">Axiom-caused unsoundness</a></p>
+        <h2>Can each class be verified separately and exposed through an interface?</h2>
+        <p><strong>Yes. Export contracts for methods and an abstract predicate for the state they require and return.</strong> In <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra's stream example</a>, the interface declares <code>mem()</code> without exposing its representation. The counter implementation opens its definition, calls <code>next()</code>, and closes the predicate for the caller. Clients need not know the layout, but each implementation must supply that connection. Gobra's documented inference does not handle all adapters that need fold/unfold.</p>
+        <p><strong>What about domain axioms?</strong> A <a href="https://viper.ethz.ch/tutorial/domains.html">domain function</a> can describe an operation on immutable model values. It cannot observe a heap write: <code>value(c)</code> as a domain function of the same reference denotes the same value before and after the write. A domain with an explicit state argument can model the transition, but the class still has to prove that its actual update implements it. A domain declaration alone does not link an exported law to that proof.</p>
+        <p>For mutable classes, <a href="https://viper.ethz.ch/tutorial/print.html#methods">method contracts</a> already provide the call boundary. Check the constructor and method bodies. For each interface implementation, establish that a call allowed by the interface meets the concrete precondition and gets the promised result <em>and resources</em> back. If checks run in separate jobs, the client's imported contracts and model definitions must match those used in the implementation proof.</p>
+        <p id="verifier-map"><strong>Evidence from a setter:</strong> in the local Silicon run (<code>6b540aa4</code>, Z3 4.16.0), <code>Cell(c)</code> packaged <code>acc(c.bit)</code>. Removing <code>unfold Cell(c)</code> made the setter's write fail for insufficient permission. Removing only <code>ensures value(c) == b</code> left the setter verified but made the client's assertion fail after <code>put(c, true)</code>. The first repair is private to the implementation. The second requires an exported guarantee; no client-side unfold can replace it.</p>
       </section>
 
-      <section id="class-formalcangjie">
-        <p class="eyebrow">17 / FORMALCANGJIE REQUIREMENTS</p>
-        <h2>Keep a typed class model, even if methods become functions</h2>
-        <p><strong>Proposed design:</strong> retain source type and member declarations as protected information. Lower executable methods and constructors to ordinary functions with explicit receivers where appropriate, as already planned. Lower classes to references and heap resources; lower structs and immutable enums to values. Class syntax need not survive unchanged, but its restrictions must not disappear.</p>
-        <dl>
-          <dt>Protected declarations</dt>
-          <dd>Record type identity, declared fields and their types, visibility, method signatures, constructor rules, and explicit interface implementations. Preserve source member resolution and the distinction between value copying and reference identity. Reject agent edits that invent members or bypass private access.</dd>
-          <dt>Contracts for abstract state</dt>
-          <dd>Provide named resource predicates, model values or permission-requiring model functions, and rules for when invariants hold. Predicates can have private definitions and exported uses. Public behavioral contracts should describe the state clients need, without requiring clients to know private fields. A weak interface can hide facts needed for a valid client proof; an authorized specification change may then be needed. This does not permit the agent to change protected contracts or invent axioms.</dd>
-          <dt>Checked representation and interface connections</dt>
-          <dd>Check construction, every method body, and every class-to-interface contract connection. Provide checked predicate opening/closing and lemma or adapter proofs when automation needs help. This is within the proposed proof layer, not a new executable operation.</dd>
-          <dt>Stable verification boundaries</dt>
-          <dd>Identify which declarations and definitions a class task imports and which verified contracts it exports. Keep definitions used by protected requirements protected too. Whether classes are checked in one Viper input or separate jobs is an implementation choice; splitting files alone does not enforce abstraction or establish successful verification.</dd>
-        </dl>
-        <p><strong>Decision still open:</strong> the exact predicate/model syntax, interface-value representation, and task boundaries. This research recommends the capabilities and separates the choices; it does not add raw domains or axioms to the agent's allowed edits, adopt a new class feature, or close R1.12.</p>
+      <section id="value-datatypes">
+        <h2>How should structs, enum variants, and wrapping integers be represented?</h2>
+        <p><strong>Structs and enums:</strong> a struct copy needs its own value, but a reference inside it must still point to the same class object. <a href="https://github.com/viperproject/gobra/blob/4a7186bf2fcdbf47ab3e8790b9b98a39de31c8e8/src/main/scala/viper/gobra/translator/encodings/structs/StructEncoding.scala">Gobra's struct encoding</a> separates copied values from shared storage. <a href="https://prusti.github.io/prusti/dev-guide/encoding/types-snap.html">Prusti's snapshots</a> give contracts heap-independent values suitable for quantification, but recursively taking a deep snapshot is not the semantics of copying a Cangjie reference.</p>
+        <p>The <a href="https://viper.ethz.ch/tutorial/domains-adt.html">Viper ADT plugin</a> supplies constructors, variant tests, and payload selection guarded by the variant. A single constructor suits a struct; one per variant suits an immutable enum. Hand-written domains offer more control over the generated theory, at the cost of specifying disjointness, injectivity, selectors, and which values are valid. Prusti's guide explicitly omits the struct exhaustiveness axiom and marks its enum account incomplete. That matters when a contract quantifies over <em>all</em> values, not just values produced by a constructor. Assess the ADT encoding first, with class references kept as references.</p>
+        <p id="generated-encoding"><strong>Wrapping arithmetic:</strong> Viper's <a href="https://viper.ethz.ch/tutorial/print.html#integer-expressions">mathematical integers</a> do not implement Cangjie's <code>@OverflowWrapping</code>. For a 32-bit unsigned sum, take the mathematical sum modulo 2<sup>32</sup>; for signed addition the same bit pattern needs a signed interpretation. Proving absence of overflow would reject valid source behavior. Keep width and signedness in operations, conversions, and quantifier ranges; keep unbounded counts and lengths distinct. Division still needs zero-divisor and signed-boundary rules. See the <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/reflect_and_annotation/anno.html">Cangjie overflow policy</a>.</p>
+      </section>
+
+      <section id="heap-access">
+        <h2>What should contracts say about aliases and shared state?</h2>
+        <p id="construct-comparison"><a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">Gobra</a> and <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini</a> can put field permissions in contracts or package them in predicates. This makes a call's footprint explicit, but callers may need proof steps to rearrange permissions. <a href="https://www.pm.inf.ethz.ch/research/prusti.html">Prusti</a> gets much of that information from Rust ownership. That reduces annotations; ordinary Cangjie references give us no equivalent reason to assume exclusive ownership.</p>
+        <p><strong>Constraint on inference:</strong> requiring full permission to both <code>x.f</code> and <code>y.f</code> rules out <code>x == y</code>. If the source admits that call, inserting both permissions is a stronger precondition, not harmless bookkeeping. A higher-level read/write footprint is useful only if its translation handles aliases without narrowing the contract.</p>
+        <p id="resource-predicates"><strong>Class invariants:</strong> the constructor can establish a predicate after initialization; a method opens it during an update and restores it before a call or return that promises the invariant. An exclusively owned recursive predicate works for a tree but can exclude shared or cyclic nodes. <a href="https://viper.ethz.ch/tutorial/quantified-permissions.html">Quantified footprints</a> can describe a set of distinct object identities. Quantifying instead over indices into possibly aliased references can violate Viper's injectivity requirement.</p>
+        <p id="contract-expressions"><strong>Old values:</strong> Viper's <code>old(e)</code> selects the earlier heap, not earlier values for reassigned locals. Save a value when a source annotation promises a local snapshot. For an object's logical contents, use a <a href="https://viper.ethz.ch/tutorial/functions.html">heap-dependent model function</a> with read permissions or an explicit model value. Saving just the reference does not snapshot its fields.</p>
+      </section>
+
+      <section id="proof-target">
+        <h2>Which proofs must the agent be able to express when assertions are not enough?</h2>
+        <p>A contract may state a property that the solver cannot derive by expanding definitions. The requirement is to support proofs in a stated logic, not just to pass a set of examples. <a href="https://www.cs.cornell.edu/courses/cs6110/2014sp/Lectures/lec17.pdf">Relative completeness of Hoare logic</a> assumes access to true background assertions; it does not establish that Viper will prove every valid arithmetic or heap claim.</p>
+        <p id="proof-methods"><strong>Two approaches:</strong> <a href="https://dafny.org/latest/OnlineTutorial/Lemmas">Dafny</a> lets a proof author use ghost procedures, branches, and loops alongside the code. A call supplies a particular lemma instance and can be kept when implementation details change. <a href="https://why3.org/doc/vcgen.html#lemma-functions">Why3</a> also has terminating lemma functions, but offers <a href="https://why3.org/doc/technical.html#why3:transform-induction_ty_lex">transformations on individual goals</a> as another way to supply induction or a witness. Transformations need not add a source-language construct for each rule; their recorded steps must still match the goal after an edit.</p>
+        <p id="proof-example"><strong>Where the choice matters:</strong> for a custom list, a lemma for <code>len(append(a,b)) == len(a) + len(b)</code> can recurse on the tail <code>t</code>. The decrease justifies the call, its postcondition supplies the equation for <code>t</code>, and the constructor equations finish the step. A fixed number of unfoldings cannot supply that argument for arbitrary lengths. A direct structural-induction rule would serve the same purpose. This is a proof sketch, not a tested FormalCangjie feature.</p>
+        <p id="logical-models"><strong>Proposal:</strong> support named model functions, lemmas, local assertions and case splits, quantified instances and witnesses, and ghost state for facts about past iterations. The cost of adding proof procedures rather than just assertions is checking their effects and termination, including recursion through helpers. <a href="https://viper.ethz.ch/tutorial/functions.html">Viper does not check function termination by default</a>; <a href="https://viper.ethz.ch/tutorial/print.html#statement-termination-experimental">method and loop termination support has limits</a>. This is a proof-layer requirement, not a termination requirement for ordinary Cangjie functions.</p>
+        <p id="target-logic-limits"><strong>Limits still to resolve:</strong> Viper permits <a href="https://viper.ethz.ch/tutorial/quantifiers.html">permissions under universal but not existential quantification</a>. Ghost witnesses handle some cases, not a general existential resource assertion. A <a href="https://viper.ethz.ch/tutorial/magic-wands.html">magic wand</a> can store the resources needed to rebuild a whole list after traversing a suffix; an ordinary implication cannot. Segment predicates can replace it for that example, not necessarily for every use. Triggers guide search for quantified facts; changing one cannot supply a missing proof rule.</p>
+        <p id="proof-authority"><strong>Decision still open:</strong> which rules FormalCangjie promises and which edits expose them to the agent. The current policy allows assertions, loop invariants, and contracts on eligible non-public functions, not new lemma bodies or predicate operations. Definitions used by protected contracts must remain protected. <code>issues/R1.12.typ</code> records the fuller evidence and the earlier, rejected example-driven minimum.</p>
       </section>
     </article>
   </main>

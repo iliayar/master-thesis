@@ -20,21 +20,21 @@
   </nav>
   <main id="main-content" class="research-main" tabindex="-1">
     <article class="research-article">
-      <header class="research-intro">
-        <p>Research notes are separate from the thesis and author answers. Each problem has its own page, contents list, and source references.</p>
-      </header>
       <section id="r1-11">
         <p class="eyebrow">R1.11 · CLOSED AT DESIGN LEVEL</p>
-        <h2><a href="/research-r1-11.html">Preserving program behavior</a></h2>
-        <p>Keep executable behavior and user requirements unchanged through translation and proof edits. Covers ghost-code separation, compiler representations, and safe proof reuse after source changes.</p>
-        <p><a href="/research-r1-11.html">Read R1.11 research</a></p>
+        <h2><a href="/research-r1-11.html">How can proof repair preserve the program and its requirements?</a></h2>
+        <p>Which source decisions must survive translation, what ghost erasure guarantees, and when old proof work can be reused.</p>
       </section>
       <section id="r1-12">
         <p class="eyebrow">R1.12 · OPEN · DESIGN PROPOSALS</p>
-        <h2><a href="/research-r1-12.html">Verification constructs and proofs</a></h2>
-        <p>Define the contract and proof language: heap access, mathematical models, lemmas, induction, and ghost history. Covers class fields and methods, struct/enum encodings, separate class verification, and the limits of domain axioms and solver automation.</p>
-        <p><a href="/research-r1-12.html#verifier-map">Try it in Viper: a setter, its caller, and two failures</a></p>
-        <p><a href="/research-r1-12.html#class-shape">Classes, data types, and separate verification</a></p>
+        <h2><a href="/research-r1-12.html">What must FormalCangjie retain or add when it translates to Viper?</a></h2>
+        <ul>
+          <li><a href="/research-r1-12.html#class-shape">Restricting class fields and methods</a></li>
+          <li><a href="/research-r1-12.html#class-modularity">Verifying classes separately without assuming their behavior</a></li>
+          <li><a href="/research-r1-12.html#value-datatypes">Preserving value copies, enum variants, and wrapping arithmetic</a></li>
+          <li><a href="/research-r1-12.html#heap-access">Describing shared fields without ruling out aliases</a></li>
+          <li><a href="/research-r1-12.html#proof-target">Supporting proofs beyond assertions and loop invariants</a></li>
+        </ul>
       </section>
     </article>
   </main>

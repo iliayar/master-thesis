@@ -21,113 +21,35 @@
   <main id="main-content" class="research-main" tabindex="-1">
     <article class="research-article">
       <header class="research-intro">
-        <p class="eyebrow">RESEARCH NOTES · R1.11</p>
-        <h2>What must stay unchanged?</h2>
-        <p>R1.11 is closed at the design level: behavior preservation, protected contracts, and regeneration are settled. These research notes remain as background, separate from the thesis. The issue discussion is in <code>issues/R1.11.typ</code>. For verification constructs and general proof support, see <a href="/research-r1-12.html">R1.12 research</a>.</p>
-        <p><strong>R1.11 asks three questions:</strong></p>
-        <ol>
-          <li><strong>Same program.</strong> Does the translated code behave like the original Cangjie code?</li>
-          <li><strong>Proof erasure and contract stability.</strong> Which frontend checks separate ghost effects from executable effects, and which declarations remain fixed during proof repair?</li>
-          <li><strong>Current proofs.</strong> After a source change, are we checking the new code and contracts rather than relying on an old result?</li>
-        </ol>
+        <p class="eyebrow">R1.11 · CLOSED AT DESIGN LEVEL</p>
+        <h2>How can the agent repair a proof without changing what is being proved?</h2>
+        <p>The accepted design fixes the executable program and its user and translator requirements for each source version. After a source edit, regenerate them; reuse old proof annotations as candidates. The evidence below addresses three different ways this can go wrong.</p>
       </header>
-      <nav class="research-contents" aria-label="Overview contents">
-        <h3>In this overview</h3>
+      <nav class="research-contents" aria-label="Research questions">
         <ol>
-          <li><a href="#gobra">Gobra: keep proof code separate</a></li>
-          <li><a href="#nagini">Nagini: check proof code before translation</a></li>
-          <li><a href="#why3-erasure">Why3: prove that removing proof code is safe</a></li>
-          <li><a href="#prusti">Prusti: use the compiler’s program representation</a></li>
-          <li><a href="#proof-reuse">Why3 and Boogie: reuse proof work safely</a></li>
-          <li><a href="#recommendation">Suggested approach for FormalCangjie</a></li>
-          <li><a href="#reading">What to read first</a></li>
+          <li><a href="#prusti">Does lowering preserve the operation the source actually performs?</a></li>
+          <li><a href="#gobra">Can proof edits change program behavior or weaken a requirement?</a></li>
+          <li><a href="#proof-reuse">What proof work can survive a source change?</a></li>
         </ol>
       </nav>
-      <section id="gobra">
-        <p class="eyebrow">01 / GOBRA</p>
-        <h2>Keep proof code separate from running code</h2>
-        <p>Gobra adds contracts, assertions, loop invariants, and <strong>ghost code</strong> to Go. Ghost code stores data or performs computations only to help a proof; it is removed before the program runs. Gobra checks names and types, builds an internal program representation, then translates it to Viper, the verification language used by its backend.</p>
-        <p>Gobra classifies assignments, calls, and branches by ghost dependence. Its documentation requires termination proofs for ghost and pure specification functions, while ordinary functions may use partial correctness. The relevant design is therefore an effect/erasure discipline plus termination obligations, rather than a single “ghost” flag copied into Viper.</p>
-        <p>Removing ghost code needs care. Suppose an ordinary function changes program data, but its result is stored only in a ghost variable. Removing the variable must not remove the call and its changes to program data.</p>
-        <p><strong>For FormalCangjie:</strong> mark which parts describe executable code and which parts exist only for proofs. Keep names bound to the same declarations, use the same objects, and preserve evaluation order and branches when rewriting code into simpler forms. For example, translating a <code>for</code> loop must keep its update after <code>continue</code>. Copying a struct must not turn references in its fields into copies of the referenced objects.</p>
-        <p><strong>Limit:</strong> these checks are not a formal proof of the whole Gobra translator. The local <code>assets/Gobra_Go_to_Viper_Implementation_Guide.pdf</code> describes the code, but does not prove it correct.</p>
-        <p class="research-sources">Sources: <a href="https://arxiv.org/abs/2105.13840">Wolf et al., Gobra: Modular Specification and Verification of Go Programs (2021)</a> · <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">Gobra tutorial</a> · <a href="https://github.com/viperproject/gobra">Repository</a></p>
-      </section>
-
-      <section id="nagini">
-        <p class="eyebrow">02 / NAGINI</p>
-        <h2>Check proof code before translating it</h2>
-        <p>Marco Principe’s <em>Enabling Ghost Code in the Nagini Verifier</em> (February 2026) separates three obligations: data noninterference, control-flow noninterference, and termination of ghost computation.</p>
-        <p>A <strong>Ghost Check</strong> pass runs after source analysis and before Viper translation. It checks the source-level uses of ghost data and effects; generated proof obligations handle ghost termination. Erasure is a separate transformation. This division is useful for FormalCangjie: member/type information and effect restrictions can be enforced before lowering, while recursive decreases become verifier obligations.</p>
-        <p>The connection to R1.10 is the split between executable partial correctness and termination of erased computations. R1.12 considers the additional proof constructs needed; this earlier study supplies the source-checking architecture rather than prescribing the whole ghost language.</p>
-        <p><strong>Limit:</strong> the thesis lists missing checks that could let incorrect ghost code pass. They involve objects used in method calls, overridden operators, and imported files. These are limits of that thesis implementation, not necessarily of current Nagini. The original 2018 tool, the later ghost-code work, and current documentation describe different versions.</p>
-        <p class="research-sources">Sources: <a href="https://ethz.ch/content/dam/ethz/special-interest/infk/chair-program-method/pm/documents/Education/Theses/Marco_Principe_BS_Report.pdf">Principe’s thesis, §§1.2.1 and 3.1–3.4</a> · <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Eilers and Müller, Nagini: A Static Verifier for Python (CAV 2018)</a> · <a href="https://github.com/marcoeilers/nagini/wiki">Specification documentation</a> · <a href="https://github.com/marcoeilers/nagini">Repository</a></p>
-        <p class="research-sources">Further detail: <a href="https://pm.inf.ethz.ch/publications/Eilers2022.pdf">Eilers dissertation (2022)</a>, already stored locally as <code>assets/Eilers2022.pdf</code>.</p>
-      </section>
-
-      <section id="why3-erasure">
-        <p class="eyebrow">03 / WHY3</p>
-        <h2>Prove that removing proof code is safe</h2>
-        <p>Filliâtre, Gondelman, and Paskevich’s <em>The Spirit of Ghost Code</em> gives a type-and-effect system for a small ML-style language with mutation and ghost code. The interesting transfer from proof-assistant erasure is how the effect rules handle shared mutable state and control flow.</p>
-        <p>The paper proves a bisimulation result for its erasure transformation. Why3 implements a related, richer system. This gives a formal model for the frontend discipline; it is not a proof of the complete Why3-to-backend pipeline.</p>
-        <p>The result covers both returning and running forever. Removing ghost code must not change which happens or the program’s visible results. It does not require every executable function to terminate.</p>
-        <p><strong>Limit:</strong> the proof applies to the paper’s language and rules. It does not prove the whole Why3 implementation or our Cangjie translation correct.</p>
-        <p class="research-sources">Source: <a href="/assets/10.1007@s10703-016-0243-x.pdf">The Spirit of Ghost Code, Formal Methods in System Design (2016) — saved PDF</a> · <a href="https://doi.org/10.1007/s10703-016-0243-x">Publisher / DOI</a>.</p>
-      </section>
-
       <section id="prusti">
-        <p class="eyebrow">04 / PRUSTI</p>
-        <h2>Use the compiler’s program representation</h2>
-        <p>Prusti uses the Rust compiler to parse and type-check source code. It then reads MIR, the compiler’s simplified representation of the program. Prusti translates MIR into its own verification representation, VIR, adds proof operations, and translates the result to Viper.</p>
-        <p>This lets Prusti reuse decisions the compiler has already made: which types and declarations are used, which overloaded operation a call means, and which conversions are needed. A Cangjie compiler interface could help us do the same. <strong>We have not checked whether a suitable interface exists.</strong></p>
-        <p>The cost is depending on compiler internals and versions. The translation from that representation to verification code still has to be trusted.</p>
-        <p class="research-sources">Sources: <a href="https://github.com/prusti/prusti/blob/main/docs/dev-guide/src/pipeline/rust.md">Prusti compiler stage</a> · <a href="https://github.com/prusti/prusti/blob/main/docs/dev-guide/src/pipeline/prusti.md">Verification processing stage</a> · <a href="https://github.com/prusti/prusti">Repository</a></p>
+        <h2>Does lowering preserve the operation the source actually performs?</h2>
+        <p>Turning a method into a function must keep the same receiver, selected declaration, and evaluation order. A loop rewrite must still run the correct update after <code>continue</code>. Proving a contract on the lowered code does not reveal that the translator selected the wrong operation.</p>
+        <p><a href="https://github.com/prusti/prusti/blob/main/docs/dev-guide/src/pipeline/rust.md">Prusti</a> starts from Rust's compiler representation, MIR. It reuses type resolution and lowering decisions rather than reconstructing them from syntax. The cost is a dependency on compiler internals and versions; the <a href="https://github.com/prusti/prusti/blob/main/docs/dev-guide/src/pipeline/prusti.md">remaining translation to Viper</a> still needs to preserve those decisions. Whether Cangjie exposes a suitable representation has not been established here.</p>
+        <p>R1.11 sets the behavior to preserve; it does not require a formal proof of our translators. Where source and target state differ, <a href="https://arxiv.org/abs/2603.20001">Ling et al.</a> study how to establish such a correspondence. That provides a reference for designing the <a href="/research-r1-12.html">R1.12 encodings</a>, not evidence that ours is correct.</p>
       </section>
-
+      <section id="gobra">
+        <h2>Can proof edits change program behavior or weaken a requirement?</h2>
+        <p>An ordinary call may update an object even if its result is used only in ghost code. Erasing the result must not erase the call. <a href="https://arxiv.org/abs/2105.13840">Gobra</a> separates executable and ghost data and <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md">checks ghost dependencies</a> through assignments, calls, and branches.</p>
+        <p id="nagini"><a href="https://ethz.ch/content/dam/ethz/special-interest/infk/chair-program-method/pm/documents/Education/Theses/Marco_Principe_BS_Report.pdf">Principe's Nagini study (§§1.2.1 and 3.1–3.4)</a> puts a ghost-use check before Viper translation and generates separate termination obligations for ghost computations. This catches forbidden source effects while the source structure is still visible. Its reported gaps include method receivers, overloaded operators, and imports: looking only at assignments in the edited function is insufficient.</p>
+        <p id="why3-erasure"><a href="/assets/10.1007@s10703-016-0243-x.pdf"><em>The Spirit of Ghost Code</em> (saved PDF)</a> supplies a different kind of evidence: an erasure theorem for a model language with mutation. It covers both termination and divergence of the executable code. The theorem applies to that language and its effect rules, not automatically to every feature of Why3, Nagini, or Cangjie.</p>
+        <p id="recommendation"><strong>Implication for the agent:</strong> erasure addresses program behavior, not the strength of the verification task. Weakening a public postcondition changes nothing at runtime. Protect the contract, its declaration binding, and the definitions it uses independently of the rules for ghost effects.</p>
+      </section>
       <section id="proof-reuse">
-        <p class="eyebrow">05 / PROOF REUSE</p>
-        <h2>Keep useful proof work, but reject stale results</h2>
-        <h3>Why3: keep old proof attempts and run them again</h3>
-        <p>Why3 marks an attempt as <strong>obsolete</strong> when it was checked against an older version of a proof task. It must be run again on the current task. An attempt is <strong>detached</strong> when it no longer has a matching task, for example because a goal was removed.</p>
-        <p>Why3 uses checksums to match unchanged goals and compares goal structure to find similar ones. A likely match helps recover useful proof steps; it does not prove the new goal or show that a contract belongs to the right function. Old invariants and proof strategies can be kept as candidates and checked again.</p>
-        <p><strong>Watch out:</strong> <code>why3 replay</code> returning exit code zero means the results did not change. It does not necessarily mean every goal was proved.</p>
-        <p class="research-sources">Sources: <a href="https://doi.org/10.1007/978-3-642-54108-7_10">Preserving User Proofs across Specification Changes (VSTTE 2013)</a> · <a href="https://usr.lmf.cnrs.fr/~jcf/pub/saarbrucken-5-march-2013.pdf">Author presentation</a> · <a href="https://why3.org/doc/manpages.html#proof-status">Proof statuses</a> · <a href="https://why3.org/doc/manpages.html#the-replay-command">Replay manual</a></p>
-        <h3>Boogie/Dafny: track what each proof depends on</h3>
-        <p>Leino and Wüstholz’s <em>Fine-grained Caching of Verification Results</em> keeps function contracts separate from function bodies. Checksums track changes to each part and to the inputs its verification depends on.</p>
-        <ul>
-          <li>After a body changes, it must be checked against its contract again.</li>
-          <li>A caller proved using only that contract may keep its proof if the contract and its other proof inputs are unchanged.</li>
-          <li>Changing contracts or logical definitions can make proofs that use them out of date.</li>
-        </ul>
-        <p>The paper also reuses parts of changed verification tasks under checked conditions. Unlike replaying proof scripts, this reuses semantic results through the dependency information in the cache. It is a more involved design than regenerating VCs and rerunning candidate annotations.</p>
-        <p><strong>Application to this thesis:</strong> contract-to-declaration identity is an additional frontend dependency. Goal checksums or shape matching do not decide which source declaration owns a user contract after a rename or split.</p>
-        <p class="research-sources">Source: <a href="https://pm.inf.ethz.ch/publications/LeinoWuestholz2015.pdf">Fine-grained Caching of Verification Results (2015), §§2–3</a>.</p>
-      </section>
-
-      <section id="recommendation">
-        <p class="eyebrow">06 / SUGGESTED DESIGN</p>
-        <h2>Keep the program fixed while the agent repairs its proofs</h2>
-        <p>The accepted R1.11 requirements lead to three separate frontend responsibilities. The question of how rich the proof language should be is handled in R1.12.</p>
-        <h3>A. Keep program behavior unchanged</h3>
-        <p>After removing proof-only additions, the translated program must behave like the supported Cangjie source. The syntax may be simpler, but data changes, return values, modeled runtime failures, and possible nontermination must be preserved. Translating a method into a function must use the same receiver object and evaluation order.</p>
-        <h3>B. Protect code and required checks</h3>
-        <p>For a fixed source version, agent edits must not change executable code, user contracts, or translator-generated safety checks. Contracts must stay attached to the same declarations and refer to the same variables. The accepted limits on editing public and non-public function contracts still apply.</p>
-        <p>There are two different preservation conditions: erasure preserves executable semantics, while the edit boundary preserves the verification task's requirements. In particular, erasure does not observe contract changes. This is why declaration ownership belongs in the frontend model rather than the ghost-effect check.</p>
-        <h3>C. Rebuild from current source and check reused work</h3>
-        <ol>
-          <li>Generate the program representation and protected contracts from the <strong>current</strong> source.</li>
-          <li>Keep old agent annotations as candidates for repair. They cannot decide who owns a contract or which declaration it belongs to.</li>
-          <li>Check changed proof tasks again. Reuse a successful result only if the code, contracts, and other inputs that proof depends on justify doing so.</li>
-        </ol>
-        <p>After a rename or a function split, similarity matching can suggest where old proof hints might help. It cannot decide how the user’s requirements should move. The revised source and its user annotations decide that.</p>
-      </section>
-
-      <section id="reading">
-        <p class="eyebrow">07 / READING ORDER</p>
-        <h2>What to read first</h2>
-        <p>Start with <strong>Nagini’s ghost-code thesis</strong> and <strong>The Spirit of Ghost Code</strong> for rules that keep proof code separate. Then read about <strong>Why3 sessions</strong> and <strong>Boogie caching</strong> for ways to reduce proof work after edits.</p>
-        <p>The March 2026 preprint <a href="https://arxiv.org/abs/2603.20001"><em>Sound State Encodings in Translational Separation Logic Verifiers</em></a>, by Ling, Dardinier, Arlt, and Müller, studies how to prove translation sound when the source and verification languages represent program state differently. Its framework and proofs use Isabelle/HOL, a proof assistant. This matters especially for <strong>R1.12</strong>. Its examples are based on existing tools, but do not prove those tools’ complete implementations correct.</p>
-        <p><strong>R1.11 does not require a machine-checked proof of our translator.</strong> We have agreed to trust the translator. We still need to state what it must preserve and how edits are restricted. R1.12 covers the Viper translation rules; R1.13 covers when the whole verification run counts as successful.</p>
+        <h2>What proof work can survive a source change?</h2>
+        <p><strong>Reuse a proof attempt.</strong> <a href="https://doi.org/10.1007/978-3-642-54108-7_10">Why3</a> matches goals and retains earlier attempts for replay. A similar goal can recover useful work even after an edit, but the attempt has to succeed on the current goal. The <a href="https://why3.org/doc/manpages.html#the-replay-command">replay command</a> returning zero means results are unchanged, not that every goal was proved.</p>
+        <p><strong>Reuse a result.</strong> <a href="https://pm.inf.ethz.ch/publications/LeinoWuestholz2015.pdf">Leino and Wüstholz's Boogie/Dafny work</a> tracks dependencies of verification tasks. If a body changes but its contract and the caller's other proof inputs do not, the caller's result can remain valid. This saves solver work; it requires more precise dependency tracking than replay. Changing a model definition can invalidate a proof without changing the call text.</p>
+        <p><strong>For FormalCangjie:</strong> regenerate from current source first. After a rename or split, a match can suggest where an old invariant might help; neither approach decides which function now owns a user requirement. The source annotations decide that. The policy for reusing verified dependencies remains R1.2.</p>
       </section>
     </article>
   </main>
