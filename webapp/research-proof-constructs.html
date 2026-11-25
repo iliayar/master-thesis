@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2eb">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>Which proof constructs does FormalCangjie need? · Thesis</title>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to findings</a>
+  <header class="masthead">
+    <div><p class="eyebrow">THESIS / RESEARCH</p><h1>Which proof constructs does FormalCangjie need?</h1><p class="subtitle">A source-language design choice, before deciding how anything translates to Viper.</p></div>
+    <a class="button button-quiet" href="/research.html">All research</a>
+  </header>
+  <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a><a class="tab active" href="/research.html">Research</a></nav>
+  <main id="main-content" class="research-main" tabindex="-1">
+    <article class="research-article">
+      <section id="choice">
+        <p class="eyebrow">DESIGN PROPOSAL · NOT AN ACCEPTED REQUIREMENT</p>
+        <h2>Give the agent a way to supply a proof, not just state the missing fact</h2>
+        <p>Contracts and loop invariants are enough to start checking safety and simple input/output properties. They are not a good stopping point if the goal is general functional correctness. I recommend a language in which users can define the property they want, and a proof author can supply the induction, witness, or intermediate state that the verifier failed to find. That does not require a tactic language or unrestricted ghost code.</p>
+      </section>
+      <section id="alternatives">
+        <h2>Three choices and what each buys</h2>
+        <ol>
+          <li><strong>Contracts and assertions only.</strong> The <a href="https://www.frama-c.com/html/acsl.html">Frama-C/ACSL example</a> specifies a loop that zeroes an array: the function says which cells it may write and that every cell is zero afterwards; the loop invariant says that the prefix already visited is zero. No ghost state or lemma is needed. This is an example of a useful fragment, not a limit of ACSL. It is cheap to maintain while the solver can prove each step. Adding another <code>assert</code> gives it a smaller goal, but does not prove that goal.</li>
+          <li><strong>Checked proofs inside the language.</strong> In the <a href="https://dafny.org/dafny/OnlineTutorial/Lemmas.html">Dafny counting example</a>, <code>count</code> is defined recursively on a sequence of booleans. The equation <code>count(a + b) = count(a) + count(b)</code> is easy to state but does not follow by unfolding the definition a fixed number of times. A lemma splits on whether <code>a</code> is empty and calls itself on its tail. Clients call the lemma instead of repeating the induction. <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#ghost-code">Gobra’s search example</a> makes a different choice: a ghost output records the index where a match was found. That supplies an existential witness without changing what the caller gets at runtime. Both choices add proof text, but only where there is a fact the solver would otherwise have to discover.</li>
+          <li><strong>Allow proofs outside the language.</strong> <a href="https://www.why3.org/doc/itp.html">Why3</a> can send a particular unproved goal to an interactive prover and replay the resulting script. This is an alternative to expanding FormalCangjie every time a proof needs another technique. It also means maintaining the goal translation, prover dependencies, and scripts when generated goals change. I would not make this a prerequisite for the first version. If introduced later, only a checked proof of the current goal counts, not an assertion that someone proved it elsewhere.</li>
+        </ol>
+      </section>
+      <section id="constructs">
+        <h2>Recommended set for FormalCangjie</h2>
+        <dl>
+          <dt><strong>To state the requirement: contracts, result, entry state, and quantifiers.</strong></dt>
+          <dd><p>Keep preconditions and postconditions. Allow <code>result</code>, <code>old(expression)</code>, conjunction, implication, <code>forall</code>, and <code>exists</code> over typed values. An existential says a search found a match without requiring a particular index. Entry-state expressions say how a value changed. Keep machine integers distinct from mathematical integers: a counter increment under wrapping semantics is not unconditionally an increase.</p></dd>
+          <dt><strong>To carry a fact through code: assertions and loop invariants.</strong></dt>
+          <dd><p>An assertion proves a fact at one point; an invariant proves it on entry to the loop and after each iteration. Keep both. Neither requires proving that the executable loop terminates. Nor does partial correctness excuse a possible division by zero: safety is a separate obligation.</p></dd>
+          <dt><strong>To name what a program computes: pure functions, predicates, and immutable model values.</strong></dt>
+          <dd><p>Allow a proof author to define functions such as <code>count</code> and predicates such as <code>sorted</code> once. Start with mathematical integers, finite sequences, and case analysis on the supported enum variants. A sequence here is a proof value, not a new executable Cangjie collection. Require definitions to be well-defined on their stated domain; recursive calls need a well-founded decrease. A pure function that reads mutable state must declare or infer what it reads. This lets callers tell when its value is unchanged.</p></dd>
+          <dt><strong>To establish a reusable fact: lemmas with bodies.</strong></dt>
+          <dd><p>Allow parameters, calls to already proved lemmas, local assertions, case splits, and recursive calls on a smaller argument. This is enough to write the <code>count</code> induction above without a separate induction keyword. Allow an explicit witness for an existential and a proof for an arbitrary element for a universal goal. These give the prover evidence without changing the statement. Calculation chains and tactic syntax can wait: first see whether ordinary assertions and calls yield maintainable proofs.</p></dd>
+          <dt><strong>To remember what execution discarded: limited ghost state.</strong></dt>
+          <dd><p>Allow ghost locals and assignments at existing program points. Use <code>old</code> for the entry value; use a ghost local when the relevant value was observed later, such as a witness found inside a loop. Permit case splits and terminating computations on ghost values. A ghost value may record an executable value, never control an executable branch, return, or write. In particular, an infinite proof computation cannot establish a lemma or hide the program point after it. Defer general ghost class fields and ghost parameters on executable functions until a proof needs history across calls that snapshots and lemma parameters cannot provide conveniently.</p></dd>
+          <dt><strong>For mutable classes: a frame and a class invariant.</strong></dt>
+          <dd><p>A postcondition about the field a method updates does not say that another field was left alone. ACSL’s <code>assigns</code> lists possible writes; <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#permissions-and-heap-manipulation">Gobra</a> instead passes access permissions and can group them in predicates. For sequential Cangjie, start with a write footprint in source contracts and a read footprint for heap-dependent pure functions, inferred where possible. Describe locations, not variable names: two arguments may name the same object. A class invariant states what is restored before a client may observe the object; it is not an assumption after every field assignment. If clients need to transfer exclusive or shared access to parts of a recursive structure, add resource predicates rather than stretching an invariant to mean ownership.</p></dd>
+        </dl>
+      </section>
+      <section id="boundary">
+        <h2>How strong a claim does that support?</h2>
+        <p>A useful target is: <em>for the supported programs, an author can state functional properties of their values and heap effects, and supply explicit finite proofs rather than relying on the solver to discover an invariant or an induction.</em> This does not mean every true statement is provable. Once the specification language includes mathematical integers with addition and multiplication, no sound, effectively checkable proof system proves every true arithmetic sentence. Even a theorem within the chosen logic may time out under automation. More ghost syntax does not remove either limit.</p>
+        <p>For proof repair, keep the existing ownership rule: user contracts and translator checks are fixed; the agent may add contracts only on non-public functions without user contracts. New proof-only definitions, lemmas, and ghost updates would be additional allowed edits, not permission to change the property being checked. User-authorized axioms for early experiments remain assumptions of those results, not extra proof power supplied by the agent.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="site-footer"><span>Research notes · Separate from the thesis</span><a href="/research.html">All research</a></footer>
+</body>
+</html>

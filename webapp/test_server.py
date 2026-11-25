@@ -266,6 +266,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
         client = urllib.request.build_opener()
         for route, body in (("/", None), ("/app.js", None), ("/research.html", None), ("/api/state", None),
                             ("/research-r1-11.html", None), ("/research-r1-12.html", None),
+                            ("/research-proof-constructs.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
                             ("/api/file?path=plan.typ", None),
                             ("/api/file", {"path": "plan.typ", "content": "changed", "version": "0" * 64}),
