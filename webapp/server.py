@@ -30,6 +30,7 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png",
           "/research.html": "research.html",
           "/research-proof-constructs.html": "research-proof-constructs.html",
+          "/research-termination.html": "research-termination.html",
           "/research-r1-11.html": "research-r1-11.html",
           "/research-r1-12.html": "research-r1-12.html"}
 
