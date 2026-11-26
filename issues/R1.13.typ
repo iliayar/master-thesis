@@ -8,36 +8,20 @@
   cannot produce an accepted proof? Link this to the dependent-proof
   invalidation policy in R1.2 and R1.5.
   #followup[
-    *Current scope — acceptance of a verification run.*
-    Contract ownership and permitted agent edits are settled in R1.8/R1.9.
-    R1.9 already accepts checking bodies against their contracts and checking
-    preconditions and permissions at calls. R1.8/R1.11 already accept regeneration
-    and reproving after source changes. These are not new questions here.
+    *Current assessment.*
+    The pipeline still retries when the engine “can't show the satisfiable
+    solution”. A satisfying state does not prove a requirement for all
+    executions: `x = 0` is satisfiable but not guaranteed for unconstrained
+    `x`. A Viper obligation with assumptions `A` and goal `G` holds when
+    `A and not G` is unsatisfiable; a satisfying model is a counterexample.
+    Acceptance should mean Viper reports success for every required obligation
+    of the current program; unknown, timeout, and backend errors are not
+    success. If repair cannot reach that, the run is not verified.
 
-    One current error remains: the pipeline retries if the engine cannot show
-    a “satisfiable solution”. Finding one satisfying state does not prove a
-    requirement for all allowed executions. For example, `x = 0` is satisfiable,
-    but is not guaranteed for an unconstrained input `x`.
-    Acceptance should mean that Viper reports successful verification of every
-    required obligation for the current checked program and its contracts.
-    Explicitly user-trusted packages remain assumptions, not checked bodies.
-    In a standard counterexample query with assumptions `A` and goal `G`,
-    unsatisfiability of `A and not G` proves the obligation; satisfiability
-    instead gives a counterexample. Unknown, timeout, and backend errors do not
-    establish success.
-
-    Contract compatibility and which dependent proofs need checking after a
-    change belong to the deferred R1.2, not a second policy requested here.
-    R1.5 has already settled library trust; the original reference to it is
-    not an additional open invalidation question.
-    R1.13 only needs the acceptance rule to respect the result of that policy:
-    an old success cannot stand in for a required current check.
-    Reusing annotation text as a candidate is different from reusing a successful
-    verification result; no annotation-retention algorithm is requested.
-
-    If repair does not establish the required proofs, the run is not verified.
-    This does not require a particular retry limit or recovery interface.
-    Reporting repair costs and failures for the experiment belongs to R1.1.
+    Not asked here: which dependent proofs to recheck after a change (R1.2),
+    retry limits, or annotation-retention algorithms. Reusing annotation text
+    is not reusing a verification result; an old success cannot replace a
+    required current check.
   ]
   #answer[]
 ]

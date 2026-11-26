@@ -15,20 +15,15 @@
   #answer[I also don't think this is a question for abstract, but more for the implementation. Regarding the question I've added "as much as possible". Off-course we cannot fix any dependent proof when contracts changes, but we gonna try to minimize it. This is actually hypothesis we gonna test]
   #followup[
     *Deferred to Implementation — open, nonblocking.*
-    Agreed: the compatibility rule and failure policy need not be detailed in
-    the abstract. Your “as much as possible” qualification is consistent with
-    minimizing dependent-proof changes rather than guaranteeing their
-    elimination. This is a hypothesis whose effectiveness belongs in Evaluation
-    (R1.1), not a resolved compatibility result.
+    Agreed: not an abstract question. “As much as possible” means minimizing
+    dependent-proof changes, not eliminating them; whether it works is an
+    Evaluation hypothesis (R1.1).
 
-    When writing the contract-maintenance part of Implementation, define when
-    an old caller contract remains valid and what happens when compatibility
-    cannot be established: dependent re-verification/repair, rejection of the
-    change, or a user-approved contract revision. A failed attempt to prove
-    compatibility need not mean that the change is actually incompatible.
-    Keep the explanation at the level of obligations and workflow, consistent
-    with this document's exclusion of implementation details. No choice among
-    these policies has been inferred from your answer.
+    Implementation must define when an old caller contract remains valid and
+    what happens otherwise: dependent re-verification/repair, rejecting the
+    change, or a user-approved contract revision. Failing to prove
+    compatibility does not show the change is incompatible. No policy has been
+    chosen yet.
   ]
   #answer[]
 ]

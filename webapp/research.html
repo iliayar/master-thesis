@@ -11,7 +11,7 @@
 <body>
   <a class="skip-link" href="#main-content">Skip to research topics</a>
   <header class="masthead">
-    <div><p class="eyebrow">THESIS / RESEARCH</p><h1>Research by problem</h1><p class="subtitle">Choose a problem to read its findings and sources.</p></div>
+    <div><p class="eyebrow">THESIS / RESEARCH</p><h1>Research by problem</h1><p class="subtitle">Reviewer research notes, separate from the thesis text.</p></div>
     <a class="button button-quiet" href="/">Back to workspace</a>
   </header>
   <nav class="tabs research-nav" aria-label="Workspace">
@@ -21,25 +21,19 @@
   <main id="main-content" class="research-main" tabindex="-1">
     <article class="research-article">
       <section id="proof-constructs">
-        <p class="eyebrow">FORMALCANGJIE · LANGUAGE DESIGN</p>
+        <p class="eyebrow">FORMALCANGJIE · GHOST-CODE NOTE · PROPOSAL</p>
         <h2><a href="/research-proof-constructs.html">Which proof constructs does FormalCangjie need?</a></h2>
-        <p>Where contracts and invariants suffice, where checked lemmas or ghost state help, and what an external prover would add.</p>
+        <p>Contracts and invariants versus checked lemmas, ghost state, and external provers; Viper's limits; what claim the set supports.</p>
       </section>
       <section id="r1-11">
-        <p class="eyebrow">R1.11 · CLOSED AT DESIGN LEVEL</p>
-        <h2><a href="/research-r1-11.html">How can proof repair preserve the program and its requirements?</a></h2>
-        <p>Which source decisions must survive translation, what ghost erasure guarantees, and when old proof work can be reused.</p>
+        <p class="eyebrow">R1.11 · CLOSED</p>
+        <h2><a href="/research-r1-11.html">Preserving program behavior</a></h2>
+        <p>Lowering fidelity, ghost noninterference, and proof reuse after source changes.</p>
       </section>
       <section id="r1-12">
-        <p class="eyebrow">R1.12 · OPEN · DESIGN PROPOSALS</p>
-        <h2><a href="/research-r1-12.html">What must FormalCangjie retain or add when it translates to Viper?</a></h2>
-        <ul>
-          <li><a href="/research-r1-12.html#class-shape">Restricting class fields and methods</a></li>
-          <li><a href="/research-r1-12.html#class-modularity">Verifying classes separately without assuming their behavior</a></li>
-          <li><a href="/research-r1-12.html#value-datatypes">Preserving value copies, enum variants, and wrapping arithmetic</a></li>
-          <li><a href="/research-r1-12.html#heap-access">Describing shared fields without ruling out aliases</a></li>
-          <li><a href="/research-r1-12.html#proof-target">Supporting proofs beyond assertions and loop invariants</a></li>
-        </ul>
+        <p class="eyebrow">R1.12 · OPEN</p>
+        <h2><a href="/research-r1-12.html">Encoding the subset in Viper</a></h2>
+        <p>Wrapping integers, value structs and enums, class members, separate class verification, aliases.</p>
       </section>
     </article>
   </main>

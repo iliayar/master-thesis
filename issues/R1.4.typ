@@ -10,94 +10,53 @@
   #answer[The trusted parts are translation to FormalCangjie, soundness of FormalCangjie itself and the verification backend. Agent will only be able to modify FormalCangjie, everything except requirements set by user in Cangjie, that will be specifically marked as such]
   #followup[
     *Partially resolved; remains open.*
-    Accepted: the guarantee is conditional on a trusted base consisting of
-    the Cangjie-to-FormalCangjie translation, the soundness of FormalCangjie
-    constructions and predefined axioms with respect to Cangjie semantics,
-    and Viper; formal proofs of these are outside this work. User-marked
-    requirements are authoritative and cannot be changed by the agent, which
-    may edit only parts needed for verification to finish. This agrees with
-    R1.3.
+    Accepted: the guarantee is conditional on a trusted base — the
+    Cangjie-to-FormalCangjie translation, FormalCangjie constructions and
+    predefined axioms, and Viper. User-marked requirements are authoritative;
+    the agent edits only what verification needs. This agrees with R1.3.
 
-    Remaining gaps in the revised Design text:
+    Remaining gaps:
     + *Missing trusted component.* Viper checks the encoding of FormalCangjie,
-      not FormalCangjie itself. That encoding is where `inhale`, axioms, and
-      permission assumptions are emitted, so it is trusted too (its
-      semantics-preservation obligations stay in R1.12). The text names only
-      “the actual verification backend, i.e. Viper”.
-    + *Executable code is not explicitly protected.* The answer says the agent
-      may modify “everything except requirements set by user”. Read literally,
-      this includes translated executable statements and translator-produced
-      obligations, which would verify a different program. The prose's
-      “moving parts” is narrower but undefined. State that the agent cannot
-      edit Cangjie source or the executable part of FormalCangjie, and which
-      constructs it may add or change: loop invariants, assertions, and which
-      contracts (the latter constrained by R1.9).
-    + *The boundary needs a checked enforcement point.* “Will only be able to
-      modify” must not rely on the agent's cooperation or tool permissions.
-      State the property that the final check enforces, for example:
+      not FormalCangjie itself; that encoding emits `inhale`, axioms, and
+      permissions, so it is trusted too.
+    + *Executable code is not explicitly protected.* “Everything except
+      requirements set by user” includes translated executable statements and
+      translator obligations. State which constructs the agent may add.
+    + *Enforcement.* The boundary must not rely on agent cooperation, e.g.:
       #options[
-        + Regenerate the executable code and user requirements from the current
-          Cangjie source on every run, and combine them with a separate,
-          agent-editable proof layer; reject proof-layer entries that do not
-          attach to the generated program.
-        + Let the agent edit the complete FormalCangjie file, but before
-          verification erase the agent-editable constructs and require the
-          remainder to equal a fresh translation of the current Cangjie source
-          with its user requirements.
+        + Regenerate executable code and user requirements from current Cangjie
+          on every run and combine them with a separate agent-editable proof
+          layer; reject entries that do not attach to the generated program.
+        + Let the agent edit the whole FormalCangjie file, then erase the
+          agent-editable constructs and require the rest to equal a fresh
+          translation of the current source.
       ]
-    + *Claim scope.* “Success … would mean these requirements are met” should
-      say for which program and under which assumptions: the Cangjie source
-      revision that was translated, under Cangjie source semantics; whether
-      the compiler and runtime are trusted or out of scope; and that unverified
-      dependency and external contracts are assumptions the agent cannot
-      change (their binding to the linked version stays in R1.5).
-    + *Location of user requirements.* The new paragraph places them in
-      Cangjie code, as does the dialect section's “specially formatted
-      comments in Cangjie code”, but the dialect section also says they are
-      “written in FormalCangjie by hand”. State which one is authoritative;
-      ownership and preservation across edits stay in R1.8.
+    + *Claim scope.* Which source revision, under which semantics; whether the
+      compiler and runtime are trusted; dependency contracts as assumptions.
+    + *Location of user requirements.* Cangjie comments, or FormalCangjie
+      “written by hand”? State which is authoritative.
   ]
   #answer[In my world the regeneration of FormalCangjie is an absolutely obvious thing.]
   #followup[
-    *Closed again after choosing source-level wrapping overflow.*
-    Both translations are explicitly trusted; authoritative requirements
-    originate in Cangjie; regeneration is confirmed by the author; and agent
-    edits are limited to allowed verification segments: invariants, additional
-    pre/postconditions, and assertions, excluding user-owned requirements.
-    The compiler-correctness sidenote resolved the earlier scope question
-    without requiring compiler verification. The later arithmetic and user-axiom
-    revisions reopened this issue and R1.3; their overview conflicts are now
-    resolved by the explicit wrapping and experimental trust policies.
+    *Closed.*
+    Accepted: both translations, FormalCangjie, and Viper are trusted; their
+    formal proofs are out of scope. Applying the result at runtime assumes
+    compiler correctness (sidenote). Requirements originate in Cangjie, and
+    FormalCangjie is regenerated from source (author's answer). Agent edits are
+    assertions, loop invariants, and pre/postconditions on non-public functions
+    without user contracts.
 
-    The earlier request for an enforcement mechanism was too detailed for this
-    overview. The earlier closure accepted the stated authority policy, not
-    evidence of its implementation. Preservation of executable meaning and user obligations
-    after edits remains in R1.11, with ownership protection in R1.8.
-    Regeneration before edits alone is not that guarantee; protected parts must
-    survive the accepted edits. The earlier regeneration/merge and comparison
-    alternatives remain possible designs, not author-selected mechanisms.
+    Not selected: the two enforcement alternatives above remain possible
+    designs; an enforcement mechanism is too detailed for this overview.
 
-    Generated contracts must not silently narrow the user's claim (R1.9).
-    Dependency assumptions and artifact binding remain in R1.5, translation
-    semantics in R1.11/R1.12, and successful verification rather than a
-    “satisfiable solution” in R1.13. The earlier overview closure did not
-    discharge any of those obligations.
+    Arithmetic: reopened when the subset gave source integers unbounded,
+    no-overflow semantics, which even a correct compiler would not preserve.
+    Resolved by wrapping arithmetic on signed/unsigned 32/64-bit integers with
+    mandatory `@OverflowWrapping`. Overflow freedom is not guaranteed; the
+    recommendation to require range-safety proofs was rejected as too strong.
 
-    Reopening was necessary when the subset assigned unbounded, no-overflow
-    semantics to source integers: even a correct compiler would preserve
-    bounded behavior rather than that model. The author has now chosen
-    wrapping arithmetic and requires `@OverflowWrapping` on source functions
-    performing arithmetic. The revised prose agrees, so verification must
-    model wrapping rather than erase overflow. Overflow freedom is not a
-    mandatory guarantee, and the prior recommendation to require range-safety
-    proofs was not selected.
-
-    The subset now selects signed and unsigned 64-bit and 32-bit source
-    integers. Faithful encoding of their wrapping operations remains in R1.12.
-    Mandatory source annotations are part of the admitted subset, not an
-    agent permission to change the program's arithmetic policy. The earlier
-    merge/comparison alternatives were not selected requirements. R1.8/R1.11
-    now settle the protection and preservation policies at the design level;
-    concrete Viper encoding rules remain in R1.12 and run acceptance in R1.13.
+    Tracked elsewhere: preservation after edits (R1.11), ownership (R1.8),
+    generated contracts (R1.9), library binding (R1.5), Viper encoding
+    (R1.12), run acceptance (R1.13).
   ]
 ]

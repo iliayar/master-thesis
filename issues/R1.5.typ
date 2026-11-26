@@ -17,56 +17,26 @@
   ]
   #followup[
     *Partially resolved — trusted library contracts accepted.*
-    The answer and revised Overview agree: library contracts are assumed
-    already proved, and distributing or rechecking their proofs is outside
-    this work. This replaces the earlier requirement to distribute both source
-    representations and removes the objection to shared-library distribution.
-    Verification of the consumer is conditional on these external contracts
-    being true; the pipeline does not establish library conformance itself.
+    Library contracts are assumed already proved; distributing or rechecking
+    their proofs is out of scope. This replaces the earlier requirement to ship
+    both source representations. Consumer verification is conditional on the
+    contracts being true.
 
-    *Remaining clarification:* “this particular library” should mean the
-    actual dependency version used by the program, with its contracts supplied
-    as trusted inputs outside agent authority. The agent must not edit those
-    contracts or substitute a different dependency/contract pair to complete
-    a proof. This makes the new assumption compatible with R1.3's prohibition
-    on agent-introduced axioms and R1.4's proof-only edit policy.
-
-    State what happens to this assumption on a dependency update: conformance
-    of the new version to the contracts must be assumed explicitly again or
-    established separately; it does not follow from verification of the old
-    version. If the contracts change, dependent proofs must be reconsidered
-    under the reuse policy tracked in R1.2/R1.13. No hashes, packaging format,
-    proof certificates, or library-verification implementation are requested.
-
-    Terminology boundary, with call obligations remaining in R1.9:
-    treating a contract as trusted does not make its postcondition an
-    unconditional fact. A caller must establish its precondition and required
-    permissions before relying on its postcondition for that call. Trusting
-    the library body does not discharge the caller's obligations.
+    Remaining: “this particular library” should mean the dependency version
+    actually used, with contracts supplied outside agent authority; the agent
+    must not edit them or swap the dependency to finish a proof. State what a
+    dependency update does to this assumption. Trusting a contract does not
+    make its postcondition unconditional: callers still establish its
+    precondition and permissions (R1.9).
   ]
   #answer[If user can use library (i.e. it has some release (tag/version), then this library must have been already checked before release is created]
   #followup[
     *Closed at overview level.*
-    The answer specifies verification before release, and the revised prose
-    explicitly assumes the contracts have been proved for every library
-    version available for use. This covers each usable release, including an
-    updated dependency, rather than relying on a proof of an older version.
-    Library conformance is a trusted premise of consumer verification;
-    distributing and rechecking library proofs remains outside scope.
-    A tag/version alone is not evidence of verification: the accepted premise
-    is the stated release policy, not a claim about arbitrary tagged libraries.
-
-    The existing R1.3 prohibition on agent-introduced assumptions and R1.4
-    proof-only edit policy continue to apply. Trusting released contracts does
-    not authorize the agent to edit them or substitute dependencies to complete
-    a proof. Those closed decisions remain consistent with this revision.
-
-    This closes the library-artifact and overview trust question, not the
-    separate consumer-verification obligations. A correctly verified new
-    library release does not by itself preserve an old caller proof if its
-    contract changes; invalidation and reuse remain in R1.2/R1.13. Establishing
-    preconditions and required permissions before using a callee's
-    postcondition remains in R1.9. No proof-distribution mechanism or additional
-    source representation is required by the accepted scope.
+    Accepted premise: every usable release was verified against its contracts
+    before release, so an updated dependency is covered by its own release
+    check, not by the old version's proof. A tag alone is not evidence; the
+    premise is the stated release policy. Agent restrictions from R1.3/R1.4
+    apply unchanged. If a new release changes contracts, dependent proofs are
+    reconsidered under R1.2/R1.13.
   ]
 ]

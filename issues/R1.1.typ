@@ -15,19 +15,16 @@
   #answer[I don't think this is a question to cover in abstract (is it?), this part is for evaluation. But answering the question we are moving to completely removing human interaction with proofs itself, original contracts off-course are written by human (or at least reviewed). And yes for the maintenance we will need to compare with reverification of failed proofs without knowledge about previous specific function's contracts]
   #followup[
     *Deferred to Evaluation — open, nonblocking.*
-    Agreed: the evaluation protocol does not belong in the abstract. The revised
-    text now distinguishes proof work delegated to the LLM from high-level
-    contracts supplied by the developer, consistent with your answer. Treat
-    eliminating human proof interaction as the research objective, not an
-    already established result.
+    Agreed: the evaluation protocol does not belong in the abstract. The text
+    now separates proof work delegated to the LLM from developer-written
+    contracts; eliminating human proof interaction is the research objective,
+    not an established result.
 
-    Your proposed comparison is recorded: repair without knowledge of the
-    changed function's previous contracts. When writing Evaluation, specify
-    exactly what source, contracts, prior proofs, and resources each approach
-    receives, and how failed proofs are identified. Define the change set,
-    human intervention and model-cost measures, failure reporting, and fixed
-    correctness requirements. These remaining questions are deferred, not
-    requests for additional abstract detail.
+    Recorded baseline: repair without knowledge of the changed function's
+    previous contracts. Evaluation must still specify what source, contracts,
+    prior proofs, and resources each approach receives; the change set; human
+    intervention and model-cost measures; how failures are reported; and how
+    correctness requirements are held fixed.
   ]
   #answer[]
 ]
