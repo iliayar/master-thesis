@@ -1,6 +1,22 @@
 %YAML 1.2
 ---
-# Lexical highlighting based on ide4cj/tree-sitter-cangjie (MIT).
+# Port of https://github.com/ide4cj/cangjie-vscode/blob/master/syntaxes/cangjie.tmLanguage.json
+# MIT License, Copyright (c) 2026 The cjls contributors.
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 name: Cangjie
 file_extensions:
   - cj
@@ -8,61 +24,139 @@ file_extensions:
 scope: source.cangjie
 contexts:
   main:
-    - match: '//'
-      scope: punctuation.definition.comment.cangjie
-      push: line-comment
+    - include: comments
+    - include: strings
+    - include: numbers
+    - include: annotations
+    - include: declarations
+    - include: keywords
+    - include: parameters
+    - include: types
+    - include: calls
+    - include: operators
+  comments:
+    - match: '/\*\*(?!/)'
+      push:
+        - meta_scope: comment.block.documentation.cangjie
+        - match: '\*/'
+          pop: true
+        - include: nested-block-comment
+    - include: nested-block-comment
+    - match: '//.*$'
+      scope: comment.line.double-slash.cangjie
+  nested-block-comment:
     - match: '/\*'
-      scope: punctuation.definition.comment.begin.cangjie
-      push: block-comment
-    - match: "'''"
-      scope: punctuation.definition.string.begin.cangjie
-      push: multiline-single-string
+      push:
+        - meta_scope: comment.block.cangjie
+        - match: '\*/'
+          pop: true
+        - include: nested-block-comment
+  strings:
+    - match: '(#+)"'
+      push:
+        - meta_scope: string.quoted.multi.raw.cangjie
+        - match: '"\1'
+          pop: true
+    - match: "(#+)'"
+      push:
+        - meta_scope: string.quoted.multi.raw.cangjie
+        - match: "'\\1"
+          pop: true
     - match: '"""'
-      scope: punctuation.definition.string.begin.cangjie
-      push: multiline-string
-    - match: '"'
-      scope: punctuation.definition.string.begin.cangjie
-      push: string
+      push:
+        - meta_scope: string.quoted.triple.cangjie
+        - match: '"""'
+          pop: true
+        - include: string-content
+    - match: "'''"
+      push:
+        - meta_scope: string.quoted.triple.cangjie
+        - match: "'''"
+          pop: true
+        - include: string-content
+    - match: 'b?"'
+      push:
+        - meta_scope: string.quoted.double.cangjie
+        - match: '"'
+          pop: true
+        - include: string-content
     - match: "[br]?'"
-      scope: punctuation.definition.string.begin.cangjie
-      push: single-string
-    - match: '\b(true|false)\b'
-      scope: constant.language.boolean.cangjie
-    - match: '\b(Int8|Int16|Int32|Int64|IntNative|UInt8|UInt16|UInt32|UInt64|UIntNative|Float16|Float32|Float64|Rune|Bool|Unit|Nothing|This)\b'
-      scope: storage.type.primitive.cangjie
-    - match: '\b(as|break|case|catch|class|const|continue|do|else|enum|extend|finally|for|foreign|func|if|import|in|init|inout|interface|is|let|macro|match|mut|operator|package|prop|quote|return|spawn|static|struct|super|synchronized|this|throw|try|type|unsafe|var|where|while|with|main|features|handle|perform|resume|throwing|get|set|public|protected|private|internal|abstract|sealed|redef|open|override|common|specific)\b'
+      push:
+        - meta_scope: string.quoted.single.cangjie
+        - match: "'"
+          pop: true
+        - include: string-content
+  string-content:
+    - match: '\\(u\{[0-9a-fA-F]{1,8}\}|.)'
+      scope: constant.character.escape.cangjie
+    - match: '\$\{'
+      scope: punctuation.definition.interpolation.begin.cangjie
+      push:
+        - meta_scope: meta.interpolation.cangjie
+        - match: '\}'
+          scope: punctuation.definition.interpolation.end.cangjie
+          pop: true
+        - include: main
+  numbers:
+    - match: '\b0[xX][0-9a-fA-F_]+([iu](8|16|32|64))?\b'
+      scope: constant.numeric.hex.cangjie
+    - match: '\b0[oO][0-7_]+([iu](8|16|32|64))?\b'
+      scope: constant.numeric.octal.cangjie
+    - match: '\b0[bB][01_]+([iu](8|16|32|64))?\b'
+      scope: constant.numeric.binary.cangjie
+    - match: '\b\d[\d_]*(\.\d[\d_]*)?([eE][+-]?\d[\d_]*)?(f(16|32|64))?\b'
+      scope: constant.numeric.float.cangjie
+  annotations:
+    - match: '@!?[\p{L}_][\p{L}\p{N}_]*'
+      scope: entity.name.function.macro.cangjie
+  declarations:
+    - match: '\b(class|struct|enum|interface|type)\s+([\p{L}_][\p{L}\p{N}_]*)'
+      captures:
+        1: storage.type.cangjie
+        2: entity.name.type.cangjie
+    - match: '\b(func)\s+([\p{L}_][\p{L}\p{N}_]*)'
+      captures:
+        1: storage.type.cangjie
+        2: entity.name.function.cangjie
+    - match: '\b(prop)\s+([\p{L}_][\p{L}\p{N}_]*)'
+      captures:
+        1: storage.type.cangjie
+        2: variable.other.property.cangjie
+    - match: '\b(const)\s+([\p{L}_][\p{L}\p{N}_]*)'
+      captures:
+        1: storage.type.cangjie
+        2: variable.other.constant.cangjie
+    - match: '\b(let|var)\s+([\p{L}_][\p{L}\p{N}_]*)'
+      captures:
+        1: storage.type.cangjie
+        2: variable.other.cangjie
+  keywords:
+    - match: '\b(if|else|match|case|for|in|while|do|break|continue|return|throw|try|catch|finally|spawn|synchronized|where)\b'
       scope: keyword.control.cangjie
-    - match: '@[[:alpha:]_][[:alnum:]_]*'
-      scope: entity.name.tag.cangjie
-    - match: '\b(0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(\.[0-9][0-9_]*)?([eE][+-]?[0-9_]+)?)([iu](8|16|32|64)|f(16|32|64))?\b'
-      scope: constant.numeric.cangjie
-  line-comment:
-    - meta_scope: comment.line.double-slash.cangjie
-    - match: '$'
-      pop: true
-  block-comment:
-    - meta_scope: comment.block.cangjie
-    - match: '/\*'
-      push: block-comment
-    - match: '\*/'
-      pop: true
-  string:
-    - meta_scope: string.quoted.double.cangjie
-    - match: '\\.'
-      scope: constant.character.escape.cangjie
-    - match: '"'
-      pop: true
-  single-string:
-    - meta_scope: string.quoted.single.cangjie
-    - match: '\\.'
-      scope: constant.character.escape.cangjie
-    - match: "'"
-      pop: true
-  multiline-single-string:
-    - meta_scope: string.quoted.triple.cangjie
-    - match: "'''"
-      pop: true
-  multiline-string:
-    - meta_scope: string.quoted.triple.cangjie
-    - match: '"""'
-      pop: true
+    - match: '\b(package|import|macro|quote|as|is|unsafe|foreign|inout|main)\b'
+      scope: keyword.other.cangjie
+    - match: '\b(class|struct|enum|interface|extend|type|func|prop|let|var|const|init|operator)\b'
+      scope: storage.type.cangjie
+    - match: '\b(public|protected|private|internal|static|open|abstract|override|redef|sealed|mut|common|specific)\b'
+      scope: storage.modifier.cangjie
+    - match: '\b(true|false)\b'
+      scope: constant.language.cangjie
+    - match: '\b(this|super)\b'
+      scope: variable.language.cangjie
+  parameters:
+    - match: '\b([\p{L}_][\p{L}\p{N}_]*)\s*(!)?\s*(?=:)'
+      captures:
+        1: variable.parameter.cangjie
+        2: keyword.operator.cangjie
+  types:
+    - match: '\b(Int8|Int16|Int32|Int64|IntNative|UInt8|UInt16|UInt32|UInt64|UIntNative|Float16|Float32|Float64|Rune|Bool|Unit|Nothing|This|VArray)\b'
+      scope: support.type.primitive.cangjie
+    - match: '\b\p{Lu}[\p{L}\p{N}_]*\b'
+      scope: entity.name.type.cangjie
+  calls:
+    - match: '\b([\p{L}_][\p{L}\p{N}_]*)\s*(?=\()'
+      captures:
+        1: entity.name.function.cangjie
+  operators:
+    - match: '\|>|~>|=>|->|<-|<:|\?\?|\.\.=?|[-+*/%&|^!<>=]=?|\*\*=?|&&|\|\||<<=?|>>=?|\?'
+      scope: keyword.operator.cangjie
