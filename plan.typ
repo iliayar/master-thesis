@@ -32,6 +32,11 @@
   "R1.11": "closed",
   "R1.12": "open",
   "R1.13": "open",
+  "R2.1": "open",
+  "R2.2": "open",
+  "R2.3": "open",
+  "R2.4": "open",
+  "R2.5": "open",
 )
 #let global-issues = ("R1.1", "R1.2")
 #let issue-color(status) = if status == "closed" { rgb("#18703a") } else { rgb("#b42318") }
@@ -155,9 +160,9 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 - #related("R1.8")[specify loop invariants]
 - #related(("R1.8", "R1.9"))[adding post/pre-conditions to non-public functions without user required contracts]
 
-#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for agent.] This will be stored in some structured format. #related("R1.8")[User's annotations are written as specially formatted comments in Cangjie code.] #related(("R1.8", "R1.11"))[When code is changed in worst case modified functions is regenerated and must be reproved.] The optimizations for preserving some agent generated annotations are allowed and are implementation details.
+#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for agent.] This will be stored in some structured format. #related(("R1.8", "R2.1"))[User's annotations are written as specially formatted comments in Cangjie code.] #related(("R1.8", "R1.11"))[When code is changed in worst case modified functions is regenerated and must be reproved.] The optimizations for preserving some agent generated annotations are allowed and are implementation details.
 
-FormalCangjie will additional have compared to Cangjie:
+#related("R2.1")[FormalCangjie will additional have compared to Cangjie:]
 - Loop invariants, assertions
 - #related("R1.3")[Sound set of predefined axioms with respect to Cangjie semantics]
 - #related(("R1.9", "R1.10"))[Functions preconditions, postconditions, classes invariants.]
@@ -180,26 +185,80 @@ FormalCangjie will additional have compared to Cangjie:
   potentially failing operations require safety proofs, including nonzero divisors.
 ])
 
+== FormalCangjie
+
+#related("R2.1")[FormalCangjie would not have a syntax and will be a superset of semantically
+checked and desugared described above subset of Cangjie.] #related("R2.2")[The main goal of this
+representation is to restrict the agent by providing the less powerful proof
+language that will not allow to derive contradiction, unless the user
+introduces one themselves#sidenote[Due to this some additional guardrails would
+be required to check for unsoundness presence].]
+
+#related("R2.1")[The FormalCangjie is represented as structured data, which trivially mirrors
+the AST, plus semantic info. i.e. types, additionally introduces verification
+related constructions#sidenote[The FormalCangjie can be presented as Cangjie
+with all type annotations and macro annotations for verification related
+constructions]]:
+- post(pre)-conditions
+  ```cj
+  @Requires[ statement ]
+  @Ensures[ statement ]
+  func foo(): ... { ... }
+  ```
+- asserts in code `@Assert( statement )`
+- #related("R2.5")[loop invariants
+  ```cj
+  @Invariant( statement )
+  while (...) { ... }
+  ```]
+- #related("R2.5")[class invariants
+  ```cj
+  @Invariant[ statement ]
+  class C { ... }
+  ```]
+
+#related("R2.3")[The `statement` above indicated use of DSL for statements, which is a simplified subset of _Viper_ statements:]
+- TODO
+
+#external-issue("R2.1", kind: "inconsistency", summary: [
+  “No syntax” versus the Cangjie-macro presentation; comments versus macro
+  annotations for user contracts; two construct lists. Choose the canonical
+  form and record ownership by origin, not annotation spelling.
+])
+
+#external-issue("R2.2", kind: "mistake", summary: [
+  Soundness comes from checking constructs and adding no assumptions (R1.3),
+  not from a weaker language. Choose the intended proof power; unsoundness
+  checks can only be diagnostics.
+])
+
+#external-issue("R2.3", kind: "hole", summary: [
+  Contract DSL: Viper assertions, not statements; Cangjie names and
+  wrapping-vs-mathematical arithmetic; `result`, `old`, quantifiers; who writes
+  permissions.
+])
+
+#external-issue("R2.5", kind: "hole", summary: [
+  Define where loop invariants hold for desugared `for` loops, and when class
+  invariants are checked and assumed, with restrictions that keep this sound.
+])
+
 == Translation from Cangjie to FormalCangjie
 
-#note[
-  This is currently the highly underdeveloped part. I suggest taking a look at similar projects that are built on top of Viper:
-  - https://github.com/viperproject/gobra. The overview extract from source in `assets` directory. Also has paper but it's not very descriptive.
-  - https://github.com/marcoeilers/nagini. Has a comprehensive paper, also in `assets`.
-]
+#related("R2.4")[The user contracts are written using macro annotations, as described above.
+Code gets through semantic checks and get annotated with types, FormalCangjie
+annotations are preserved. The result is exported in FormalCangjie structured
+format.]
 
 #related("R1.11")[The first subset is translated almost as is. Additional
 verification related constructions are added, original code and its behavior is
 preserved.]
 
-#note[
-  Do we need a so called Ghost Code, i.e. more expressive verification
-  constructions that don't affect original code behavior.
-]
-
-#note[
-  How to translate the second subset (classes)?
-]
+#external-issue("R2.4", kind: "hole", summary: [
+  Cangjie expands macros before semantic checks, so annotations are neither
+  type-checked nor attached to loops. Choose checked stub expansion or a
+  separate checker over recorded tokens.
+])
 
 #external-issue("R1.11", kind: "hole", summary: [
   Behavior preservation is explicit. Existing edit restrictions protect contracts,
