@@ -16,6 +16,7 @@
 ]
 
 // BEGIN AGENT REVIEW HELPERS
+#set raw(syntaxes: "assets/cangjie.sublime-syntax")
 #let expand-closed-issues = sys.inputs.at("expand-closed-issues", default: "false") == "true"
 #let issue-statuses = (
   "R1.1": "open",

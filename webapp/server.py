@@ -342,6 +342,8 @@ class ReviewStore:
                 template = Path(__file__).with_name("issue-preview.typ").read_text(encoding="utf-8")
                 (snapshot / entrypoint).write_text(template, encoding="utf-8")
                 inputs = ["--input", "issue-path=" + issue_path]
+                if (snapshot / "assets" / "cangjie.sublime-syntax").is_file():
+                    inputs += ["--input", "cangjie-syntax=true"]
                 formats = (("page-{p}.svg", "svg"),)
             output = work / "output"
             output.mkdir()

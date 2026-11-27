@@ -1,0 +1,68 @@
+%YAML 1.2
+---
+# Lexical highlighting based on ide4cj/tree-sitter-cangjie (MIT).
+name: Cangjie
+file_extensions:
+  - cj
+  - cangjie
+scope: source.cangjie
+contexts:
+  main:
+    - match: '//'
+      scope: punctuation.definition.comment.cangjie
+      push: line-comment
+    - match: '/\*'
+      scope: punctuation.definition.comment.begin.cangjie
+      push: block-comment
+    - match: "'''"
+      scope: punctuation.definition.string.begin.cangjie
+      push: multiline-single-string
+    - match: '"""'
+      scope: punctuation.definition.string.begin.cangjie
+      push: multiline-string
+    - match: '"'
+      scope: punctuation.definition.string.begin.cangjie
+      push: string
+    - match: "[br]?'"
+      scope: punctuation.definition.string.begin.cangjie
+      push: single-string
+    - match: '\b(true|false)\b'
+      scope: constant.language.boolean.cangjie
+    - match: '\b(Int8|Int16|Int32|Int64|IntNative|UInt8|UInt16|UInt32|UInt64|UIntNative|Float16|Float32|Float64|Rune|Bool|Unit|Nothing|This)\b'
+      scope: storage.type.primitive.cangjie
+    - match: '\b(as|break|case|catch|class|const|continue|do|else|enum|extend|finally|for|foreign|func|if|import|in|init|inout|interface|is|let|macro|match|mut|operator|package|prop|quote|return|spawn|static|struct|super|synchronized|this|throw|try|type|unsafe|var|where|while|with|main|features|handle|perform|resume|throwing|get|set|public|protected|private|internal|abstract|sealed|redef|open|override|common|specific)\b'
+      scope: keyword.control.cangjie
+    - match: '@[[:alpha:]_][[:alnum:]_]*'
+      scope: entity.name.tag.cangjie
+    - match: '\b(0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(\.[0-9][0-9_]*)?([eE][+-]?[0-9_]+)?)([iu](8|16|32|64)|f(16|32|64))?\b'
+      scope: constant.numeric.cangjie
+  line-comment:
+    - meta_scope: comment.line.double-slash.cangjie
+    - match: '$'
+      pop: true
+  block-comment:
+    - meta_scope: comment.block.cangjie
+    - match: '/\*'
+      push: block-comment
+    - match: '\*/'
+      pop: true
+  string:
+    - meta_scope: string.quoted.double.cangjie
+    - match: '\\.'
+      scope: constant.character.escape.cangjie
+    - match: '"'
+      pop: true
+  single-string:
+    - meta_scope: string.quoted.single.cangjie
+    - match: '\\.'
+      scope: constant.character.escape.cangjie
+    - match: "'"
+      pop: true
+  multiline-single-string:
+    - meta_scope: string.quoted.triple.cangjie
+    - match: "'''"
+      pop: true
+  multiline-string:
+    - meta_scope: string.quoted.triple.cangjie
+    - match: '"""'
+      pop: true

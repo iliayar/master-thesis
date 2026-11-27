@@ -5,6 +5,9 @@
 #set text(size: 11pt, fill: rgb("#243126"))
 #set par(justify: false, leading: 0.7em)
 #set heading(numbering: none)
+#set raw(syntaxes: if sys.inputs.at("cangjie-syntax", default: "false") == "true" {
+  "assets/cangjie.sublime-syntax"
+} else { () })
 
 #let options(body) = block(above: 1em, below: 1em)[
   *Alternatives:* #body
