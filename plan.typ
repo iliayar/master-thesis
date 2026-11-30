@@ -35,7 +35,7 @@
   "R2.1": "closed",
   "R2.2": "closed",
   "R2.3": "open",
-  "R2.4": "open",
+  "R2.4": "closed",
   "R2.5": "open",
   "R2.6": "closed",
   "R2.7": "open",
@@ -223,12 +223,12 @@ for user contracts:
   ```]
 - #related("R2.7")[lemmas are written as functions with pre- and post-condition using `@Lemma`.
   Lemmas are always checked for termination in Viper, so the Viper's
-  `decreases` counterpart `@Descreases` should be used. Unlike Viper's
-  `decreases` FormalCangjie's one doesn't allow to specify `*` for divergent
+  `decreases` counterpart `@Decreases` should be used. Unlike Viper's
+  `decreases` FormalCangjie's one doesn't allow to specify `*` or `_` for divergent
   function.]
   ```cj
   @Lemma
-  @Descreases
+  @Decreases
   @Requires[ statement? ]
   @Ensures[ statements? ]
   func foo() { ... }
@@ -290,9 +290,8 @@ verification related constructions are added, original code and its behavior is
 preserved.]
 
 #external-issue("R2.4", kind: "hole", summary: [
-  Cangjie expands macros before semantic checks, so annotations are neither
-  type-checked nor attached to loops. Choose checked stub expansion or a
-  separate checker over recorded tokens.
+  Annotations must be resolved, typed, and attached to their declaration or
+  loop as part of the trusted translation; the mechanism is implementation.
 ])
 
 #external-issue("R1.11", kind: "hole", summary: [

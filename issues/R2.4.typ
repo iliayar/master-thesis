@@ -30,5 +30,18 @@
   For loops, either option can make attachment explicit by passing the loop as
   macro input, `@Invariant[e](while (...) { ... })`: parenthesized macro
   input may be any tokens.
-  #answer[]
+  #answer[#text("So what, we have to make it pass in implementation, that's not problem. I don't think it should be in this spec\n")]
+  #followup[
+    *Closed — mechanism left to the implementation.*
+    Agreed. Read as a requirement, the text already says what the design
+    needs: after translation, every annotation is name-resolved and typed
+    against the checked program and stays attached to its declaration or
+    loop. Meeting this is part of the trusted Cangjie-to-FormalCangjie
+    translation (R1.4, R1.11). The current macro prototype does not yet meet
+    it, and that is an implementation task, not a design gap.
+
+    Not selected, recorded as implementation options: stub expansion checked
+    by the compiler, a separate checker over recorded tokens, and passing the
+    loop as macro input to make attachment explicit.
+  ]
 ]
