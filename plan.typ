@@ -160,7 +160,7 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 - #related("R1.8")[specify loop invariants]
 - #related(("R1.8", "R1.9"))[adding post/pre-conditions to non-public functions without user required contracts]
 
-#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for agent.] This will be stored in some structured format. #related(("R1.8", "R2.1"))[User's annotations are written as specially formatted comments in Cangjie code.] #related(("R1.8", "R1.11"))[When code is changed in worst case modified functions is regenerated and must be reproved.] The optimizations for preserving some agent generated annotations are allowed and are implementation details.
+#related("R1.4")[FormalCangjie is needed mostly for this separation and as a guardrail for agent.] This will be stored in some structured format. #related("R1.8")[User's annotations are written as special annotations Cangjie code.] #related(("R1.8", "R1.11"))[When code is changed in worst case modified functions is regenerated and must be reproved.] The optimizations for preserving some agent generated annotations are allowed and are implementation details.
 
 #related("R2.1")[FormalCangjie will additional have compared to Cangjie:]
 - Loop invariants, assertions
@@ -187,22 +187,25 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 
 == FormalCangjie
 
-#related("R2.1")[FormalCangjie would not have a syntax and will be a superset of semantically
-checked and desugared described above subset of Cangjie.] #related("R2.2")[The main goal of this
-representation is to restrict the agent by providing the less powerful proof
-language that will not allow to derive contradiction, unless the user
+FormalCangjie will be a superset of semantically checked and
+desugared described above subset of Cangjie. #related("R2.2")[The main goal of
+this representation is to restrict the agent by providing the less powerful
+proof language that will not allow to derive contradiction, unless the user
 introduces one themselves#sidenote[Due to this some additional guardrails would
 be required to check for unsoundness presence].]
 
-#related("R2.1")[The FormalCangjie is represented as structured data, which trivially mirrors
-the AST, plus semantic info. i.e. types, additionally introduces verification
-related constructions#sidenote[The FormalCangjie can be presented as Cangjie
-with all type annotations and macro annotations for verification related
-constructions]]:
+The FormalCangjie is represented as structured data, which
+trivially mirrors the AST, plus semantic info. i.e. types, additionally
+introduces verification related constructions#sidenote[The FormalCangjie can be
+presented as Cangjie with all type annotations and macro annotations for
+verification related constructions]. The ownership of contracts (i.e user
+request and agent written) exists only as some attribute in structural
+representation, it can be presented as just a comment in text representation
+for user contracts:
 - post(pre)-conditions
   ```cj
-  @Requires[ statement ]
-  @Ensures[ statement ]
+  @Requires[ statement ] // attr:USER
+  @Ensures[ statement ] // attr:USER
   func foo(): ... { ... }
   ```
 - asserts in code `@Assert( statement )`
@@ -221,9 +224,9 @@ constructions]]:
 - TODO
 
 #external-issue("R2.1", kind: "inconsistency", summary: [
-  “No syntax” versus the Cangjie-macro presentation; comments versus macro
-  annotations for user contracts; two construct lists. Choose the canonical
-  form and record ownership by origin, not annotation spelling.
+  Canonical structured form and ownership-by-attribute resolved. Still open:
+  the added constructs are listed in both sections, and only one mentions
+  predefined axioms.
 ])
 
 #external-issue("R2.2", kind: "mistake", summary: [

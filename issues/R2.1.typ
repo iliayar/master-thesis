@@ -25,5 +25,24 @@
       the new section, removing the duplicate list.
     + Merge both sections into one.
   ]
+  #followup[
+    *Partially resolved — remains open for the duplicate construct list.*
+    Resolved by the revised prose:
+    + “No syntax” is removed. The structured data is canonical; Cangjie with
+      type and macro annotations is a presentation of it.
+    + User contracts are now “special annotations” in Cangjie code in both
+      sections, matching the macro syntax.
+    + Ownership is an attribute of the structured data, not the annotation
+      spelling; the `// attr:USER` comment only displays it. This agrees with
+      R1.8. When an edited text view is read back, the comment must not be
+      the source of ownership; ownership still comes from regenerating user
+      contracts from Cangjie source.
+
+    Still open: both sections list the added constructs. “Intermediate Cangjie
+    dialect” lists loop invariants, assertions, predefined axioms, and
+    pre/postconditions with class invariants; the FormalCangjie section lists
+    the same constructs with syntax but no axioms. Keep one list (the options
+    above remain), and state where predefined axioms belong.
+  ]
   #answer[]
 ]
