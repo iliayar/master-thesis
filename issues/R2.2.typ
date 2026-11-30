@@ -36,14 +36,18 @@
   In both cases, a smoke check can be a diagnostic for user-introduced
   assumptions, not a soundness guarantee.
   #followup[
-    *Current assessment — proof power partly chosen.*
-    Checked lemmas with mandatory termination are now part of FormalCangjie,
-    which moves toward the second alternative; their details are R2.7. The
-    section still justifies itself as “the less powerful proof language that
-    will not allow to derive contradiction”. Lemmas add power, and remain
-    sound because they are checked, not because the language is weak. State
-    the soundness argument that way: agent constructs are checked and add no
-    assumptions.
+    *Closed.*
+    The section now says FormalCangjie is “less permissive” than Viper rather
+    than “less powerful”. Read with R1.3, this is the correct argument: the
+    agent gets no assumption-producing operations (`inhale`, `assume`, axioms,
+    unchecked termination), so every agent construct is checked. Proof power
+    is added separately through checked lemmas (R2.7), which does not affect
+    this argument. An unsatisfiable agent precondition on a non-public function
+    is not a counterexample: callers must establish it (R1.9).
+
+    The sidenote's guardrails for user-introduced contradictions are accepted
+    as diagnostics, e.g. trying to prove `false` at chosen points; failing to
+    prove `false` does not establish consistency. (“Ciper” is presumably
+    “Viper”.)
   ]
-  #answer[]
 ]

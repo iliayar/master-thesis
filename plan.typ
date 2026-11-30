@@ -33,7 +33,7 @@
   "R1.12": "open",
   "R1.13": "open",
   "R2.1": "closed",
-  "R2.2": "open",
+  "R2.2": "closed",
   "R2.3": "open",
   "R2.4": "open",
   "R2.5": "open",
@@ -189,12 +189,12 @@ The Cangjie source code will be firstly translated into FormalCangjie extension 
 
 == FormalCangjie
 
-FormalCangjie will be a superset of semantically checked and
-desugared described above subset of Cangjie. #related("R2.2")[The main goal of
-this representation is to restrict the agent by providing the less powerful
-proof language that will not allow to derive contradiction, unless the user
-introduces one themselves#sidenote[Due to this some additional guardrails would
-be required to check for unsoundness presence].]
+FormalCangjie will be a superset of semantically checked and desugared
+described above subset of Cangjie. #related("R2.2")[The main goal of this
+representation is to restrict the agent by providing the less permissive proof
+language comparing to Ciper that will not allow to derive contradiction, unless
+the user introduces one themselves#sidenote[Due to this some additional
+guardrails would be required to check for unsoundness presence].]
 
 The FormalCangjie is represented as structured data, which
 trivially mirrors the AST, plus semantic info. i.e. types, additionally
@@ -252,9 +252,9 @@ for user contracts:
 ])
 
 #external-issue("R2.2", kind: "mistake", summary: [
-  Soundness comes from checking constructs and adding no assumptions (R1.3),
-  not from a weaker language. Lemmas now add checked power; the section's
-  “less powerful” justification still needs correcting.
+  “Less permissive than Viper”: the agent has no assumption-producing
+  operations, so its constructs are checked; unsoundness checks for user
+  assumptions are diagnostics.
 ])
 
 #external-issue("R2.3", kind: "hole", summary: [
