@@ -32,7 +32,7 @@
   "R1.11": "closed",
   "R1.12": "open",
   "R1.13": "open",
-  "R2.1": "open",
+  "R2.1": "closed",
   "R2.2": "open",
   "R2.3": "open",
   "R2.4": "open",
@@ -205,8 +205,8 @@ representation, it can be presented as just a comment in text representation
 for user contracts:
 - post(pre)-conditions
   ```cj
-  @Requires[ statement ] // attr:USER
-  @Ensures[ statement ] // attr:USER
+  @Requires[ statement ]
+  @Ensures[ statement ]
   func foo(): ... { ... }
   ```
 - asserts in code `@Assert( statement )`
@@ -222,9 +222,9 @@ for user contracts:
   ```]
 - #related(("R2.1", "R2.6"))[axioms is just an empty method with pre- and post-condition that is not requiring proof from agent
   ```cj
-  @Axiom
-  @Requires[ statement ]
-  @Ensures[ statement ]
+  @Axiom // attr:USER
+  @Requires[ statement ]  // attr:USER
+  @Ensures[ statement ] // attr:USER
   func user_axiom() {}
   ```]
 
@@ -232,9 +232,8 @@ for user contracts:
 - TODO
 
 #external-issue("R2.1", kind: "inconsistency", summary: [
-  Canonical structured form, ownership-by-attribute, and axioms in both lists
-  resolved. Still open: predefined (translator-owned) versus user `@Axiom`
-  axioms.
+  Structured data is canonical; ownership is an attribute; `@Axiom` is
+  user-owned, predefined axioms stay in the translator's trusted base.
 ])
 
 #external-issue("R2.2", kind: "mistake", summary: [
@@ -255,9 +254,8 @@ for user contracts:
 ])
 
 #external-issue("R2.6", kind: "hole", summary: [
-  User axioms: how they are invoked without editing executable code,
-  parameters or quantifiers, erasure, user-only authority, and their scope
-  beyond opted-out packages.
+  User-owned axioms accepted. Remaining: how a proof uses one — a proof-only
+  call erased from the compiled program, or a global fact with no call.
 ])
 
 == Translation from Cangjie to FormalCangjie

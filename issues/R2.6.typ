@@ -29,5 +29,20 @@
     + A global fact: `@Axiom` with one closed (quantified) statement and no
       precondition, translated to a Viper domain axiom; no call needed.
   ]
+  #followup[
+    *Partially resolved — only the use of an axiom remains.*
+    Settled by marking `@Axiom` as user-owned: only users write or change
+    axioms, and an agent-added or agent-edited `@Axiom` is rejected through
+    the ownership attribute (R1.3, R2.1). Allowing them in verified packages
+    as well as opted-out ones follows from the text; results are conditional
+    on them, as R1.3 already accepts. As an ordinary function declaration, an
+    axiom may take parameters.
+
+    Remaining: how a proof uses the axiom. Its contract takes effect only at a
+    call, and the agent may not add calls to executable code (R1.8). Choose
+    between the two options above: a proof-only call that the agent may add
+    and that is removed from the compiled program, or a global fact with no
+    call. One sentence in the axiom item is enough.
+  ]
   #answer[]
 ]

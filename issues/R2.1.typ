@@ -26,27 +26,18 @@
     + Merge both sections into one.
   ]
   #followup[
-    *Current assessment — partially resolved, remains open.*
-    Resolved by the revised prose:
+    *Closed.*
     + “No syntax” is removed. The structured data is canonical; Cangjie with
       type and macro annotations is a presentation of it.
-    + User contracts are now “special annotations” in Cangjie code in both
+    + User contracts are “special annotations” in Cangjie code in both
       sections, matching the macro syntax.
     + Ownership is an attribute of the structured data, not the annotation
       spelling; the `// attr:USER` comment only displays it. This agrees with
-      R1.8. When an edited text view is read back, the comment must not be
-      the source of ownership; ownership still comes from regenerating user
-      contracts from Cangjie source.
-    + Both lists now include axioms. Keeping two lists is then only a
-      presentation choice.
-
-    Still open: the two lists name different axioms. The dialect section lists
-    “predefined axioms with respect to Cangjie semantics”, the translator-owned
-    trusted base accepted in R1.3. The new `@Axiom` example is `user_axiom`, a
-    user-owned assumption. State whether `@Axiom` is also how predefined axioms
-    are written (with a translator ownership attribute), or whether predefined
-    axioms stay inside the translator and its Viper encoding. How a user axiom
-    is used is a separate question, R2.6.
+      R1.8. When an edited text view is read back, ownership still comes from
+      regenerating user contracts from Cangjie source, not from that comment.
+    + `@Axiom` is now marked user-owned. The predefined axioms of the dialect
+      list are therefore the translator's trusted base (R1.3), not written as
+      `@Axiom`. Both lists then describe the same constructs; keeping two
+      lists is a presentation choice.
   ]
-  #answer[]
 ]
