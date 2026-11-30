@@ -255,7 +255,7 @@ for user contracts:
 
 #external-issue("R2.6", kind: "hole", summary: [
   User-owned axioms accepted. Remaining: how a proof uses one — a proof-only
-  call erased from the compiled program, or a global fact with no call.
+  call, a global fact, or an abstract Boolean function used inside `@Assert`.
 ])
 
 == Translation from Cangjie to FormalCangjie

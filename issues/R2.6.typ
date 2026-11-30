@@ -39,10 +39,17 @@
     axiom may take parameters.
 
     Remaining: how a proof uses the axiom. Its contract takes effect only at a
-    call, and the agent may not add calls to executable code (R1.8). Choose
-    between the two options above: a proof-only call that the agent may add
-    and that is removed from the compiled program, or a global fact with no
-    call. One sentence in the axiom item is enough.
+    call, and the agent may not add calls to executable code (R1.8). Options:
+    the two above (a proof-only call removed from the compiled program, or a
+    global fact with no call), or a third that needs no new edit kind:
+    + An axiom is an abstract (bodyless) Viper function returning `Bool`. A
+      proof uses it by mentioning it in an assertion the agent may already
+      add, `@Assert(user_axiom(x))`. Viper
+      #link("https://viper.ethz.ch/tutorial/functions.html")[checks the
+      function precondition at every application and then assumes its
+      postcondition]. This requires the contract language to allow function
+      applications (R2.3).
+    One sentence in the axiom item is enough.
   ]
   #answer[]
 ]
