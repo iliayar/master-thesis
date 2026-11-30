@@ -37,7 +37,8 @@
   "R2.3": "open",
   "R2.4": "open",
   "R2.5": "open",
-  "R2.6": "open",
+  "R2.6": "closed",
+  "R2.7": "open",
 )
 #let global-issues = ("R1.1", "R1.2")
 #let issue-color(status) = if status == "closed" { rgb("#18703a") } else { rgb("#b42318") }
@@ -220,7 +221,21 @@ for user contracts:
   @Invariant[ statement ]
   class C { ... }
   ```]
-- #related(("R2.1", "R2.6"))[axioms is just an empty method with pre- and post-condition that is not requiring proof from agent
+- #related("R2.7")[lemmas are written as functions with pre- and post-condition using `@Lemma`.
+  Lemmas are always checked for termination in Viper, so the Viper's
+  `decreases` counterpart `@Descreases` should be used. Unlike Viper's
+  `decreases` FormalCangjie's one doesn't allow to specify `*` for divergent
+  function.]
+  ```cj
+  @Lemma
+  @Descreases
+  @Requires[ statement? ]
+  @Ensures[ statements? ]
+  func foo() { ... }
+  ```
+- #related(("R2.1", "R2.6"))[axioms is similar to `@Lemma` but does not
+  requiring proof from agent. `@Axiom` is only allowed to be written by the
+  user
   ```cj
   @Axiom // attr:USER
   @Requires[ statement ]  // attr:USER
@@ -238,8 +253,8 @@ for user contracts:
 
 #external-issue("R2.2", kind: "mistake", summary: [
   Soundness comes from checking constructs and adding no assumptions (R1.3),
-  not from a weaker language. Choose the intended proof power; unsoundness
-  checks can only be diagnostics.
+  not from a weaker language. Lemmas now add checked power; the section's
+  “less powerful” justification still needs correcting.
 ])
 
 #external-issue("R2.3", kind: "hole", summary: [
@@ -254,8 +269,13 @@ for user contracts:
 ])
 
 #external-issue("R2.6", kind: "hole", summary: [
-  User-owned axioms accepted. Remaining: how a proof uses one — a proof-only
-  call, a global fact, or an abstract Boolean function used inside `@Assert`.
+  User-owned, lemma-like axioms accepted; how they are called moved to R2.7.
+])
+
+#external-issue("R2.7", kind: "hole", summary: [
+  Lemmas: a proof-only call erased from executable code; bodies limited to
+  proof steps; termination is FormalCangjie's requirement (forbid `*` and `_`,
+  measures for recursion); whether the agent may write lemmas.
 ])
 
 == Translation from Cangjie to FormalCangjie

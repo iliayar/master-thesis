@@ -35,5 +35,15 @@
   ]
   In both cases, a smoke check can be a diagnostic for user-introduced
   assumptions, not a soundness guarantee.
+  #followup[
+    *Current assessment — proof power partly chosen.*
+    Checked lemmas with mandatory termination are now part of FormalCangjie,
+    which moves toward the second alternative; their details are R2.7. The
+    section still justifies itself as “the less powerful proof language that
+    will not allow to derive contradiction”. Lemmas add power, and remain
+    sound because they are checked, not because the language is weak. State
+    the soundness argument that way: agent constructs are checked and add no
+    assumptions.
+  ]
   #answer[]
 ]

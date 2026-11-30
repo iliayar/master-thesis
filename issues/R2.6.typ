@@ -30,26 +30,17 @@
       precondition, translated to a Viper domain axiom; no call needed.
   ]
   #followup[
-    *Partially resolved — only the use of an axiom remains.*
-    Settled by marking `@Axiom` as user-owned: only users write or change
-    axioms, and an agent-added or agent-edited `@Axiom` is rejected through
-    the ownership attribute (R1.3, R2.1). Allowing them in verified packages
-    as well as opted-out ones follows from the text; results are conditional
-    on them, as R1.3 already accepts. As an ordinary function declaration, an
-    axiom may take parameters.
+    *Closed; the remaining question moved to R2.7.*
+    Settled by the revised text: only users write or change `@Axiom`; an
+    agent-added or agent-edited axiom is rejected through the ownership
+    attribute (R1.3, R2.1). Allowing axioms in verified packages as well as
+    opted-out ones follows from the text; results are conditional on them,
+    as R1.3 already accepts. Axioms may take parameters.
 
-    Remaining: how a proof uses the axiom. Its contract takes effect only at a
-    call, and the agent may not add calls to executable code (R1.8). Options:
-    the two above (a proof-only call removed from the compiled program, or a
-    global fact with no call), or a third that needs no new edit kind:
-    + An axiom is an abstract (bodyless) Viper function returning `Bool`. A
-      proof uses it by mentioning it in an assertion the agent may already
-      add, `@Assert(user_axiom(x))`. Viper
-      #link("https://viper.ethz.ch/tutorial/functions.html")[checks the
-      function precondition at every application and then assumes its
-      postcondition]. This requires the contract language to allow function
-      applications (R2.3).
-    One sentence in the axiom item is enough.
+    Axioms are now “similar to `@Lemma`”, so an axiom is used the way a lemma
+    is: at a call. The earlier alternatives (a global fact with no call, or
+    an abstract Boolean function mentioned in `@Assert`) were not selected.
+    How a lemma or axiom call is made without editing executable code is
+    tracked in R2.7.
   ]
-  #answer[]
 ]
