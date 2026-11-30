@@ -26,7 +26,7 @@
     + Merge both sections into one.
   ]
   #followup[
-    *Partially resolved — remains open for the duplicate construct list.*
+    *Current assessment — partially resolved, remains open.*
     Resolved by the revised prose:
     + “No syntax” is removed. The structured data is canonical; Cangjie with
       type and macro annotations is a presentation of it.
@@ -37,12 +37,16 @@
       R1.8. When an edited text view is read back, the comment must not be
       the source of ownership; ownership still comes from regenerating user
       contracts from Cangjie source.
+    + Both lists now include axioms. Keeping two lists is then only a
+      presentation choice.
 
-    Still open: both sections list the added constructs. “Intermediate Cangjie
-    dialect” lists loop invariants, assertions, predefined axioms, and
-    pre/postconditions with class invariants; the FormalCangjie section lists
-    the same constructs with syntax but no axioms. Keep one list (the options
-    above remain), and state where predefined axioms belong.
+    Still open: the two lists name different axioms. The dialect section lists
+    “predefined axioms with respect to Cangjie semantics”, the translator-owned
+    trusted base accepted in R1.3. The new `@Axiom` example is `user_axiom`, a
+    user-owned assumption. State whether `@Axiom` is also how predefined axioms
+    are written (with a translator ownership attribute), or whether predefined
+    axioms stay inside the translator and its Viper encoding. How a user axiom
+    is used is a separate question, R2.6.
   ]
   #answer[]
 ]

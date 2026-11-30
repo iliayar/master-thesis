@@ -37,6 +37,7 @@
   "R2.3": "open",
   "R2.4": "open",
   "R2.5": "open",
+  "R2.6": "open",
 )
 #let global-issues = ("R1.1", "R1.2")
 #let issue-color(status) = if status == "closed" { rgb("#18703a") } else { rgb("#b42318") }
@@ -219,14 +220,21 @@ for user contracts:
   @Invariant[ statement ]
   class C { ... }
   ```]
+- #related(("R2.1", "R2.6"))[axioms is just an empty method with pre- and post-condition that is not requiring proof from agent
+  ```cj
+  @Axiom
+  @Requires[ statement ]
+  @Ensures[ statement ]
+  func user_axiom() {}
+  ```]
 
 #related("R2.3")[The `statement` above indicated use of DSL for statements, which is a simplified subset of _Viper_ statements:]
 - TODO
 
 #external-issue("R2.1", kind: "inconsistency", summary: [
-  Canonical structured form and ownership-by-attribute resolved. Still open:
-  the added constructs are listed in both sections, and only one mentions
-  predefined axioms.
+  Canonical structured form, ownership-by-attribute, and axioms in both lists
+  resolved. Still open: predefined (translator-owned) versus user `@Axiom`
+  axioms.
 ])
 
 #external-issue("R2.2", kind: "mistake", summary: [
@@ -244,6 +252,12 @@ for user contracts:
 #external-issue("R2.5", kind: "hole", summary: [
   Define where loop invariants hold for desugared `for` loops, and when class
   invariants are checked and assumed, with restrictions that keep this sound.
+])
+
+#external-issue("R2.6", kind: "hole", summary: [
+  User axioms: how they are invoked without editing executable code,
+  parameters or quantifiers, erasure, user-only authority, and their scope
+  beyond opted-out packages.
 ])
 
 == Translation from Cangjie to FormalCangjie
