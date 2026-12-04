@@ -31,6 +31,7 @@
           <li><a href="#class-shape">Restricting a class to its own fields and methods</a></li>
           <li><a href="#class-modularity">Verifying each class separately</a></li>
           <li><a href="#heap-access">Aliases, invariants, and old values</a></li>
+          <li><a href="#class-invariants">R2.5: when must a class invariant hold?</a></li>
         </ol>
       </nav>
 
@@ -60,6 +61,39 @@
         <p><strong>Aliases.</strong> Full permission to both <code>x.f</code> and <code>y.f</code> implies <code>x != y</code>. If the source admits that call with aliases, a generated footprint must not add both permissions. <a href="https://www.pm.inf.ethz.ch/research/prusti.html">Prusti</a> infers footprints from Rust ownership; Cangjie references give no such guarantee, so Gobra/Nagini-style explicit footprints or a checked inference is needed.</p>
         <p><strong>Class invariants.</strong> The constructor establishes the class predicate; a method opens it to update fields and restores it before returning or calling code that expects it. An exclusively owned recursive predicate excludes shared or cyclic nodes. <a href="https://viper.ethz.ch/tutorial/quantified-permissions.html">Quantified permissions</a> over a set of distinct objects can describe those, but quantifying over possibly aliased indices violates Viper's injectivity requirement.</p>
         <p><strong>Old values.</strong> Viper's <code>old(e)</code> evaluates in the earlier heap but does not restore reassigned locals, and saving a reference does not snapshot its fields. Source-level <code>old</code> on locals needs a saved value in the translation.</p>
+      </section>
+
+      <section id="class-invariants">
+        <p class="eyebrow">R2.5 · RESEARCH · PROPOSED POLICY</p>
+        <h2>When must a class invariant hold?</h2>
+        <p>Suppose an interval has two private fields and the invariant <code>lo &lt;= hi</code>. Resetting <code>[0, 5]</code> to <code>[10, 10]</code> breaks the invariant after the first assignment. Checking after every write would reject a legitimate update. Checking only at return is too weak: a callback between the assignments could call <code>width()</code> on the same interval and observe <code>5 - 10</code>, although its proof promises a nonnegative result. No threads, subclasses, or public fields are needed for this counterexample.</p>
+
+        <h3>What existing verifiers make the caller prove</h3>
+        <ul>
+          <li><strong>JML/OpenJML: visible states.</strong> The constructor establishes the invariant. An ordinary method expects it at entry and must restore it at exit; a caller must establish the callee’s entry condition. A <code>helper</code> method has no automatic invariant assumption or guarantee. The <a href="https://www.openjml.org/tutorial/Invariants">OpenJML tutorial</a> shows why an outgoing call matters: even another class can call back on <code>this</code>. Private visibility alone is not a helper protocol.</li>
+          <li><strong>Ownership: track when an object is consistent.</strong> <a href="https://www.jot.fm/issues/issue_2004_06/article2/">Barnett et al.</a> make this state explicit and account for owned components and ownership transfer. This addresses a different problem from callbacks: an invariant over <code>this.child.n</code> can be falsified through someone else’s reference to the child, without any method on the parent running. A private <code>child</code> field protects the reference slot, not the child.</li>
+          <li><strong>Dafny: a validity predicate and a frame.</strong> <a href="https://dafny.org/latest/DafnyRef/DafnyRef.html#sec-attributes-autocontracts">AutoContracts</a> illustrates the split: <code>Valid()</code> describes consistency, <code>reads</code> bounds its heap dependencies, and <code>modifies</code> bounds a method’s writes. For ordinary mutating methods it generates validity pre- and postconditions using a representation set, <code>Repr</code>. This makes changing representations expressible; the set and its relationship to component objects also become proof obligations.</li>
+          <li><strong>Viper: carry the right to rely on the invariant.</strong> A <a href="https://viper.ethz.ch/tutorial/predicates.html">predicate instance</a> packages permissions with a fact. Unfolding exchanges the instance for its body; folding requires the permissions <em>and</em> a proof of the fact. Merely having a reference does not give the caller either. A positive fraction of an instance can support readers; writing a field needs full field permission.</li>
+        </ul>
+
+        <h3>A checked example: two different failures</h3>
+        <p>The Viper predicate was <code>Interval(i) = acc(i.lo) &amp;&amp; acc(i.hi) &amp;&amp; i.lo &lt;= i.hi</code>. The observer required and returned <code>Interval(i)</code>. It unfolded the predicate, computed the width using Viper integers, and folded it again.</p>
+        <ul>
+          <li><strong>Restore then call:</strong> open, set both fields to 10, fold, call the observer. Silicon verified the update and the observer’s nonnegative result.</li>
+          <li><strong>Call too early:</strong> call the observer after setting only <code>lo</code>. Silicon rejected the call: insufficient permission to supply <code>Interval(i)</code>.</li>
+          <li><strong>Close an invalid interval:</strong> set <code>lo = 10</code> and <code>hi = 5</code>, then fold. Silicon rejected the fold: <code>i.lo &lt;= i.hi</code> is false. Moving a proof annotation cannot repair that update.</li>
+        </ul>
+        <p>These are results from Silicon <code>6b540aa4</code> with Z3 4.16.0, not a test of a Cangjie translator. For machine-integer width, proving subtraction safe or specifying a wrapped result is a separate arithmetic obligation.</p>
+
+        <h3>Recommendation for FormalCangjie</h3>
+        <p><strong>Start with explicitly declared, receiver-local invariants and checked predicate boundaries.</strong> The restriction on <em>what an invariant reads</em> and the rule for <em>when it holds</em> are complementary. This first version needs neither whole-program callback analysis nor ownership inference.</p>
+        <ol>
+          <li><strong>Footprint:</strong> allow private fields of the receiver and value components that do not dereference another object. Reject public mutable dependencies and mutable state reached through references for now. Require the predicate body to state the permissions for its reads, per R2.3. For an invariant user annotation containing only <code>lo &lt;= hi</code>, missing permissions are an error, not a request for the translator to invent them.</li>
+          <li><strong>Construction:</strong> there is no validity fact on constructor entry. Initialize the fields, establish the predicate, and return it to the caller. For the first version, disallow publishing <code>this</code> or passing it to a callback before it has been established.</li>
+          <li><strong>Methods and calls:</strong> make the invariant predicate explicit in the public receiver contract: a mutator takes and returns the full instance; a read-only method can take and return a suitable fraction. A private helper may work on an open object using its explicit field permissions; it gets no validity fact for free. Before any call that needs the instance, including through an interface or alias, the caller must supply it. Interface implementations must establish the advertised contract. Calls that need none of the open resources need not be banned.</li>
+          <li><strong>Authority and maintenance:</strong> the invariant and public resource contract are user-owned. The translator can insert <em>checked</em> fold/unfold steps at routine boundaries, without adding permissions or public preconditions. A failed fold is a failed proof, not an assumption the agent can insert. Clients can depend on the predicate name and exported results rather than the private representation. A field rename then need not change client proof text; changing the public guarantee or required permission is a contract change, not a free proof reuse.</li>
+        </ol>
+        <p><strong>Choice for R2.5:</strong> the simpler alternative is a visible-state rule that restores local invariants before every outgoing call, even harmless ones. Prefer it if avoiding explicit open/close reasoning matters more than accepting calls during updates. Use the predicate protocol if helpers must operate on temporarily inconsistent state. Neither choice admits arbitrary shared-child invariants: those require their own explicit ownership or framing rule. The loop-invariant question is independent.</p>
       </section>
     </article>
   </main>

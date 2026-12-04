@@ -16,5 +16,8 @@
     + Use a predicate that methods explicitly open and restore; agent-supplied
       `unfold`/`fold` permits more programs at the cost of more annotations.
   ]
+  Class-invariant research: #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[visible states, ownership, dynamic frames and Viper predicates],
+  including a checked callback example. The comparison is a proposal, not a
+  selected policy; it does not resolve the loop question.
   #answer[]
 ]
