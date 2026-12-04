@@ -25,24 +25,28 @@
       agent alike.
   ]
   #followup[
-    *Updated after the executable overflow-policy revision.*
-    The wrapping-only premise above describes the earlier subset, not the
-    newly admitted default throwing behavior. No contract arithmetic choice
-    has yet been made: a Viper-based DSL need not inherit the function's
-    executable overflow policy.
+    *Partially resolved.* The revised DSL uses expressions, not Viper commands.
+    Cangjie field names, `result` and `old` are explicit, and contract integers
+    use mathematical arithmetic by default. This is separate from R1.6:
+    in a wrapping function, `result == x + 1` is false at `Int64.Max`, as
+    intended for that mathematical postcondition. Can the author specify the
+    wrapped result by an ordinary formula, or is there an explicit wrapping
+    operation? A dedicated operator is not required.
 
-    Specify whether contract arithmetic is mathematical by default, uses
-    bounded source operations, or provides an explicit choice between them.
-    For a wrapping implementation of `x + 1`, mathematical
-    `result == x + 1` fails at the maximum input, whereas a contract expressing
-    the wrapped result can hold. For a throwing implementation, proving
-    absence at the code operation does not define the meaning of arbitrary
-    arithmetic elsewhere in assertions.
+    *Who supplies permissions?* Does “without permissions requirements” mean
+    that the author writes `x.f` without `acc`, while the translator supplies
+    a checked read footprint? A Viper field read still needs permission. For
+    `x.f == y.f`, a call with `x == y` must not be excluded just because the
+    translator demanded full permission twice. State whether users or agents
+    can write permission assertions, or neither; the encoding belongs in R1.12.
 
-    If throwing arithmetic is allowed in assertions, its definedness must
-    itself be checked; an overflowing assertion must not silently evaluate
-    to true or discard the obligation. The existing permission, naming,
-    `result`, `old`, and quantifier questions remain open.
+    *Which expressions are admissible?* A Cangjie expression can call a
+    mutating function; a contract must not execute it. State the boundary
+    (e.g. side-effect-free, well-defined expressions; reject unsupported calls
+    and builtins). Unbounded arithmetic removes overflow, not division by
+    zero. Are quantifiers supported, and if so does an `Int64` binder range
+    over `Int64` values or all mathematical integers? These affect what can
+    be proved; an exhaustive builtin list or implementation design is not needed.
   ]
   #answer[]
 ]

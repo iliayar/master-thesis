@@ -28,8 +28,8 @@
       Either fix the supported build default to throwing or carry the actual
       policy into verification, rejecting unsupported policies. This asks for
       the semantic agreement, not a build-system implementation;
-    + distinguish bounded source values and quantifier ranges from any
-      mathematical contract arithmetic selected in R2.3;
+    + distinguish bounded source values from the mathematical arithmetic now
+      selected by default in R2.3; respect the DSL's admitted quantifier domains;
     + structs and enums as values whose class-typed fields stay references:
       copying a struct does not copy the objects it refers to;
     + class members: every Viper object has every declared field and methods

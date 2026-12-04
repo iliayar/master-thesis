@@ -243,7 +243,10 @@ for user contracts:
   func user_axiom() {}
   ```]
 
-#related("R2.3")[The `statement` above indicated use of DSL for statements, which is a simplified subset of _Viper_ statements:]
+#related("R2.3")[The `statement` above indicated use of DSL for statements, which is a Cangjie expression with mixture of Cangjie and Viper constructions:]
+- #related("R2.3")[Viper's arithmetic operations with no overflow default semantic]
+- #related("R2.3")[Cangjie's field access without permissions requirements]
+- #related("R2.3")[`result`, `old` and other Viper's builtins (implementation defined).]
 - TODO
 
 #external-issue("R2.1", kind: "inconsistency", summary: [
@@ -258,9 +261,9 @@ for user contracts:
 ])
 
 #external-issue("R2.3", kind: "hole", summary: [
-  Contract DSL: Viper assertions, not statements; Cangjie names and
-  execution-policy-vs-contract arithmetic; `result`, `old`, quantifiers;
-  who writes permissions. The new overflow policy does not settle the DSL.
+  Contracts use mathematical arithmetic by default, Cangjie field reads,
+  `result` and `old`. Clarify who supplies heap permissions, which expressions
+  and quantifier domains are admitted, and how to specify wrapped results.
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [
