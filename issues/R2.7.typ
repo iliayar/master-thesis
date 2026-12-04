@@ -1,30 +1,18 @@
 #let history(options, answer, followup) = [
   *How is a lemma applied, what may its body do, and who writes it?*
-  + *Application.* A lemma with a body is a Viper method: its contract takes
-    effect at a call statement, where the caller proves the precondition and
-    assumes the postcondition. The agent's allowed edits (assertions, loop
-    invariants, contracts) contain no call, and it may not edit executable
-    code (R1.8). A proof-only lemma call is needed, removed from the compiled
-    program. Axioms are now “similar to `@Lemma`”, so this also decides how
-    axioms are used (moved from R2.6).
-  + *Body.* The lemma is a Cangjie `func`, so its body could contain executable
-    statements. Lemma calls are erased, so the body never runs: if it writes a
-    field or allocates, Viper assumes an effect that does not happen at runtime.
-    Restrict the body to proof steps: assertions, `if`/`match` case splits,
-    local values, and calls to lemmas. Executable code must not call a lemma.
-  + *Termination.* Viper does not check termination by default. It
-    #link("https://viper.ethz.ch/tutorial/print.html#term_methods")[checks a
-    method only when it has a `decreases` clause], so the requirement is
-    FormalCangjie's, not Viper's. Besides `*`, forbid the wildcard `_`, which
-    #link("https://viper.ethz.ch/tutorial/print.html#wildcard")[assumes
-    termination without a check]. A bare `@Decreases` (Viper's empty tuple)
-    suits only non-recursive lemmas; recursive and mutually recursive lemmas
-    need a measure. Viper does not check termination of function applications
-    inside methods, so specification functions used by lemmas need their own
-    checked measures. (`@Descreases` in the example is presumably
-    `@Decreases`.)
-  + *Authority.* May the agent write lemmas, or only call them? The allowed
-    agent edits in “Intermediate Cangjie dialect” do not include either.
+  + *Application:* which erased proof step checks a lemma's precondition and
+    makes its postcondition available? This also governs axiom calls (R2.6).
+    Lemmas are not assertion terms (R2.3); R1.8's agent edit list currently
+    includes neither lemma declarations nor calls.
+  + *Body:* what proof steps are allowed (assertions, case splits, locals,
+    other lemma calls)? An erased write or allocation would prove a heap
+    change absent at runtime. Executable behavior must not depend on a lemma.
+  + *Termination:* FormalCangjie must require the check;
+    #link("https://viper.ethz.ch/tutorial/print.html#term_methods")[Viper requires a decreases clause].
+    The text forbids `*` and #link("https://viper.ethz.ch/tutorial/print.html#wildcard")[`_`];
+    a bare `@Decreases` gives no decreasing measure for recursion. How are
+    recursive cycles checked, including mutual recursion? Specification
+    functions called from methods need their own termination checks.
   #options[
     + The agent may add lemmas and proof-only lemma calls; both are
       agent-owned, checked, and erased. User lemmas and axioms stay protected.
@@ -32,11 +20,8 @@
       call them.
   ]
   #followup[
-    The contract DSL no longer lists lemmas as expressions (R2.3).
-    What proof-only construct invokes a lemma, checks its precondition and
-    makes its postcondition available to subsequent steps? Ruling out lemma
-    calls inside assertions settles their exclusion there, not how to apply
-    them. The body, termination and authorship questions above remain open.
+    Excluding calls from assertions settles where lemmas cannot be used,
+    not how they are invoked, checked or authorized.
   ]
   #answer[]
 ]

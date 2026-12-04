@@ -1,12 +1,8 @@
 #let history(options, answer, followup) = [
   *What result will demonstrate cheaper proof maintenance?*
-  The abstract assumes that LLMs make verification cheap, but separates neither
-  initial specification work from maintenance nor human effort from model cost.
-  What is the primary measurable claim, the comparison baseline, and the set of
-  source changes on which it will be evaluated? Count failed repairs and human
-  specification decisions as well as successful automated repairs. How will
-  correctness requirements be held fixed so that weakening them cannot count as
-  cheaper maintenance?
+  Against which baseline and source changes will maintenance be cheaper,
+  at fixed correctness requirements? Separate initial specification from
+  repair, human effort from model cost, and count failures as well as successes.
   #options[
     + Compare manual and LLM-assisted repair under the same verification pipeline.
     + Compare the proposed contract-preserving repair with full dependent
@@ -15,16 +11,12 @@
   #answer[I don't think this is a question to cover in abstract (is it?), this part is for evaluation. But answering the question we are moving to completely removing human interaction with proofs itself, original contracts off-course are written by human (or at least reviewed). And yes for the maintenance we will need to compare with reverification of failed proofs without knowledge about previous specific function's contracts]
   #followup[
     *Deferred to Evaluation — open, nonblocking.*
-    Agreed: the evaluation protocol does not belong in the abstract. The text
-    now separates proof work delegated to the LLM from developer-written
-    contracts; eliminating human proof interaction is the research objective,
-    not an established result.
-
-    Recorded baseline: repair without knowledge of the changed function's
-    previous contracts. Evaluation must still specify what source, contracts,
-    prior proofs, and resources each approach receives; the change set; human
-    intervention and model-cost measures; how failures are reported; and how
-    correctness requirements are held fixed.
+    The protocol belongs in Evaluation, not the abstract. Human-written or
+    reviewed contracts remain; eliminating human proof work is the goal,
+    not a result. The chosen baseline repairs without the changed function's
+    previous contracts. Specify each side's inputs (source, contracts, prior
+    proofs), resources, change set, human interventions, costs and failures;
+    do not count weaker requirements as cheaper repairs.
   ]
   #answer[]
 ]

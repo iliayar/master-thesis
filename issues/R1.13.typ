@@ -1,27 +1,16 @@
 #let history(options, answer, followup) = [
   *What is the acceptance condition for a complete verification run?*
-  Define which bodies, contracts, and generated obligations must succeed, and
-  how success is associated with the current source, dependencies, and
-  specifications. A timeout, backend error, unchecked body, or stale result
-  cannot establish a new verification success. Under what conditions may an
-  earlier result be reused after an edit, and what happens when LLM repair
-  cannot produce an accepted proof? Link this to the dependent-proof
-  invalidation policy in R1.2 and R1.5.
+  Which checked bodies, contracts and generated obligations must pass for
+  the current source, dependencies and specifications? When may results be
+  reused (R1.2/R1.5), and what if LLM repair fails?
   #followup[
-    *Current assessment.*
-    The pipeline still retries when the engine “can't show the satisfiable
-    solution”. A satisfying state does not prove a requirement for all
-    executions: `x = 0` is satisfiable but not guaranteed for unconstrained
-    `x`. A Viper obligation with assumptions `A` and goal `G` holds when
-    `A and not G` is unsatisfiable; a satisfying model is a counterexample.
-    Acceptance should mean Viper reports success for every required obligation
-    of the current program; unknown, timeout, and backend errors are not
-    success. If repair cannot reach that, the run is not verified.
-
-    Not asked here: which dependent proofs to recheck after a change (R1.2),
-    retry limits, or annotation-retention algorithms. Reusing annotation text
-    is not reusing a verification result; an old success cannot replace a
-    required current check.
+    “Satisfiable solution” is not validity: `x = 0` is satisfiable but need
+    not hold for arbitrary `x`. The obligation with assumptions `A` and goal
+    `G` holds when `A and not G` is unsatisfiable. Require Viper success for
+    every required current check. Unknown, timeout, backend error, a skipped
+    required body or stale success cannot verify the run; neither can failed
+    repair. Reusing annotations is not reusing a result. Dependent rechecks
+    belong to R1.2; retry limits and annotation retention are not at issue.
   ]
   #answer[]
 ]

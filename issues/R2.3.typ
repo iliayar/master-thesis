@@ -1,56 +1,30 @@
 #let history(options, answer, followup) = [
   *What is the contract language, and who writes permissions?*
-  The `statement` DSL is still TODO; these points need answers when it is
-  written:
-  + *Assertions, not statements.* Viper statements are commands, including
-    `inhale`, `exhale`, and `assume`, which R1.3 excludes. Contracts and
-    invariants are Viper *assertions*.
-  + *Cangjie semantics.* Names (`this.f`, parameters) are Cangjie names, and
-    arithmetic is the source arithmetic. In `@Ensures[ result == x + 1 ]` on
-    `Int64`, `+` wraps at the type's boundary (R1.4/R1.6); Viper's `+` does
-    not. Choose whether contract arithmetic is source (wrapping) or
-    mathematical, with an explicit conversion for the other.
-  + *Primitives.* Postconditions need the returned value and entry-state
-    values (`old`); collection properties need quantifiers over source types.
-  + *Permissions.* Viper assertions include `acc(x.f)`; the prototype
-    (`cangjie/test.cj`) uses it in user contracts. The Abstract targets users
-    unfamiliar with verification, and a permission requirement can narrow
-    a contract: full access to both `x.f` and `y.f` implies `x != y`.
+  Which assertions, arithmetic, state references and quantifiers can a user
+  write? Viper commands such as `inhale` are not assertions (R1.3). Machine
+  and mathematical addition disagree at the type boundary. Requiring full
+  permission to both `x.f` and `y.f` excludes aliases, so who supplies it?
   #options[
-    + User contracts are side-effect-free Cangjie expressions plus `result`,
-      `old`, and quantifiers, without permissions. The translator generates
-      footprints that preserve aliases; the agent may add permission
-      annotations only where it may add contracts.
-    + One Viper-like assertion language including `acc`, used by users and the
-      agent alike.
+    + Hide permissions in user contracts; generate alias-preserving footprints
+      and restrict agent annotations to the contracts it may edit.
+    + Expose `acc` in the assertion language (as in `cangjie/test.cj`).
   ]
   #followup[
-    *Partially resolved.* The revised DSL uses expressions, not Viper commands.
-    Cangjie field names, `result` and `old` are explicit, and contract integers
-    use mathematical arithmetic by default. This is separate from R1.6:
-    in a wrapping function, `result == x + 1` is false at `Int64.Max`, as
-    intended for that mathematical postcondition. Can the author specify the
-    wrapped result by an ordinary formula, or is there an explicit wrapping
-    operation? A dedicated operator is not required.
+    *Closed.* Contracts, invariants and predicate bodies now explicitly take
+    assertions. They admit Cangjie names, `result`, `old` and predicates
+    (including predicate methods), not executable calls or lemma proof steps
+    (R2.7). Both `forall` and `exists` bind mathematical integers; a machine
+    range must be expressed as a restriction, not assumed for the binder.
 
-    *Permissions resolved.* A read of `x.f` must be justified by an available
-    read permission. If none is available, `@Requires[x.f > 0]` is not
-    well-defined; the verifier must not insert `acc(x.f)` to make it pass.
-    No `acc` is needed at every read when permission is already available.
-    An explicit permission precondition is a caller obligation, not a way to
-    create permission. R1.9's limits on agent-added preconditions still apply.
+    Viper arithmetic gives mathematical results and requires expressions to
+    be well-defined (e.g. a nonzero divisor). There is no need to change
+    assertion semantics under `@OverflowWrapping`: for a wrapping `UInt32`
+    increment, `result == (x + 1) % 4294967296` describes even the maximum
+    input, where `result == x + 1` is false. No special wrapping operator is
+    needed. Executable overflow checks remain governed by R1.6.
 
-    *Call boundary resolved.* The revised list admits predicate functions
-    and predicate methods, not arbitrary executable methods or lemmas.
-    A Viper-style predicate such as `owns(x)` can describe a folded resource
-    containing `acc(x.f)`; mentioning it does not create that permission.
-    A lemma call is a proof step, not a term inside `@Ensures[...]`.
-    Where and by whom that step can be written belongs to R2.7.
-
-    Other expressions must also be well-defined (e.g. nonzero divisors).
-    Are quantifiers supported, and if so does an `Int64` binder range over
-    `Int64` values or all mathematical integers? These affect what can be
-    proved; an exhaustive builtin list or implementation design is not needed.
+    Explicit permissions selected, implicit footprints rejected. A field
+    read needs available permission; a predicate can package it, not create
+    it. Callers establish permission preconditions; R1.9 limits agent edits.
   ]
-  #answer[]
 ]
