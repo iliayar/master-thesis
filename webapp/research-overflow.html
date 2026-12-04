@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2eb">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>Integer overflow in contracts · Thesis</title>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to findings</a>
+  <header class="masthead">
+    <div><p class="eyebrow">THESIS / RESEARCH / R2.3</p><h1>Integer overflow in contracts</h1><p class="subtitle">How other verifiers give meaning to machine arithmetic in code and in specifications.</p></div>
+    <a class="button button-quiet" href="/research.html">All research</a>
+  </header>
+  <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a><a class="tab active" href="/research.html">Research</a></nav>
+  <main id="main-content" class="research-main" tabindex="-1">
+    <article class="research-article">
+      <header class="research-intro">
+        <p class="eyebrow">QUESTION</p>
+        <h2>FormalCangjie code wraps. What should <code>x + 1</code> mean in a contract?</h2>
+        <p>The tools below answer two separate questions: what arithmetic means in executable code, and what it means in contracts. Almost all of them make contract arithmetic mathematical and give wrapping only on request. The closest designs to Cangjie under <code>@OverflowWrapping</code> are those whose code wraps: JML in its default mode, ACSL for unsigned C, Dafny bitvectors, and Creusot's <code>Wrapping</code>.</p>
+      </header>
+      <nav class="research-contents" aria-label="Contents">
+        <ol>
+          <li><a href="#tools">What each tool does</a></li>
+          <li><a href="#patterns">Three ways to connect machine and mathematical integers</a></li>
+          <li><a href="#formalcangjie">What this suggests for FormalCangjie</a></li>
+        </ol>
+      </nav>
+
+      <section id="tools">
+        <h2>What each tool does</h2>
+        <dl>
+          <dt><a href="https://www.openjml.org/tutorial/ArithmeticModes">JML / OpenJML</a>, <a href="https://github.com/KeYProject/key/wiki/Spec-math-modes">KeY</a> (Java)</dt>
+          <dd>Three modes: <em>java</em> (wrap), <em>safe</em> (wrap, but overflow is reported), <em>bigint</em> (mathematical). Defaults: safe for code, <strong>bigint for specifications</strong>. <code>code_java_math</code> silences overflow reports. Wrapping in a contract: <code>\java_math(e)</code> per expression or <code>spec_java_math</code> per method. OpenJML explains the default: readers interpret specifications mathematically.</dd>
+          <dt><a href="https://frama-c.com/download/acsl-1.23.pdf">ACSL / Frama-C</a> (C)</dt>
+          <dd>Signed overflow is undefined behaviour and gets a generated check; unsigned arithmetic wraps, and <a href="https://frama-c.com/html/fc-discuss/2014-November/msg00045.html">unsigned overflow alarms are off by default</a>. In logic, C integers are <strong>implicitly converted to mathematical integers</strong>. A cast back to a C type means modulo 2<sup>n</sup>: C's <code>x*y+z</code> is written <code>(int)((int)(x*y)+z)</code> in a specification. WP's <code>+cint</code> model encodes a wrapped operation as a mathematical one followed by <code>mod</code>.</dd>
+          <dt><a href="https://verus-lang.github.io/verus/guide/integers.html">Verus</a> (Rust)</dt>
+          <dd>Executable code must be proved free of overflow. In ghost code and contracts, <code>+ - *</code> on <code>u64</code> <strong>widen to mathematical <code>int</code></strong>, so <code>requires x + y &lt; 256</code> can talk about overflow. Wrapping: the named functions <code>add</code>, <code>sub</code>, <code>mul</code>, or <code>wrapping_add</code>, which do not widen.</dd>
+          <dt><a href="https://github.com/creusot-rs/creusot/blob/master/guide/src/tutorial.md">Creusot</a> (Rust)</dt>
+          <dd>Code must be free of overflow; the <code>Wrapping</code> type wraps. Contract arithmetic is defined <strong>only on mathematical <code>Int</code></strong>, reached by the view operator: <code>ensures result@ == x@ + 1</code>. Wrapping written out: <code>result@ == (n@ * (n@ + 1) / 2) % (u64::MAX@ + 1)</code>.</dd>
+          <dt><a href="https://docs.adacore.com/spark2014-docs/html/ug/en/source/overflow_modes.html">SPARK</a> (Ada)</dt>
+          <dd>Overflow checks are proof obligations; modular types wrap. Contract arithmetic is configurable: STRICT (base type, may overflow), MINIMIZED, or ELIMINATED (mathematical, also at run time). <code>-gnato13</code> means strict code and mathematical assertions.</dd>
+          <dt><a href="https://dafny.org/latest/DafnyRef/DafnyRef.html">Dafny</a></dt>
+          <dd><code>int</code> is mathematical. A bounded <code>newtype int32</code> must stay in range: “every bounded number operation yields an assertion that the result will be within the same bounds”. Wrapping comes from bitvector types such as <code>bv32</code>, whose arithmetic is “modulo 2^{number of bits}”.</dd>
+          <dt><a href="https://why3.org/stdlib/mach.int.html">Why3</a></dt>
+          <dd><code>mach.int.Int32</code> is a range type whose operations require the absence of overflow; <code>to_int</code> converts to mathematical integers. Modular arithmetic comes from separate modules and <a href="https://www.why3.org/stdlib/mach.bv.html">bitvectors</a>.</dd>
+          <dt><a href="https://github.com/prusti/prusti/blob/main/README.md">Prusti</a> (Rust, on Viper)</dt>
+          <dd>Proves absence of overflow by default; with checks off, integers are unbounded. Specifications are mathematical.</dd>
+          <dt><a href="https://viperproject.github.io/gobra-book/01/basic-specs.html">Gobra</a> (Go, on Viper)</dt>
+          <dd><strong>Unbounded by default</strong>, so overflow is ignored; <code>--overflow</code> enables experimental checks. No wrapping model. This is the one listed design that can verify code whose run-time behaviour differs from what was proved.</dd>
+        </dl>
+        <p class="research-sources">Sources were read, not run. Default modes and options are those documented on the linked pages.</p>
+      </section>
+
+      <section id="patterns">
+        <h2>Three ways to connect machine and mathematical integers</h2>
+        <dl>
+          <dt>Implicit widening — ACSL, Verus, JML bigint</dt>
+          <dd><code>x + 1</code> in a contract is mathematical without extra syntax. Contracts read naturally, but the same text means different things in code and in contracts; wrapping must be written with a cast or named function.</dd>
+          <dt>Explicit conversion — Creusot <code>x@</code>, Why3 <code>to_int</code></dt>
+          <dd>Machine and mathematical values cannot be mixed by accident, at the cost of a conversion in almost every contract.</dd>
+          <dt>Per-expression mode — JML <code>\java_math(e)</code></dt>
+          <dd>Mathematical by default, with a local switch to code semantics where the contract describes a wrapped result.</dd>
+        </dl>
+      </section>
+
+      <section id="formalcangjie">
+        <h2>What this suggests for FormalCangjie</h2>
+        <ul>
+          <li><strong>Make contract arithmetic mathematical by default.</strong> Every listed tool except Gobra with checks off does this. JML with Java code is the closest precedent: wrapping code, mathematical specifications, and an explicit wrapping operator.</li>
+          <li><strong>Mathematical contracts surface overflow.</strong> With wrapping code, <code>@Ensures[ result == x + 1 ]</code> fails at <code>x == MAX</code>. The author must add <code>@Requires[ x &lt; MAX ]</code> or state the wrapped result explicitly. A Cangjie-semantics contract would instead verify and hide the edge case.</li>
+          <li><strong>Provide an explicit way to say “wrapped”</strong>, such as a cast back to the source type (ACSL) or a named wrapping operation (Verus). Choose whether contracts widen implicitly or require an explicit conversion (Creusot).</li>
+          <li><strong>Encoding.</strong> Encode wrapped code operations as a mathematical operation followed by <code>mod</code>, as WP's <code>+cint</code> model does; bitvectors are the alternative but mix poorly with mathematical lengths and counts.</li>
+        </ul>
+        <p>These are proposals for R2.3, not accepted design.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="site-footer"><span>Research notes · Separate from the thesis</span><a href="/research.html">All research</a></footer>
+</body>
+</html>
