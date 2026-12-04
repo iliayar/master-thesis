@@ -242,10 +242,17 @@ for user contracts:
   @Ensures[ statement ] // attr:USER
   func user_axiom() {}
   ```]
+- #related("R2.3")[Predicates as analogue of Viper's predicate, but accepts Cangjie types
+  ```cj
+  @Predicate
+  func pred() {
+    statement
+  }
+  ```]
 
 #related("R2.3")[The `statement` above indicated use of DSL for statements, which is a Cangjie expression with mixture of Cangjie and Viper constructions:]
 - #related("R2.3")[Viper's arithmetic operations with no overflow default semantic]
-- #related("R2.3")[Cangjie's field and methods access. Viper's `acc` builtin for managing memory permissions]
+- #related(("R2.3", "R2.7"))[Cangjie's field, predicate and lemma functions and method.] #related("R2.3")[Viper's `acc` builtin for managing memory permissions, without implicit permissions]
 - #related("R2.3")[`result`, `old` and other Viper's builtins (implementation defined).]
 - TODO
 
@@ -261,9 +268,9 @@ for user contracts:
 ])
 
 #external-issue("R2.3", kind: "hole", summary: [
-  Contracts admit explicit `acc` assertions and use mathematical arithmetic
-  by default. Clarify reads without a stated permission, admissible method
-  calls, quantifier domains, and how to specify wrapped results.
+  No implicit permissions; contract arithmetic is mathematical by default.
+  Distinguish predicate assertions from lemma proof steps; specify quantifier
+  domains if supported and how to describe wrapped results.
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [

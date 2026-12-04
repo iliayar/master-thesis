@@ -31,5 +31,13 @@
     + Lemmas are user-written (like axioms, but proved); the agent may only
       call them.
   ]
+  #followup[
+    The revised contract DSL lists lemmas alongside predicates. That names
+    the callee but does not yet identify a proof step: what source construct
+    invokes a lemma, checks its precondition, and makes its postcondition
+    available to subsequent steps without changing executable behavior?
+    Distinguish that construct from a predicate occurrence in an assertion
+    (R2.3). The body, termination and authorship questions above remain open.
+  ]
   #answer[]
 ]

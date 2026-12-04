@@ -33,20 +33,27 @@
     wrapped result by an ordinary formula, or is there an explicit wrapping
     operation? A dedicated operator is not required.
 
-    *Explicit permissions accepted.* The DSL now exposes Viper's `acc`; it
-    no longer promises permission-free field access. `acc(x.f)` in a
-    precondition requires the caller to supply permission; it does not mint
-    permission. R1.9 already limits where the agent may add a precondition.
-    What happens to `@Requires[x.f > 0]` if no other assertion supplies read
-    access? Either reject it as not well-defined, or specify an implicit
-    permission requirement visible to callers. An inferred requirement for
-    two reads must not silently rule out `x == y` (R1.12).
+    *Permissions resolved.* A read of `x.f` must be justified by an available
+    read permission. If none is available, `@Requires[x.f > 0]` is not
+    well-defined; the verifier must not insert `acc(x.f)` to make it pass.
+    No `acc` is needed at every read when permission is already available.
+    An explicit permission precondition is a caller obligation, not a way to
+    create permission. R1.9's limits on agent-added preconditions still apply.
 
-    *Method access is now explicit; which calls denote values in contracts?*
-    Permission to read `x.f` does not make `x.bump()` a logical expression:
-    it might modify `x` or never return. Excluding method calls for now is
-    sufficient. If some are admitted, require a pure, terminating specification
-    meaning and check the call's preconditions, including heap access.
+    *Predicate assertions versus lemma calls.* The intended restriction is
+    to predicates and lemmas rather than arbitrary executable methods. The
+    DSL bullet still says “and method”; if that means receiver syntax for
+    those proof declarations only, say so. A Viper-style predicate can name
+    a resource assertion: for example, `owns(x)` can stand for a folded
+    predicate whose body contains `acc(x.f)`. Using it requires the predicate
+    permission; unfolding exposes its body, it does not invent permission.
+    Is this the intended meaning of the new `@Predicate` form?
+
+    A lemma with `requires P` and `ensures Q` is different: calling it is a
+    proof step that must establish `P` before it may use `Q`, not a Boolean
+    term inside `@Ensures[...]`. Which forms may appear in an assertion, and
+    where does a proof-only call go instead? R2.7 tracks the call rule; this
+    issue needs only the boundary of the expression language.
 
     Other expressions must also be well-defined (e.g. nonzero divisors).
     Are quantifiers supported, and if so does an `Int64` binder range over
