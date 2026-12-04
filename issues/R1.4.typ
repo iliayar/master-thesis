@@ -57,7 +57,7 @@
     with throwing/wrapping semantics and overflow-absence proofs. This is not
     unbounded executable arithmetic: throwing behavior can be preserved by
     proving overflow unreachable. The trusted-base boundary remains closed;
-    R1.6 is reopened for whether wrapping operations also require absence.
+    R1.6 now limits overflow-absence proofs to default throwing operations.
     Effective policy and concrete encodings remain obligations in R1.12.
 
     Tracked elsewhere: preservation after edits (R1.11), ownership (R1.8),

@@ -9,7 +9,7 @@
   A small explicit subset with rejection outside it is sufficient; full
   language support is not required.
   #followup[
-    *Reopened after the overflow-policy revision.*
+    *Closed after clarification of the executable overflow policy.*
     Accepted: signed and unsigned 32/64-bit integers, `Bool`, recursive
     top-level functions, struct copy/mutation with class-valued fields,
     classes without class inheritance or interface default implementations,
@@ -23,8 +23,8 @@
     This supersedes the wrapping-only choice, not the exclusion of exception
     constructs. Proving failures unreachable is compatible with R1.10.
     #options[
-      + Mathematical integers with mandatory range proofs: previously rejected
-        by the author as too strong; now reconsidered for throwing operations.
+      + Mandatory range proofs for all policies: rejected as too strong.
+        The clarified subset requires overflow absence for default throwing only.
       + Explicit source overflow behavior: previously selected as wrapping only;
         the revised text admits throwing as well.
       + A trusted no-overflow premise or a mathematical-integer-only dialect:
@@ -39,23 +39,23 @@
     fallback was insufficient: proving a hand-written model does not connect
     it to unsupported source semantics.
 
-    *Remaining question:* does “arithmetic operations will require evidence
-    of overflow absence” apply to wrapping operations too? Wrapping overflow
-    is defined behavior, not a runtime failure.
+    The issue was reopened because “arithmetic operations will require evidence
+    of overflow absence” appeared to include wrapping operations. The revised
+    sentence limits that obligation to functions with default behaviour.
     #options[
-      + Prove overflow absence where it would throw; allow and encode wrapping
-        results exactly. Recommended. Division by zero still needs a proof.
-      + Prove absence under both policies: sound, but rejects intentional
-        wraparound. State this stronger restriction explicitly.
+      + Selected: prove overflow absent under default throwing; permit
+        wraparound under `@OverflowWrapping`. At `Int64.Max`, wrapping `x + 1`
+        yields `Int64.Min`, while the default operation cannot pass its safety
+        check on that input.
+      + Not selected: require absence under both policies, rejecting
+        intentional wraparound.
     ]
-    Wrapping `x + 1` at `Int64.Max` distinguishes these choices. Please clarify
-    the original text. Neither choice needs exception handlers; failed safety
-    obligations must fail verification. R1.9 still forbids agent-added public
-    preconditions, so new public input bounds require the user.
+    Division by zero still requires a safety proof under either policy (R1.10).
+    Failed obligations must fail verification. R1.9 still forbids agent-added
+    public preconditions, so new public input bounds require the user.
 
     Only throwing and wrapping are named in the revised subset. Saturating
     arithmetic is therefore still outside it under the existing unsupported-
     package rule; support for all Cangjie overflow policies is not implied.
   ]
-  #answer[]
 ]

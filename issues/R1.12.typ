@@ -11,7 +11,7 @@
     *Current assessment — concrete encoding rules remain open.*
     Settled elsewhere and not reopened here: both translations are trusted and
     not formally proved (R1.4); signed/unsigned 32/64-bit integers, now with
-    throwing and wrapping policies (R1.6 reopens the scope of absence proofs);
+    default throwing (prove overflow absent) and explicit wrapping (permit wraparound) per R1.6;
     operation-safety proofs and no executable termination checks (R1.10);
     contract protection (R1.8/R1.9); run acceptance (R1.13).
 
