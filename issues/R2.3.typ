@@ -40,20 +40,12 @@
     An explicit permission precondition is a caller obligation, not a way to
     create permission. R1.9's limits on agent-added preconditions still apply.
 
-    *Predicate assertions versus lemma calls.* The intended restriction is
-    to predicates and lemmas rather than arbitrary executable methods. The
-    DSL bullet still says “and method”; if that means receiver syntax for
-    those proof declarations only, say so. A Viper-style predicate can name
-    a resource assertion: for example, `owns(x)` can stand for a folded
-    predicate whose body contains `acc(x.f)`. Using it requires the predicate
-    permission; unfolding exposes its body, it does not invent permission.
-    Is this the intended meaning of the new `@Predicate` form?
-
-    A lemma with `requires P` and `ensures Q` is different: calling it is a
-    proof step that must establish `P` before it may use `Q`, not a Boolean
-    term inside `@Ensures[...]`. Which forms may appear in an assertion, and
-    where does a proof-only call go instead? R2.7 tracks the call rule; this
-    issue needs only the boundary of the expression language.
+    *Call boundary resolved.* The revised list admits predicate functions
+    and predicate methods, not arbitrary executable methods or lemmas.
+    A Viper-style predicate such as `owns(x)` can describe a folded resource
+    containing `acc(x.f)`; mentioning it does not create that permission.
+    A lemma call is a proof step, not a term inside `@Ensures[...]`.
+    Where and by whom that step can be written belongs to R2.7.
 
     Other expressions must also be well-defined (e.g. nonzero divisors).
     Are quantifiers supported, and if so does an `Int64` binder range over

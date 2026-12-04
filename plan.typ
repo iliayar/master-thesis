@@ -252,7 +252,7 @@ for user contracts:
 
 #related("R2.3")[The `statement` above indicated use of DSL for statements, which is a Cangjie expression with mixture of Cangjie and Viper constructions:]
 - #related("R2.3")[Viper's arithmetic operations with no overflow default semantic]
-- #related(("R2.3", "R2.7"))[Cangjie's field, predicate and lemma functions and method.] #related("R2.3")[Viper's `acc` builtin for managing memory permissions, without implicit permissions]
+- #related("R2.3")[Cangjie's field, predicate functions and method. Viper's `acc` builtin for managing memory permissions, without implicit permissions]
 - #related("R2.3")[`result`, `old` and other Viper's builtins (implementation defined).]
 - TODO
 
@@ -269,8 +269,8 @@ for user contracts:
 
 #external-issue("R2.3", kind: "hole", summary: [
   No implicit permissions; contract arithmetic is mathematical by default.
-  Distinguish predicate assertions from lemma proof steps; specify quantifier
-  domains if supported and how to describe wrapped results.
+  Assertions admit predicates, not lemma calls. Remaining: partial operations,
+  quantifier domains if supported, and how to describe wrapped results.
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [
