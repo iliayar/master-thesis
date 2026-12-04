@@ -245,7 +245,7 @@ for user contracts:
 
 #related("R2.3")[The `statement` above indicated use of DSL for statements, which is a Cangjie expression with mixture of Cangjie and Viper constructions:]
 - #related("R2.3")[Viper's arithmetic operations with no overflow default semantic]
-- #related("R2.3")[Cangjie's field access without permissions requirements]
+- #related("R2.3")[Cangjie's field and methods access. Viper's `acc` builtin for managing memory permissions]
 - #related("R2.3")[`result`, `old` and other Viper's builtins (implementation defined).]
 - TODO
 
@@ -261,9 +261,9 @@ for user contracts:
 ])
 
 #external-issue("R2.3", kind: "hole", summary: [
-  Contracts use mathematical arithmetic by default, Cangjie field reads,
-  `result` and `old`. Clarify who supplies heap permissions, which expressions
-  and quantifier domains are admitted, and how to specify wrapped results.
+  Contracts admit explicit `acc` assertions and use mathematical arithmetic
+  by default. Clarify reads without a stated permission, admissible method
+  calls, quantifier domains, and how to specify wrapped results.
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [

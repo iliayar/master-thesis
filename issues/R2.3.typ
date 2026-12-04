@@ -33,20 +33,25 @@
     wrapped result by an ordinary formula, or is there an explicit wrapping
     operation? A dedicated operator is not required.
 
-    *Who supplies permissions?* Does “without permissions requirements” mean
-    that the author writes `x.f` without `acc`, while the translator supplies
-    a checked read footprint? A Viper field read still needs permission. For
-    `x.f == y.f`, a call with `x == y` must not be excluded just because the
-    translator demanded full permission twice. State whether users or agents
-    can write permission assertions, or neither; the encoding belongs in R1.12.
+    *Explicit permissions accepted.* The DSL now exposes Viper's `acc`; it
+    no longer promises permission-free field access. `acc(x.f)` in a
+    precondition requires the caller to supply permission; it does not mint
+    permission. R1.9 already limits where the agent may add a precondition.
+    What happens to `@Requires[x.f > 0]` if no other assertion supplies read
+    access? Either reject it as not well-defined, or specify an implicit
+    permission requirement visible to callers. An inferred requirement for
+    two reads must not silently rule out `x == y` (R1.12).
 
-    *Which expressions are admissible?* A Cangjie expression can call a
-    mutating function; a contract must not execute it. State the boundary
-    (e.g. side-effect-free, well-defined expressions; reject unsupported calls
-    and builtins). Unbounded arithmetic removes overflow, not division by
-    zero. Are quantifiers supported, and if so does an `Int64` binder range
-    over `Int64` values or all mathematical integers? These affect what can
-    be proved; an exhaustive builtin list or implementation design is not needed.
+    *Method access is now explicit; which calls denote values in contracts?*
+    Permission to read `x.f` does not make `x.bump()` a logical expression:
+    it might modify `x` or never return. Excluding method calls for now is
+    sufficient. If some are admitted, require a pure, terminating specification
+    meaning and check the call's preconditions, including heap access.
+
+    Other expressions must also be well-defined (e.g. nonzero divisors).
+    Are quantifiers supported, and if so does an `Int64` binder range over
+    `Int64` values or all mathematical integers? These affect what can be
+    proved; an exhaustive builtin list or implementation design is not needed.
   ]
   #answer[]
 ]
