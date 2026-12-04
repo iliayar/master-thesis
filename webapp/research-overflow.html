@@ -6,76 +6,101 @@
   <meta name="theme-color" content="#f5f2eb">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="stylesheet" href="/style.css">
-  <title>Integer overflow in contracts · Thesis</title>
+  <title>Integer overflow: code policy and contracts · Thesis</title>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to findings</a>
   <header class="masthead">
-    <div><p class="eyebrow">THESIS / RESEARCH / R2.3</p><h1>Integer overflow in contracts</h1><p class="subtitle">How other verifiers give meaning to machine arithmetic in code and in specifications.</p></div>
+    <div><p class="eyebrow">THESIS / RESEARCH / R1.6 · R2.3</p><h1>Integer overflow: code policy and contracts</h1><p class="subtitle">Which overflow behaviour verified code should have, and what arithmetic means in contracts.</p></div>
     <a class="button button-quiet" href="/research.html">All research</a>
   </header>
   <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a><a class="tab active" href="/research.html">Research</a></nav>
   <main id="main-content" class="research-main" tabindex="-1">
     <article class="research-article">
       <header class="research-intro">
-        <p class="eyebrow">QUESTION</p>
-        <h2>FormalCangjie code wraps. What should <code>x + 1</code> mean in a contract?</h2>
-        <p>The tools below answer two separate questions: what arithmetic means in executable code, and what it means in contracts. Almost all of them make contract arithmetic mathematical and give wrapping only on request. The closest designs to Cangjie under <code>@OverflowWrapping</code> are those whose code wraps: JML in its default mode, ACSL for unsigned C, Dafny bitvectors, and Creusot's <code>Wrapping</code>.</p>
+        <p class="eyebrow">QUESTIONS</p>
+        <h2>Should FormalCangjie support only <code>@OverflowWrapping</code>, and what should <code>x + 1</code> mean in a contract?</h2>
+        <p>The current subset admits arithmetic only under mandatory <code>@OverflowWrapping</code> (R1.4, R1.6). Cangjie's <a href="https://gitcode.com/Cangjie/cangjie_docs/blob/main/docs/dev-guide/source_en/reflect_and_annotation/anno.md">default policy is throwing</a>: overflow raises <code>OverflowException</code>. Most verifiers keep the language's failing behaviour and require a proof that it does not happen, the same treatment R1.10 already chose for division by zero. Independently of that choice, almost all of them make contract arithmetic mathematical.</p>
       </header>
       <nav class="research-contents" aria-label="Contents">
         <ol>
-          <li><a href="#tools">What each tool does</a></li>
-          <li><a href="#patterns">Three ways to connect machine and mathematical integers</a></li>
+          <li><a href="#code-policy">Which overflow behaviour should verified code have?</a></li>
+          <li><a href="#tools">What other tools do</a></li>
+          <li><a href="#patterns">Connecting machine and mathematical integers in contracts</a></li>
           <li><a href="#formalcangjie">What this suggests for FormalCangjie</a></li>
         </ol>
       </nav>
 
+      <section id="code-policy">
+        <h2>Which overflow behaviour should verified code have?</h2>
+        <p>Cangjie offers three policies, set per function with <code>@OverflowThrowing</code>, <code>@OverflowWrapping</code>, <code>@OverflowSaturating</code>, or per build with <a href="https://gitcode.com/Cangjie/cangjie_docs/blob/main/docs/dev-guide/source_en/Appendix/compile_options.md"><code>--int-overflow</code></a> (default <code>throwing</code>). Four designs follow.</p>
+        <dl>
+          <dt>1. Wrapping only (current)</dt>
+          <dd><p>Every function with arithmetic must carry <code>@OverflowWrapping</code>; no overflow obligations.</p>
+          <p><strong>For:</strong> fewest proof obligations; no range preconditions needed. <strong>Against:</strong> existing code uses the throwing default, so admitting it means <em>changing its runtime behaviour</em> from “throws” to “wraps”. A silent wrap is often the bug the user wants found; it is verified as correct unless a contract happens to exclude it. Few precedents: Dafny bitvectors and Creusot's <code>Wrapping</code> are opt-in types, not the default.</p></dd>
+          <dt>2. Throwing only, prove absence</dt>
+          <dd><p>Keep Cangjie's default. Every arithmetic operation gets an obligation that its result fits the type, exactly like the nonzero-divisor obligation of R1.10.</p>
+          <p><strong>For:</strong> existing code is verified as written; one mechanism for all runtime errors; the mainstream design (Verus, Creusot, Prusti, SPARK, Dafny <code>newtype</code>, Why3 <code>mach.int</code>, Frama-C for signed C). Contracts can stay mathematical because verified paths never overflow. <strong>Against:</strong> more obligations, and they need ranges: inputs must be bounded by preconditions or loop invariants. This was the reason for rejecting overflow freedom earlier (R1.4/R1.6).</p></dd>
+          <dt>3. Honour each function's policy</dt>
+          <dd><p>Throwing functions (the default) get overflow obligations as in 2; <code>@OverflowWrapping</code> functions wrap as in 1; <code>@OverflowSaturating</code> clamps to the type's bounds, which is also easy to encode.</p>
+          <p><strong>For:</strong> verifies the program the compiler builds, with no annotation changes; code that relies on wrapping (hashes, checksums) stays supported. <strong>Against:</strong> three encodings instead of one; the translator must apply the policy of the function the code is in, including macro-expanded code.</p></dd>
+          <dt>4. Throwing allowed, treated as abrupt termination</dt>
+          <dd><p>No overflow obligation. An overflowing path is treated like divergence: the guarantee becomes “if the function returns normally, its postcondition holds”.</p>
+          <p><strong>For:</strong> no range preconditions; closest to “limited support for runtime errors”. <strong>Against:</strong> it is sound only if no code observes the program after the exception. Cangjie exceptions <a href="https://gitcode.com/Cangjie/cangjie_docs/blob/main/docs/dev-guide/source_en/error_handle/handle.md">can be caught</a>, including <code>OverflowException</code>, and threads can register handlers for uncaught exceptions. An unverified caller can catch the exception and call back into the package while an object is half-updated and its class invariant is broken; later verified calls then assume a false invariant. It also contradicts R1.10, which requires proofs for division instead of allowing it to fail. Full exception support, such as Nagini's <a href="https://github.com/marcoeilers/nagini/wiki">exceptional postconditions (<code>Exsures</code>)</a>, is the sound version of this idea and is far larger in scope.</p></dd>
+        </dl>
+        <p><strong>FormalCangjie-specific cost of 2 and 3.</strong> The agent may add preconditions only to non-public functions without user contracts (R1.8, R1.9). A public function such as <code>func add(a: Int64, b: Int64): Int64 { a + b }</code> without a user precondition cannot be proved overflow-free: it overflows for some inputs. Either the user writes the range precondition, the code adds a guard, or the agent may propose a precondition for user approval (the rejected alternative of R1.9). This is the real burden of overflow freedom here, more than solver effort.</p>
+      </section>
+
       <section id="tools">
-        <h2>What each tool does</h2>
+        <h2>What other tools do</h2>
         <dl>
           <dt><a href="https://www.openjml.org/tutorial/ArithmeticModes">JML / OpenJML</a>, <a href="https://github.com/KeYProject/key/wiki/Spec-math-modes">KeY</a> (Java)</dt>
-          <dd>Three modes: <em>java</em> (wrap), <em>safe</em> (wrap, but overflow is reported), <em>bigint</em> (mathematical). Defaults: safe for code, <strong>bigint for specifications</strong>. <code>code_java_math</code> silences overflow reports. Wrapping in a contract: <code>\java_math(e)</code> per expression or <code>spec_java_math</code> per method. OpenJML explains the default: readers interpret specifications mathematically.</dd>
+          <dd>Code: Java wraps, but the default <em>safe</em> mode reports possible overflow; <code>code_java_math</code> silences it. Contracts: <strong>mathematical by default</strong> (bigint mode); <code>\java_math(e)</code> for wrapped values.</dd>
           <dt><a href="https://frama-c.com/download/acsl-1.23.pdf">ACSL / Frama-C</a> (C)</dt>
-          <dd>Signed overflow is undefined behaviour and gets a generated check; unsigned arithmetic wraps, and <a href="https://frama-c.com/html/fc-discuss/2014-November/msg00045.html">unsigned overflow alarms are off by default</a>. In logic, C integers are <strong>implicitly converted to mathematical integers</strong>. A cast back to a C type means modulo 2<sup>n</sup>: C's <code>x*y+z</code> is written <code>(int)((int)(x*y)+z)</code> in a specification. WP's <code>+cint</code> model encodes a wrapped operation as a mathematical one followed by <code>mod</code>.</dd>
+          <dd>Code: signed overflow is undefined behaviour and gets a generated check; unsigned wraps, with <a href="https://frama-c.com/html/fc-discuss/2014-November/msg00045.html">alarms off by default</a>. Contracts: C integers are <strong>implicitly mathematical</strong>; a cast back to a C type means modulo 2<sup>n</sup>. WP's <code>+cint</code> model encodes a wrapped operation as a mathematical one followed by <code>mod</code>.</dd>
           <dt><a href="https://verus-lang.github.io/verus/guide/integers.html">Verus</a> (Rust)</dt>
-          <dd>Executable code must be proved free of overflow. In ghost code and contracts, <code>+ - *</code> on <code>u64</code> <strong>widen to mathematical <code>int</code></strong>, so <code>requires x + y &lt; 256</code> can talk about overflow. Wrapping: the named functions <code>add</code>, <code>sub</code>, <code>mul</code>, or <code>wrapping_add</code>, which do not widen.</dd>
+          <dd>Code: <strong>must be proved overflow-free</strong>; <code>wrapping_add</code> is supported. Contracts: <code>+ - *</code> on <code>u64</code> <strong>widen to mathematical <code>int</code></strong>, so <code>requires x + y &lt; 256</code> states the bound; <code>add</code>, <code>sub</code>, <code>mul</code> wrap.</dd>
           <dt><a href="https://github.com/creusot-rs/creusot/blob/master/guide/src/tutorial.md">Creusot</a> (Rust)</dt>
-          <dd>Code must be free of overflow; the <code>Wrapping</code> type wraps. Contract arithmetic is defined <strong>only on mathematical <code>Int</code></strong>, reached by the view operator: <code>ensures result@ == x@ + 1</code>. Wrapping written out: <code>result@ == (n@ * (n@ + 1) / 2) % (u64::MAX@ + 1)</code>.</dd>
+          <dd>Code: <strong>must be proved overflow-free</strong>; the <code>Wrapping</code> type wraps. Contracts: arithmetic exists <strong>only on mathematical <code>Int</code></strong>, reached with <code>x@</code>. Its tutorial shows both remedies: <code>requires n@ * (n@ + 1) / 2 &lt;= u64::MAX@</code>, or a postcondition stating the wrapped value with <code>% (u64::MAX@ + 1)</code>.</dd>
           <dt><a href="https://docs.adacore.com/spark2014-docs/html/ug/en/source/overflow_modes.html">SPARK</a> (Ada)</dt>
-          <dd>Overflow checks are proof obligations; modular types wrap. Contract arithmetic is configurable: STRICT (base type, may overflow), MINIMIZED, or ELIMINATED (mathematical, also at run time). <code>-gnato13</code> means strict code and mathematical assertions.</dd>
+          <dd>Code: overflow checks are <strong>proof obligations</strong>; modular types wrap. Contracts: STRICT (base type), MINIMIZED, or ELIMINATED (mathematical, also at run time); <code>-gnato13</code> gives strict code and mathematical assertions.</dd>
           <dt><a href="https://dafny.org/latest/DafnyRef/DafnyRef.html">Dafny</a></dt>
-          <dd><code>int</code> is mathematical. A bounded <code>newtype int32</code> must stay in range: “every bounded number operation yields an assertion that the result will be within the same bounds”. Wrapping comes from bitvector types such as <code>bv32</code>, whose arithmetic is “modulo 2^{number of bits}”.</dd>
+          <dd>Code: <code>int</code> is unbounded; a bounded <code>newtype int32</code> must stay in range (“every bounded number operation yields an assertion…”); bitvectors such as <code>bv32</code> wrap modulo 2<sup>n</sup>. Contracts: mathematical <code>int</code>.</dd>
           <dt><a href="https://why3.org/stdlib/mach.int.html">Why3</a></dt>
-          <dd><code>mach.int.Int32</code> is a range type whose operations require the absence of overflow; <code>to_int</code> converts to mathematical integers. Modular arithmetic comes from separate modules and <a href="https://www.why3.org/stdlib/mach.bv.html">bitvectors</a>.</dd>
+          <dd>Code: <code>mach.int.Int32</code> operations <strong>require absence of overflow</strong>; modular and <a href="https://www.why3.org/stdlib/mach.bv.html">bitvector</a> modules wrap. Contracts: <code>to_int</code> to mathematical integers.</dd>
           <dt><a href="https://github.com/prusti/prusti/blob/main/README.md">Prusti</a> (Rust, on Viper)</dt>
-          <dd>Proves absence of overflow by default; with checks off, integers are unbounded. Specifications are mathematical.</dd>
+          <dd>Code: <strong>proves absence of overflow by default</strong>; with checks off, integers are unbounded. Contracts: mathematical.</dd>
           <dt><a href="https://viperproject.github.io/gobra-book/01/basic-specs.html">Gobra</a> (Go, on Viper)</dt>
-          <dd><strong>Unbounded by default</strong>, so overflow is ignored; <code>--overflow</code> enables experimental checks. No wrapping model. This is the one listed design that can verify code whose run-time behaviour differs from what was proved.</dd>
+          <dd>Code: <strong>unbounded by default</strong>, so overflow is ignored and run-time behaviour can differ from what was proved; <code>--overflow</code> adds experimental checks. No wrapping model.</dd>
+          <dt><a href="https://github.com/marcoeilers/nagini/wiki">Nagini</a> (Python, on Viper)</dt>
+          <dd>Python integers do not overflow, so it is not a precedent for overflow. It is the precedent for treating failures as outcomes: exceptional postconditions (<code>Exsures</code>) describe permitted exceptions and the state they leave.</dd>
         </dl>
         <p class="research-sources">Sources were read, not run. Default modes and options are those documented on the linked pages.</p>
       </section>
 
       <section id="patterns">
-        <h2>Three ways to connect machine and mathematical integers</h2>
+        <h2>Connecting machine and mathematical integers in contracts</h2>
         <dl>
           <dt>Implicit widening — ACSL, Verus, JML bigint</dt>
-          <dd><code>x + 1</code> in a contract is mathematical without extra syntax. Contracts read naturally, but the same text means different things in code and in contracts; wrapping must be written with a cast or named function.</dd>
+          <dd><code>x + 1</code> in a contract is mathematical without extra syntax. Contracts read naturally, but the same text means different things in code and in contracts.</dd>
           <dt>Explicit conversion — Creusot <code>x@</code>, Why3 <code>to_int</code></dt>
           <dd>Machine and mathematical values cannot be mixed by accident, at the cost of a conversion in almost every contract.</dd>
           <dt>Per-expression mode — JML <code>\java_math(e)</code></dt>
-          <dd>Mathematical by default, with a local switch to code semantics where the contract describes a wrapped result.</dd>
+          <dd>Mathematical by default, with a local switch to code semantics where a contract describes a wrapped result.</dd>
         </dl>
+        <p>Under policies 2 and 3, the difference shrinks for throwing code: a verified path never overflows, so the mathematical and machine values agree there. The distinction matters for wrapping functions and for bounds written in contracts, such as <code>requires a + b &lt;= Int64.Max</code>, which must not itself wrap.</p>
       </section>
 
       <section id="formalcangjie">
         <h2>What this suggests for FormalCangjie</h2>
         <ul>
-          <li><strong>Make contract arithmetic mathematical by default.</strong> Every listed tool except Gobra with checks off does this. JML with Java code is the closest precedent: wrapping code, mathematical specifications, and an explicit wrapping operator.</li>
-          <li><strong>Mathematical contracts surface overflow.</strong> With wrapping code, <code>@Ensures[ result == x + 1 ]</code> fails at <code>x == MAX</code>. The author must add <code>@Requires[ x &lt; MAX ]</code> or state the wrapped result explicitly. A Cangjie-semantics contract would instead verify and hide the edge case.</li>
-          <li><strong>Provide an explicit way to say “wrapped”</strong>, such as a cast back to the source type (ACSL) or a named wrapping operation (Verus). Choose whether contracts widen implicitly or require an explicit conversion (Creusot).</li>
-          <li><strong>Encoding.</strong> Encode wrapped code operations as a mathematical operation followed by <code>mod</code>, as WP's <code>+cint</code> model does; bitvectors are the alternative but mix poorly with mathematical lengths and counts.</li>
+          <li><strong>Policy 3: honour each function's overflow policy.</strong> The default throwing policy becomes an operation-safety obligation, the same mechanism R1.10 uses for division; <code>@OverflowWrapping</code> and <code>@OverflowSaturating</code> are modelled exactly. Existing code verifies without changing its behaviour.</li>
+          <li><strong>Keep contracts mathematical by default</strong>, with an explicit way to write a wrapped value, as JML and ACSL do. A Cangjie-semantics contract <code>result == x + 1</code> would verify a wrapping increment at <code>MAX</code> and hide the edge case.</li>
+          <li><strong>Plan for range preconditions on public functions.</strong> Overflow freedom needs them, and only the user may write them there (R1.9). Decide whether the agent may propose them for approval.</li>
+          <li><strong>Avoid policy 4 for the first version.</strong> Allowing the failure to happen is sound only with exception outcomes in the model, because callers outside the verified package can catch <code>OverflowException</code>.</li>
+          <li><strong>Encoding.</strong> Throwing: an obligation that the mathematical result is in range. Wrapping: a mathematical operation followed by <code>mod</code>, as in WP's <code>+cint</code> model. Saturating: clamp to the type's bounds.</li>
         </ul>
-        <p>These are proposals for R2.3, not accepted design.</p>
+        <p>These are proposals; changing the overflow policy would reopen the decisions recorded in R1.4 and R1.6.</p>
       </section>
     </article>
   </main>
