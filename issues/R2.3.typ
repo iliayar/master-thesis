@@ -24,5 +24,25 @@
     + One Viper-like assertion language including `acc`, used by users and the
       agent alike.
   ]
+  #followup[
+    *Updated after the executable overflow-policy revision.*
+    The wrapping-only premise above describes the earlier subset, not the
+    newly admitted default throwing behavior. No contract arithmetic choice
+    has yet been made: a Viper-based DSL need not inherit the function's
+    executable overflow policy.
+
+    Specify whether contract arithmetic is mathematical by default, uses
+    bounded source operations, or provides an explicit choice between them.
+    For a wrapping implementation of `x + 1`, mathematical
+    `result == x + 1` fails at the maximum input, whereas a contract expressing
+    the wrapped result can hold. For a throwing implementation, proving
+    absence at the code operation does not define the meaning of arbitrary
+    arithmetic elsewhere in assertions.
+
+    If throwing arithmetic is allowed in assertions, its definedness must
+    itself be checked; an overflowing assertion must not silently evaluate
+    to true or discard the obligation. The existing permission, naming,
+    `result`, `old`, and quantifier questions remain open.
+  ]
   #answer[]
 ]

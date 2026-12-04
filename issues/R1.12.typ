@@ -10,15 +10,26 @@
   #followup[
     *Current assessment — concrete encoding rules remain open.*
     Settled elsewhere and not reopened here: both translations are trusted and
-    not formally proved (R1.4); 32/64-bit wrapping arithmetic (R1.4/R1.6);
+    not formally proved (R1.4); signed/unsigned 32/64-bit integers, now with
+    throwing and wrapping policies (R1.6 reopens the scope of absence proofs);
     operation-safety proofs and no executable termination checks (R1.10);
     contract protection (R1.8/R1.9); run acceptance (R1.13).
 
     Remaining: describe how the admitted subset is represented in Viper.
     “Almost as is” does not say this; for example, Viper `Int` addition does
     not wrap at the Cangjie type's boundary. The rules must cover:
-    + typed wrapping operations, conversions, and quantifier ranges, with
-      explicit division/remainder rules (zero divisor, signed `MIN / -1`);
+    + throwing operations checked for in-range results versus typed wrapping
+      results; conversions follow the source policy too. Cover each admitted
+      operation's failure conditions, not just addition: division/remainder
+      need distinct rules (zero divisor, signed `MIN / -1`);
+    + the effective overflow policy used by verification must match compilation.
+      The #link("https://gitcode.com/Cangjie/cangjie_docs/blob/main/docs/dev-guide/source_en/Appendix/compile_options.md")[compiler's
+      `--int-overflow` option] can select throwing, wrapping, or saturating.
+      Either fix the supported build default to throwing or carry the actual
+      policy into verification, rejecting unsupported policies. This asks for
+      the semantic agreement, not a build-system implementation;
+    + distinguish bounded source values and quantifier ranges from any
+      mathematical contract arithmetic selected in R2.3;
     + structs and enums as values whose class-typed fields stay references:
       copying a struct does not copy the objects it refers to;
     + class members: every Viper object has every declared field and methods

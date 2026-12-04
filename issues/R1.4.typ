@@ -51,9 +51,14 @@
 
     Arithmetic: reopened when the subset gave source integers unbounded,
     no-overflow semantics, which even a correct compiler would not preserve.
-    Resolved by wrapping arithmetic on signed/unsigned 32/64-bit integers with
-    mandatory `@OverflowWrapping`. Overflow freedom is not guaranteed; the
-    recommendation to require range-safety proofs was rejected as too strong.
+    Previously resolved by wrapping arithmetic on signed/unsigned 32/64-bit
+    integers with mandatory `@OverflowWrapping`; the author rejected mandatory
+    range-safety proofs as too strong. The latest source supersedes that choice
+    with throwing/wrapping semantics and overflow-absence proofs. This is not
+    unbounded executable arithmetic: throwing behavior can be preserved by
+    proving overflow unreachable. The trusted-base boundary remains closed;
+    R1.6 is reopened for whether wrapping operations also require absence.
+    Effective policy and concrete encodings remain obligations in R1.12.
 
     Tracked elsewhere: preservation after edits (R1.11), ownership (R1.8),
     generated contracts (R1.9), library binding (R1.5), Viper encoding

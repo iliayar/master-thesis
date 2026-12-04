@@ -24,7 +24,7 @@
   "R1.3": "closed",
   "R1.4": "closed",
   "R1.5": "closed",
-  "R1.6": "closed",
+  "R1.6": "open",
   "R1.7": "closed",
   "R1.8": "closed",
   "R1.9": "closed",
@@ -106,9 +106,9 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 ])
 
 #external-issue("R1.4", kind: "hole", summary: [
-  Source wrapping arithmetic with mandatory `@OverflowWrapping` resolves the
-  unbounded-model conflict. Compiler correctness remains trusted; concrete
-  widths, encoding, and enforcement are tracked in their existing issues.
+  The trusted-base and edit-authority boundary remains accepted. The former
+  mandatory wrapping policy is superseded by throwing/wrapping source semantics;
+  the scope of overflow-absence proofs is reopened in R1.6.
 ])
 
 #external-issue("R1.5", kind: "question", summary: [
@@ -121,7 +121,7 @@ We will use Viper#footnote[https://www.pm.inf.ethz.ch/research/viper.html] as in
 
 Off-course supporting all Cangjie features is a huge work, so this work is
 focused on #related("R1.6")[small subset]: 
-- #related(("R1.4", "R1.12"))[`Int64`, `UInt64` for signed and unsigned 64-bit integers, similarly 32-bit integers. Arithmetic operations with wrapped overflow, thus requires `@OverflowWrapping` annotation on functions that performs arithmetic operations]. Also `Bool`
+- #related(("R1.4", "R1.6", "R1.12"))[`Int64`, `UInt64` for signed and unsigned 64-bit integers, similarly 32-bit integers. Arithmetic operations respects functions annotation: default --- runtime error on overflow, `@OverflowWrapping` --- wrapping arithmetic operations. Because runtime errors are not generally supported, arithmetic operations will require evidence of overflow absence]. Also `Bool`
 - #related("R1.7")[Class types with regular Cangjie semantics, no inheritance except direct
   interfaces implementation, no default implementations in interfaces.]
 - Struct types with regular Cangjie semantics, i.e. copy, mutability,
@@ -144,9 +144,9 @@ denominator. The termination of functions is not checked.]
 This is required to firstly test the whole pipeline #related("R1.7")[and to make sure the most fundamental features are present. After it other features could be designed and implemented. This next step is optional and will be decided after the first one is implemented and tested.]
 
 #external-issue("R1.6", kind: "hole", summary: [
-  The bounded wrapping-integer and executable subset is specified; exception
-  constructs are excluded. Unsupported packages require user-authorized trust
-  in their contracts, not a manual-proof fallback.
+  Throwing and wrapping replace mandatory wrapping. Clarify whether overflow
+  absence is required only for throwing operations or also for wrapping ones;
+  exception constructs remain excluded.
 ])
 
 #external-issue("R1.7", kind: "question", summary: [
@@ -259,8 +259,8 @@ for user contracts:
 
 #external-issue("R2.3", kind: "hole", summary: [
   Contract DSL: Viper assertions, not statements; Cangjie names and
-  wrapping-vs-mathematical arithmetic; `result`, `old`, quantifiers; who writes
-  permissions.
+  execution-policy-vs-contract arithmetic; `result`, `old`, quantifiers;
+  who writes permissions. The new overflow policy does not settle the DSL.
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [
@@ -309,9 +309,9 @@ preserved.]
 ]
 
 #external-issue("R1.12", kind: "hole", summary: [
-  Concrete Viper encoding rules remain open: wrapping operations, value
-  structs/enums with reference fields, class members, alias-preserving
-  footprints, and interface checks. Proof-construct design moved to research.
+  Concrete Viper encoding rules remain open: throwing checks versus wrapping
+  results, conversions and effective overflow policy, value structs/enums,
+  class members, alias-preserving footprints, and interface checks.
 ])
 
 #external-issue("R1.13", kind: "hole", summary: [
