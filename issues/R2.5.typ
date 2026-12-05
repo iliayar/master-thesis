@@ -24,13 +24,21 @@
     precondition. Public fields are excluded from the invariant, not from
     the language. This rule does not require getters or setters.
 
-    *Opacity accepted for clients.* Clients can hold and pass the invariant
-    without inspecting its body. Does “opaque to user” mean that only proofs
-    inside the declaring class can open it and must prove it again to close
-    it? The boundary should apply to client proof code regardless of whether
-    the author or the agent wrote it. Public and interface contracts expose
-    the predicate, not its expansion; implementations must not strengthen
-    interface preconditions.
+    *Who may open it is settled; when they can do so is not.* Clients may
+    pass the opaque predicate but cannot unfold it. The declaring class may
+    unfold it in implementation proofs, whether human- or agent-written.
+    Public and interface contracts expose the predicate, not its expansion;
+    implementations must not strengthen interface preconditions.
+
+    “In the beginning of each class method” includes a private helper whose
+    caller has already unfolded the invariant and passed just `acc(this.f)`.
+    There is no folded instance to unfold again. Should entry unfolding apply
+    only when the method receives the predicate? Recommended: such a helper
+    uses its field permission directly; a method receiving the predicate can
+    unfold it and must fold it again before a call or return that requires it.
+    Alternatively, require the folded predicate even at private calls; then
+    helpers cannot be called while it is broken. Neither policy gives a fresh
+    constructor an invariant to unfold: it establishes the first instance.
 
     *Deep permissions accepted.* The receiver-only restriction was not
     selected. The invariant may package permissions reached through a private
