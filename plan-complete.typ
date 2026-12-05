@@ -47,7 +47,9 @@ Keep `@Requires`, `@Ensures`, `@Assert`, `old`, `result` and explicit `acc` perm
 
   Example: a predicate may increment a counter. Calling it twice can return the same `Bool` and still violate its contract. Specify the result of the actual call; do not call it again in the postcondition.
 
-- *Add — iterator contracts.* Use an ordinary predicate `cursor(it, k)` for the right to advance `it` from state `k`. `next()` returns an option and a successor state; the factory states which transitions its result permits. This guarantee remains available through the base type. Two aliases share one position. Freshness, permanent exhaustion and stability of the backing collection require separate guarantees.
+- *Add — abstract state in method contracts.* A base type may name an opaque `@Predicate` in a method contract. Each concrete class supplies its representation and proves its methods meet that contract. A factory can bind ghost parameters of the base contract to state which behavior its result guarantees. A caller uses that guarantee, not a stronger contract hidden in an override. Copying a reference does not copy permissions.
+
+  Example: `read()` on a buffer with contents `[x] ++ rest` returns `x` and leaves `rest`. A caller using another reference to the same buffer now reads from `rest`. Neither caller needs the buffer layout.
 
 == Translation from Cangjie to FormalCangjie
 
@@ -69,4 +71,6 @@ Example: changing `@Requires[x >= 0]` to `@Requires[x > 0]` invalidates reuse fo
 
 *Add — comparison.* Repair the same edits with and without access to the previous contract. Fix the current user requirements, tools and repair budget. Record verified repairs, human interventions, caller proofs rechecked, cost and failures. Reject incorrect edits; weakening a requirement or adding trust does not count as repair.
 
-*Add — evidence boundary.* The iterator trial rejected a duplicate callback; the deque trial rejected growth that preserved size but lost elements. These are native runs paired with fixture-specific Viper models, not proofs of a general frontend or whole classes. Replays: `experiments/stdlib/filter/` and `experiments/stdlib/deque/`. #link("http://thesis.pc.l/research-stdlib.html")[Class contracts and research].
+*Add — library-independence check.* Verify a user-defined iterator through its base type using only library contracts and ordinary method dispatch. Adding the implementation must not require a verifier change. For a `for` loop, preserve Cangjie's calls, their order and the stopping condition; do not assume the traversal is finite, pure or repeatable.
+
+*Evidence so far.* The filter trial rejected a duplicate callback, but its hand-written model enumerates the concrete targets; it does not establish library independence. The deque trial rejected growth that preserved size but lost elements. Replays: `experiments/stdlib/filter/` and `experiments/stdlib/deque/`. #link("http://thesis.pc.l/research-stdlib.html")[Class contracts and research].

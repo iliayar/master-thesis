@@ -1,6 +1,6 @@
 == Design decision <call-contract>
 
-*A function value carries a checked contract; an iterator carries the right to advance one particular cursor.* Neither needs a new kind of executable object. Use `@Predicate` to describe the resources and logical state and ghost arguments to name them. What is new is a rule for *calling* an unknown function and a rule for *transferring* a cursor. A predicate saying that a contract holds is not itself proof that an arbitrary closure implements it.
+*Use checked contracts for function values and ordinary method contracts for stateful objects.* An iterator is one example of a stateful object, not a verifier primitive. Its library contract names its state with `@Predicate`; passing that state to another object uses the same permission rules as any other call. Calling an unknown function requires evidence that its implementation meets the declared contract.
 
 === Function values: check the implementation once, the precondition at each call
 
@@ -23,7 +23,7 @@ Two useful instances of the *same* rule:
 
 The agent may supply loop invariants and checked lemmas connecting calls. It may not assert a closure is pure, invent its footprint or assume a history law. Executable callbacks retain the ordinary partial-correctness guarantee. Claim that an operation returns only with separate progress evidence; a function invoked *in the logic* must instead be demonstrably total and effect-free. Restrict throwing paths by caller obligations or document them separately, not by erasing the throw.
 
-=== Iterators: specify one call before specifying a traversal
+=== Library example: specify one call before specifying a traversal
 
 Let `Cursor(it,k)` package the right to advance `it` from logical state `k`. `next()` consumes that state and returns a successor state plus `Some(x)` or `None`. Each concrete cursor supplies its own transition relation and requirements on the underlying source. Two names for the same cursor see one position, not independent traversals. Constructors that actually allocate independent positions may promise that separately. A list cursor can reborrow list permissions at each call; a cursor over stable text can share a read permission. Invalidated cursors do not satisfy the normal-step contract.
 

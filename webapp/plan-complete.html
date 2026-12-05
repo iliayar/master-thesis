@@ -49,7 +49,8 @@ func reverseInPlace(): Unit</code></pre>
             <p>Example: a predicate may increment a counter. Calling it twice can return the same <code>Bool</code> and still violate its contract. Specify the result of the actual call; do not call it again in the postcondition.</p>
           </li>
           <li>
-            <p><strong>Add — iterator contracts.</strong> Use an ordinary predicate <code>cursor(it, k)</code> for the right to advance <code>it</code> from state <code>k</code>. <code>next()</code> returns an option and a successor state; the factory states which transitions its result permits. This guarantee remains available through the base type. Two aliases share one position. Freshness, permanent exhaustion and stability of the backing collection require separate guarantees.</p>
+            <p><strong>Add — abstract state in method contracts.</strong> A base type may name an opaque <code>@Predicate</code> in a method contract. Each concrete class supplies its representation and proves its methods meet that contract. A factory can bind ghost parameters of the base contract to state which behavior its result guarantees. A caller uses that guarantee, not a stronger contract hidden in an override. Copying a reference does not copy permissions.</p>
+            <p>Example: <code>read()</code> on a buffer with contents <code>[x] ++ rest</code> returns <code>x</code> and leaves <code>rest</code>. A caller using another reference to the same buffer now reads from <code>rest</code>. Neither caller needs the buffer layout.</p>
           </li>
         </ul>
         <h2>Translation from Cangjie to FormalCangjie</h2>
@@ -65,7 +66,8 @@ func reverseInPlace(): Unit</code></pre>
         <p>Example: changing <code>@Requires[x >= 0]</code> to <code>@Requires[x > 0]</code> invalidates reuse for a caller that passes zero, even if the postcondition is unchanged.</p>
         <h2>Evaluation</h2>
         <p><strong>Add — comparison.</strong> Repair the same edits with and without access to the previous contract. Fix the current user requirements, tools and repair budget. Record verified repairs, human interventions, caller proofs rechecked, cost and failures. Reject incorrect edits; weakening a requirement or adding trust does not count as repair.</p>
-        <p><strong>Add — evidence boundary.</strong> The iterator trial rejected a duplicate callback; the deque trial rejected growth that preserved size but lost elements. These are native runs paired with fixture-specific Viper models, not proofs of a general frontend or whole classes. Replays: <code>experiments/stdlib/filter/</code> and <code>experiments/stdlib/deque/</code>. <a href="http://thesis.pc.l/research-stdlib.html">Class contracts and research</a>.</p>
+        <p><strong>Add — library-independence check.</strong> Verify a user-defined iterator through its base type using only library contracts and ordinary method dispatch. Adding the implementation must not require a verifier change. For a <code>for</code> loop, preserve Cangjie’s calls, their order and the stopping condition; do not assume the traversal is finite, pure or repeatable.</p>
+        <p><strong>Evidence so far.</strong> The filter trial rejected a duplicate callback, but its hand-written model enumerates the concrete targets; it does not establish library independence. The deque trial rejected growth that preserved size but lost elements. Replays: <code>experiments/stdlib/filter/</code> and <code>experiments/stdlib/deque/</code>. <a href="http://thesis.pc.l/research-stdlib.html">Class contracts and research</a>.</p>
       </article>
     </main>
   </body>
