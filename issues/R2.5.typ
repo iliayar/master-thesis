@@ -24,17 +24,22 @@
     precondition. Public fields are excluded from the invariant, not from
     the language. This rule does not require getters or setters.
 
-    *Which heap locations may the invariant read?* Excluding public fields
-    does not restrict reads to the receiver. Two instances of the same class
-    can share a child; mutating the child's private field through a method
-    can invalidate a parent's assertion without writing a parent field.
-    Either restrict reads (including through predicates) to the receiver's
-    private fields and by-value components, or require explicit permissions
-    protecting every mutable dependency. Adding the declared assertion to a
-    contract is compatible with R2.3; inventing missing `acc` is not. What
-    supplies read permission for a declaration such as `this.lo <= this.hi`?
-    The caller must establish the resulting contract, including at interface
-    calls; an implementation cannot silently strengthen its interface.
+    *Opacity accepted for clients.* Clients can hold and pass the invariant
+    without inspecting its body. Does “opaque to user” mean that only proofs
+    inside the declaring class can open it and must prove it again to close
+    it? The boundary should apply to client proof code regardless of whether
+    the author or the agent wrote it. Public and interface contracts expose
+    the predicate, not its expansion; implementations must not strengthen
+    interface preconditions.
+
+    *Opacity does not grant permissions.* Holding `acc(this.child)` protects
+    the reference slot, not `this.child.n`. Returning the reference neither
+    transfers permission to `n` nor prevents writes by an alias that already
+    has it. Are invariant reads limited to private receiver fields and their
+    by-value components, or may they follow references when the invariant
+    explicitly carries permission for each mutable location read? In either
+    case a read needs permission under R2.3. Adding the declared invariant
+    to a method contract must not silently add missing `acc` to its body.
 
     The #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[comparison and checked callback example]
     illustrate these alternatives. The independent `for` question remains:

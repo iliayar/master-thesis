@@ -225,6 +225,8 @@ for user contracts:
   public method. To avoid checking invariant at every write to public fields,
   invariant cannot reference public class fields. Constructors `ensures` that
   the class invariant holds.]
+
+  #related("R2.5")[Class invariant is guarantee to be _opaque_ to user by FormalCangjie.]
 - #related("R2.7")[lemmas are written as functions with pre- and post-condition using `@Lemma`.
   Lemmas are always checked for termination in Viper, so the Viper's
   `decreases` counterpart `@Decreases` should be used. Unlike Viper's
@@ -279,8 +281,8 @@ for user contracts:
 
 #external-issue("R2.5", kind: "hole", summary: [
   Constructors establish the invariant; public methods require and preserve
-  it. Clarify which heap locations it may depend on, how callers supply
-  permissions, and where a source `for` invariant is evaluated.
+  it. Client opacity is specified. Clarify who may open the invariant, which
+  reads it protects, and where a source `for` invariant is evaluated.
 ])
 
 #external-issue("R2.6", kind: "hole", summary: [
