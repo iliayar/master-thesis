@@ -94,7 +94,8 @@ class ReviewServerTests(unittest.TestCase):
             return response.status, json.loads(response.read())
 
     def test_published_proposal_and_research_are_static_pages(self):
-        for route in ("/plan-complete.html", "/research-contract-reuse.html", "/research-loop-entry.html"):
+        for route in ("/plan-complete.html", "/research-contract-reuse.html", "/research-loop-entry.html",
+                      "/research-stdlib.html"):
             with self.subTest(route=route), self.client.open(self.base + route, timeout=5) as response:
                 self.assertEqual(response.headers.get_content_type(), "text/html")
                 self.assertEqual(response.read(), Path(__file__).with_name(route[1:]).read_bytes())
@@ -275,7 +276,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/research-proof-constructs.html", None), ("/research-termination.html", None),
                             ("/research-overflow.html", None),
                             ("/plan-complete.html", None), ("/research-contract-reuse.html", None),
-                            ("/research-loop-entry.html", None),
+                            ("/research-loop-entry.html", None), ("/research-stdlib.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
                             ("/api/file?path=plan.typ", None),
                             ("/api/file", {"path": "plan.typ", "content": "changed", "version": "0" * 64}),
