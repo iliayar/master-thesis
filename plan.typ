@@ -213,8 +213,10 @@ for user contracts:
 - asserts in code `@Assert( assertion )`
 - #related("R2.5")[loop invariants
   ```cj
-  @Invariant( assertion )
-  while (...) { ... }
+  while (...) {
+    @Invariant( assertion )
+    ...
+  }
   ```]
 - #related("R2.5")[class invariants
   ```cj
@@ -284,8 +286,9 @@ for user contracts:
 
 #external-issue("R2.5", kind: "hole", summary: [
   Class rules settled: constructors establish the opaque predicate; public
-  instance methods unfold it on entry and restore it on return. Only the
-  scope and evaluation points of source `for` invariants remain open.
+  instance methods unfold it on entry and restore it on return. Loop syntax
+  now puts the annotation first in the body; its proof point, the scope of
+  the current element, and what follows on loop exit remain to be specified.
 ])
 
 #external-issue("R2.6", kind: "hole", summary: [

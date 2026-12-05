@@ -41,9 +41,25 @@
     the child reference alone does not give the caller permission to write `n`.
 
     The #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[comparison and checked callback example]
-    illustrate these alternatives. *Only the `for` question remains:* what
-    may the source invariant refer to at the loop head, including before the
-    first iteration and on exit when there is no current element?
+    illustrate these alternatives.
+
+    *Loop placement accepted.* The `while` example puts `@Invariant` first
+    in the body. Which of these proof rules does that placement denote?
+    #options[
+      + *Body entry:* prove the assertion on first entry and re-establish it
+        on each path to the next entry. A `for` element is bound there.
+        An empty loop never reaches this point; after the last iteration,
+        reason from the exit path, not by assuming the assertion still holds.
+      + *Loop head:* the first line merely attaches the annotation. Prove it
+        before the first guard test and again before each subsequent test.
+        It then holds on normal guard-false exit, even for an empty loop.
+        A `for` invariant under this rule must not rely on a current element
+        at exhaustion; restrict it to in-scope state or define a cursor.
+    ]
+    For example, `x > 0` holds on every body entry to `while (x > 0)` even
+    if the final iteration sets `x = 0`. It is not a loop-head invariant in
+    that case. State the chosen rule for both `while` and `for`; the lowering
+    mechanism is not needed here.
   ]
   #answer[]
 ]
