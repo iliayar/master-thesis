@@ -16,8 +16,30 @@
     + Use a predicate that methods explicitly open and restore; agent-supplied
       `unfold`/`fold` permits more programs at the cost of more annotations.
   ]
-  Class-invariant research: #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[visible states, ownership, dynamic frames and Viper predicates],
-  including a checked callback example. The comparison is a proposal, not a
-  selected policy; it does not resolve the loop question.
+  #followup[
+    *Accepted:* constructors establish the invariant on normal return; public
+    instance methods require and preserve it. It need not hold after each
+    assignment. A private helper has no automatic invariant assumption; a
+    callback into a public method, even through an alias, must meet its
+    precondition. Public fields are excluded from the invariant, not from
+    the language. This rule does not require getters or setters.
+
+    *Which heap locations may the invariant read?* Excluding public fields
+    does not restrict reads to the receiver. Two instances of the same class
+    can share a child; mutating the child's private field through a method
+    can invalidate a parent's assertion without writing a parent field.
+    Either restrict reads (including through predicates) to the receiver's
+    private fields and by-value components, or require explicit permissions
+    protecting every mutable dependency. Adding the declared assertion to a
+    contract is compatible with R2.3; inventing missing `acc` is not. What
+    supplies read permission for a declaration such as `this.lo <= this.hi`?
+    The caller must establish the resulting contract, including at interface
+    calls; an implementation cannot silently strengthen its interface.
+
+    The #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[comparison and checked callback example]
+    illustrate these alternatives. The independent `for` question remains:
+    what can the invariant refer to before the first iteration and on exit,
+    when there is no current element?
+  ]
   #answer[]
 ]

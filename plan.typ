@@ -220,7 +220,11 @@ for user contracts:
   ```cj
   @Invariant[ assertion ]
   class C { ... }
-  ```]
+  ```
+  Class invariant is implicitly added to every pre- and post-condition of
+  public method. To avoid checking invariant at every write to public fields,
+  invariant cannot reference public class fields. Constructors `ensures` that
+  the class invariant holds.]
 - #related("R2.7")[lemmas are written as functions with pre- and post-condition using `@Lemma`.
   Lemmas are always checked for termination in Viper, so the Viper's
   `decreases` counterpart `@Decreases` should be used. Unlike Viper's
@@ -242,7 +246,7 @@ for user contracts:
   @Ensures[ assertion ] // attr:USER
   func user_axiom() {}
   ```]
-- #related("R2.3")[Predicates as analogue of Viper's predicate, but accepts Cangjie types
+- #related("R2.3")[predicates as analogue of Viper's predicate, but accepts Cangjie types
   ```cj
   @Predicate
   func pred() {
@@ -274,8 +278,9 @@ for user contracts:
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [
-  Define where loop invariants hold for desugared `for` loops, and when class
-  invariants are checked and assumed, with restrictions that keep this sound.
+  Constructors establish the invariant; public methods require and preserve
+  it. Clarify which heap locations it may depend on, how callers supply
+  permissions, and where a source `for` invariant is evaluated.
 ])
 
 #external-issue("R2.6", kind: "hole", summary: [
