@@ -56,15 +56,23 @@ func reverseInPlace(): Unit</code></pre>
 @Ensures[result == x]
 public func getOrThrow(): T</code></pre>
             <p>Matching <code>Some(v)</code> binds <code>v</code> to the stored value; <code>None</code> cannot satisfy the precondition. Here <code>==</code> is logical value equality, not a call to <code>T</code>’s equality operator. Returning a reference gives no new permission to its fields.</p>
-            <p><strong>Example — <code>Iterator&lt;T>.next()</code>.</strong> In the pinned SDK <code>Iterable&lt;T></code> is an interface and <code>Iterator&lt;T></code> is an abstract class. Annotate the abstract method at its declaration. Let <code>S</code> denote the library’s ghost state type, <code>state</code> its ownership predicate, and <code>step</code> its declared relation on entry state, return value and exit state:</p>
-            <pre><code data-lang="cj">@Given[s: S]
-@Requires[state(s)]
-@Ensures[exists s1: S :: state(s1) &amp;&amp; step(s, result, s1)]
-public func next(): Option&lt;T></code></pre>
-            <p>No transition is built in. For a fixed finite sequence, a user can write both branches directly on an interface:</p>
-            <pre><code data-lang="cj">public interface SnapshotIterator&lt;T> {
+            <p><strong>Example — full <code>Iterable&lt;E></code> interface.</strong> The SDK interface has one executable method: <code>iterator()</code>. <code>next()</code> belongs to the abstract class it returns. Here is a user-written contract for a finite snapshot. <code>xs</code> is a ghost sequence, not a copy made at runtime.</p>
+            <pre><code data-lang="cj">public interface Iterable&lt;E> {
+    @Predicate
+    func ready(xs: Seq&lt;E>)
+
+    @Given[xs: Seq&lt;E>]
+    @Requires[ready(xs)]
+    @Ensures[result.remaining(xs)]
+    func iterator(): Iterator&lt;E>
+}</code></pre>
+            <p><code>ready(xs)</code> owns what this implementation needs to supply a cursor over <code>xs</code>. The caller exchanges it for <code>remaining(xs)</code> on the result; the interface promises neither a fresh cursor nor a second traversal.</p>
+            <pre><code data-lang="cj">public abstract class Iterator&lt;T> &lt;: Iterable&lt;T> {
     @Predicate
     func remaining(xs: Seq&lt;T>)
+
+    @Predicate
+    func ready(xs: Seq&lt;T>) { remaining(xs) }
 
     @Given[xs: Seq&lt;T>]
     @Requires[remaining(xs)]
@@ -73,9 +81,18 @@ public func next(): Option&lt;T></code></pre>
     } else {
         result == Some(xs[0]) &amp;&amp; remaining(xs[1..xs.size])
     }]
-    func next(): Option&lt;T>
+    public func next(): Option&lt;T>
+
+    @Frozen
+    public init() {}
+
+    @Given[xs: Seq&lt;T>]
+    @Requires[ready(xs)]
+    @Ensures[refEq(result, this) &amp;&amp; result.remaining(xs)]
+    @Frozen
+    public func iterator(): Iterator&lt;T> { this }
 }</code></pre>
-            <p>The factory establishes <code>remaining(xs)</code>; each implementation defines it over its own storage and proves <code>next()</code> against the contract. From <code>remaining([a, b])</code>, a caller gets <code>Some(a)</code> and <code>remaining([b])</code>; a call through an alias then gets <code>Some(b)</code>. Only the finite-sequence contract above promises repeated <code>None</code> after exhaustion.</p>
+            <p>The empty base constructor claims no elements; the concrete constructor establishes <code>remaining</code>. Calling <code>iterator()</code> on an existing cursor returns the same object and transfers the same permission. From <code>remaining([a, b])</code>, one alias gets <code>Some(a)</code>; the next call through either alias gets <code>Some(b)</code>. Only callers that establish the snapshot precondition can use this guarantee. A non-snapshot contract can instead relate the old state, result and new state without promising permanent exhaustion on <code>None</code>.</p>
           </li>
         </ul>
         <h2>Translation from Cangjie to FormalCangjie</h2>

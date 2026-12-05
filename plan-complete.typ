@@ -60,21 +60,29 @@ Keep `@Requires`, `@Ensures`, `@Assert`, `old`, `result` and explicit `acc` perm
 
   Matching `Some(v)` binds `v` to the stored value; `None` cannot satisfy the precondition. Here `==` is logical value equality, not a call to `T`'s equality operator. Returning a reference gives no new permission to its fields.
 
-  *Example — `Iterator<T>.next()`.* In the pinned SDK `Iterable<T>` is an interface and `Iterator<T>` is an abstract class. Annotate the abstract method at its declaration. Let `S` denote the library's ghost state type, `state` its ownership predicate, and `step` its declared relation on entry state, return value and exit state:
+  *Example — full `Iterable<E>` interface.* The SDK interface has one executable method: `iterator()`. `next()` belongs to the abstract class it returns. Here is a user-written contract for a finite snapshot. `xs` is a ghost sequence, not a copy made at runtime.
 
   ```cj
-  @Given[s: S]
-  @Requires[state(s)]
-  @Ensures[exists s1: S :: state(s1) && step(s, result, s1)]
-  public func next(): Option<T>
+  public interface Iterable<E> {
+      @Predicate
+      func ready(xs: Seq<E>)
+
+      @Given[xs: Seq<E>]
+      @Requires[ready(xs)]
+      @Ensures[result.remaining(xs)]
+      func iterator(): Iterator<E>
+  }
   ```
 
-  No transition is built in. For a fixed finite sequence, a user can write both branches directly on an interface:
+  `ready(xs)` owns what this implementation needs to supply a cursor over `xs`. The caller exchanges it for `remaining(xs)` on the result; the interface promises neither a fresh cursor nor a second traversal.
 
   ```cj
-  public interface SnapshotIterator<T> {
+  public abstract class Iterator<T> <: Iterable<T> {
       @Predicate
       func remaining(xs: Seq<T>)
+
+      @Predicate
+      func ready(xs: Seq<T>) { remaining(xs) }
 
       @Given[xs: Seq<T>]
       @Requires[remaining(xs)]
@@ -83,11 +91,20 @@ Keep `@Requires`, `@Ensures`, `@Assert`, `old`, `result` and explicit `acc` perm
       } else {
           result == Some(xs[0]) && remaining(xs[1..xs.size])
       }]
-      func next(): Option<T>
+      public func next(): Option<T>
+
+      @Frozen
+      public init() {}
+
+      @Given[xs: Seq<T>]
+      @Requires[ready(xs)]
+      @Ensures[refEq(result, this) && result.remaining(xs)]
+      @Frozen
+      public func iterator(): Iterator<T> { this }
   }
   ```
 
-  The factory establishes `remaining(xs)`; each implementation defines it over its own storage and proves `next()` against the contract. From `remaining([a, b])`, a caller gets `Some(a)` and `remaining([b])`; a call through an alias then gets `Some(b)`. Only the finite-sequence contract above promises repeated `None` after exhaustion.
+  The empty base constructor claims no elements; the concrete constructor establishes `remaining`. Calling `iterator()` on an existing cursor returns the same object and transfers the same permission. From `remaining([a, b])`, one alias gets `Some(a)`; the next call through either alias gets `Some(b)`. Only callers that establish the snapshot precondition can use this guarantee. A non-snapshot contract can instead relate the old state, result and new state without promising permanent exhaustion on `None`.
 
 == Translation from Cangjie to FormalCangjie
 
