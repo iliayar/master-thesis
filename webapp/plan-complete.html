@@ -22,17 +22,32 @@
           <li><strong>Change — acceptance.</strong> Require successful verification of every required body and obligation for the current source, not a satisfying assignment. A timeout, unsupported body or missing obligation is not a proof.</li>
         </ol>
         <p>The guarantee is partial correctness: from a permitted entry state, modeled operations are safe and a normal return satisfies the postcondition. It depends on both translations, the verifier and the declared assumptions. Executable termination is not implied.</p>
+        <p><strong>Trial — a missing body.</strong> <code>advance(c, limit)</code> promises <code>c.n >= limit</code> but writes <code>c.n = 0</code>. Keeping the declaration and dropping the body lets Viper prove the caller against the promise. Checking the concrete body rejects it. A green result for the caller is therefore not a green result for the package.</p>
         <h2>Cangjie subset</h2>
         <ul>
-          <li>Keep sequential packages, <code>Bool</code>, signed and unsigned 32/64-bit integers, structs, enums, classes, functions, branches and loops. Default arithmetic requires proof that overflow cannot occur; <code>@OverflowWrapping</code> preserves wraparound. Division requires a nonzero divisor in either mode.</li>
-          <li><strong>Change — inheritance.</strong> Instead of direct interface implementation only, also admit an abstract base class with inherited concrete methods and implementations of abstract methods. Calls through the base type use its contract. General inheritance and default interface implementations remain outside the subset.</li>
-          <li><strong>Add — generic code and function values.</strong> Check generic bodies using only the operations promised by their type bounds. Admit named functions, bound methods and closures as values; a function type alone gives no contract for effects.</li>
-          <li><strong>Add — arrays.</strong> Model indexed reads, writes, slices and bulk copies used by verified code. Check bounds and permissions; preserve aliasing when two views share storage. A trusted native primitive needs an explicit contract.</li>
-          <li><strong>Change — throwing branches.</strong> Keep exception handling out of scope. Admit a <code>throw</code> in an otherwise supported body only if the precondition makes it unreachable. For example, extracting a present option is admissible; extracting an arbitrary option is not.</li>
+          <li>
+            <p>Keep sequential packages, <code>Bool</code>, signed and unsigned 32/64-bit integers, structs, enums, classes, functions, branches and loops. Default arithmetic requires proof that overflow cannot occur; <code>@OverflowWrapping</code> preserves wraparound. Division requires a nonzero divisor in either mode.</p>
+          </li>
+          <li>
+            <p><strong>Change — inheritance.</strong> Instead of direct interface implementation only, also admit an abstract base class with inherited concrete methods and implementations of abstract methods. Calls through the base type use its contract. General inheritance and default interface implementations remain outside the subset.</p>
+          </li>
+          <li>
+            <p><strong>Add — generic code and function values.</strong> Check generic bodies using only the operations promised by their type bounds. Admit named functions, bound methods and closures as values; a function type alone gives no contract for effects.</p>
+            <p><strong>Example — one generic body, two requirements.</strong> <code>first&lt;T>(x, y)</code> can return <code>x</code> for every <code>T</code>. <code>smaller&lt;T>(x, y)</code> cannot choose the lesser value unless the caller supplies an ordering or <code>T</code> has an ordering bound. Checking both only at <code>T = Int64</code> would hide the missing requirement. Check the body against its declared bounds or the supplied comparator’s contract.</p>
+          </li>
+          <li>
+            <p><strong>Add — arrays.</strong> Model indexed reads, writes, slices and bulk copies used by verified code. Check bounds and permissions; preserve aliasing when two views share storage. A trusted native primitive needs an explicit contract.</p>
+            <p><strong>Trial — a copy within bounds.</strong> Growing a deque changed <code>[20, 30, 40]</code> into <code>[0, 0, 20]</code>. Size stayed three and every access was in bounds: the source and destination offsets were reversed. Specify what <code>copyTo</code> writes <strong>and what it leaves unchanged</strong>. Then <code>reserve</code> must establish the same logical sequence it received. The original failed that check; swapping the offsets passed.</p>
+          </li>
+          <li>
+            <p><strong>Change — throwing branches.</strong> Keep exception handling out of scope. Admit a <code>throw</code> in an otherwise supported body only if the precondition makes it unreachable. For example, extracting a present option is admissible; extracting an arbitrary option is not.</p>
+          </li>
         </ul>
         <h2>Intermediate Cangjie dialect</h2>
         <p>Keep three owners: user requirements, translator obligations, agent proof steps. The first two are not editable by the agent. The agent may add assertions, loop invariants and contracts for non-public helpers without user contracts. Every caller, including another helper, must establish the callee’s precondition.</p>
         <p><strong>Change — permitted edits.</strong> Also allow the agent to declare checked <code>@Lemma</code>s, call them in proof code and introduce erased local witnesses. No proof step may add an axiom, grant a permission or alter an executable result. User-defined assumptions remain user-owned.</p>
+        <p><strong>Example — a reusable proof step.</strong> Two methods traverse a list in pieces and need <code>reverse(a ++ b) == reverse(b) ++ reverse(a)</code>. Prove the identity once by induction on <code>a</code>; both methods can call the lemma without adding executable code. An axiom would skip the induction entirely.</p>
+        <p><strong>Trial — why require the proof to terminate?</strong> Two lemmas each promise <code>false</code> and call each other on the same input. Neither reaches a return. Partial correctness alone accepts the cycle, but an erased call would give its caller <code>false</code> immediately. Checking a decreasing measure across both calls rejects it.</p>
         <h2>FormalCangjie</h2>
         <p>Keep <code>@Requires</code>, <code>@Ensures</code>, <code>@Assert</code>, <code>old</code>, <code>result</code> and explicit <code>acc</code> permissions. Assertion arithmetic is mathematical. A loop invariant holds on each actual entry to the body, not automatically on exit. Constructors establish the opaque class invariant; public instance methods open it on entry and restore it on return.</p>
         <ul>
@@ -42,11 +57,11 @@
 @Requires[items(xs)]
 @Ensures[items(reverse(xs))]
 func reverseInPlace(): Unit</code></pre>
-            <p><code>items(xs)</code> owns the representation and records the elements in order. The contract specifies the new order without naming a field.</p>
+            <p><strong>Example — a no-op reversal.</strong> Leaving <code>[a, b]</code> untouched preserves size, membership and every permission. None of those facts distinguishes the no-op from a reversal. With distinct <code>a</code> and <code>b</code>, the sequence postcondition requires <code>[b, a]</code> and rejects <code>[a, b]</code>. <code>xs</code> is a proof value; the implementation need not copy the list.</p>
           </li>
           <li>
             <p><strong>Add — callback contracts.</strong> State the required and returned permissions, result and change to captured or global state. Check the actual function against this contract when it is supplied. Establish the precondition at <strong>each</strong> call. Keeping a closure does not duplicate its permissions; it must retain the resources it needs or receive them when called. Restore any invariant the callback may use before invoking it.</p>
-            <p>Example: a predicate may increment a counter. Calling it twice can return the same <code>Bool</code> and still violate its contract. Specify the result of the actual call; do not call it again in the postcondition.</p>
+            <p><strong>Trial — right values, wrong effects.</strong> Filtering inputs 0 through 4 with a counting predicate yielded 1 and 3 in both builds. A second call per candidate changed the final count from 5 to 10. The result sequence alone accepts either build. Relate the change in the captured counter to the number of candidates examined; only the original satisfies that contract.</p>
           </li>
           <li>
             <p><strong>Add — abstract state in method contracts.</strong> A base type may name an opaque <code>@Predicate</code> in a method contract. Each concrete class supplies its representation and proves its methods meet that contract. A factory can bind ghost parameters of the base contract to state which behavior its result guarantees. A caller uses that guarantee, not a stronger contract hidden in an override. Copying a reference does not copy permissions.</p>
@@ -97,19 +112,30 @@ public func getOrThrow(): T</code></pre>
         </ul>
         <h2>Translation from Cangjie to FormalCangjie</h2>
         <p>Preserve executable behavior, types and ownership of annotations. <strong>Add — attachment check.</strong> Resolve each annotation to its declaration or loop and type-check it before erasure. A no-op macro can test executable behavior; compiling it does not verify its contract.</p>
+        <p><strong>Example — wrong overload.</strong> Only <code>put(x)</code> promises to store a single value unchanged. If its annotation is attached to <code>put(x, transform)</code> by name alone, a caller could claim the stored value is <code>x</code> without checking the transform. Both overloads still compile after macro erasure. Bind the annotation to the resolved declaration, not the name <code>put</code>.</p>
         <h2>Translation from FormalCangjie to Viper</h2>
         <ul>
-          <li><strong>Change — value and heap semantics.</strong> Replace “almost as is” with explicit rules: copy struct and enum values; preserve identities of referenced objects. Lower field reads and writes with their permissions. Check bounded arithmetic or compute its wrapped result according to the source operation, not the assertion arithmetic.</li>
-          <li><strong>Add — indirect calls.</strong> Preserve evaluation order, receiver and captured environment. Verify every possible implementation against the declared contract: no stronger precondition, no extra permissions required, no weaker result or effect guarantee. This includes inherited bodies. An unchecked target must be rejected or explicitly trusted, never silently accepted.</li>
-          <li><strong>Change — library assumptions.</strong> Do not assume every usable release is verified. Record which version and contract a caller used and whether the contract was verified or explicitly trusted. In both cases the caller must establish the precondition. Proof distribution remains out of scope.</li>
+          <li>
+            <p><strong>Change — value and heap semantics.</strong> Replace “almost as is” with explicit rules: copy struct and enum values; preserve identities of referenced objects. Lower field reads and writes with their permissions. Check bounded arithmetic or compute its wrapped result according to the source operation, not the assertion arithmetic.</p>
+            <p><strong>Example — copying a struct with a reference field.</strong> After <code>b = a</code>, assigning <code>b.tag = 1</code> does not change <code>a.tag</code>; writing <code>b.cell.n = 1</code> changes the cell observed through <code>a.cell</code>. Treating the whole struct as a reference gets the first case wrong; deep copying it gets the second wrong. Copy the fields, including the reference value, but not the referenced object or its write permission.</p>
+            <p><strong>Trial — a guard that can throw.</strong> Converting <code>2147483648</code> to <code>Int32</code> in a loop guard wraps to <code>Int32.Min</code> under wrapping arithmetic but throws under checked arithmetic. Using mathematical integers for the executable cast misses both outcomes. Translate the cast under its source policy, then check the body invariant only if the guard actually enters the body.</p>
+          </li>
+          <li>
+            <p><strong>Add — indirect calls.</strong> Preserve evaluation order, receiver and captured environment. Verify every possible implementation against the declared contract: no stronger precondition, no extra permissions required, no weaker result or effect guarantee. This includes inherited bodies. An unchecked target must be rejected or explicitly trusted, never silently accepted.</p>
+            <p><strong>Example — an invalid override.</strong> <code>Sink.put(x)</code> accepts zero. A subclass whose <code>put</code> requires <code>x > 0</code> can verify its own body but cannot implement that contract: a caller may pass zero through <code>Sink</code>. Check the override against the base declaration when admitting the subclass, not against the inputs in one client test.</p>
+          </li>
+          <li>
+            <p><strong>Change — library assumptions.</strong> Do not assume every usable release is verified. Record which version and contract a caller used and whether the contract was verified or explicitly trusted. In both cases the caller must establish the precondition. Proof distribution remains out of scope.</p>
+            <p><strong>Example — a native copy.</strong> A caller relies on <code>copyTo</code> leaving the destination prefix untouched. If a replacement library promises only that the copied range is correct, the old caller proof no longer follows, even though the signature is identical. Record the exact trusted contract and recheck the dependency; proving the caller does not verify the native copy.</p>
+          </li>
         </ul>
         <h2>Proof maintenance</h2>
         <p><strong>Add — reuse rule.</strong> Recheck a changed body. Keep an unchanged caller’s proof only if its assumptions still hold: the new contract accepts all previously permitted calls and preserves all previously promised results, heap effects and permissions. Include callback contracts, dispatch conformance and trusted dependencies. If compatibility cannot be proved, recheck affected callers. Retaining an old hint is not retaining a proof.</p>
-        <p>Example: changing <code>@Requires[x >= 0]</code> to <code>@Requires[x > 0]</code> invalidates reuse for a caller that passes zero, even if the postcondition is unchanged.</p>
+        <p><strong>Trial — which edit needs caller work?</strong> A caller passes a counter at zero and needs <code>n >= limit</code> on return. Replacing an increment loop by <code>n = limit</code> strengthens the result to equality. The new body and a call under the old contract both verify. A second edit requires a strictly positive entry counter. Its body still verifies, but checking the old call now fails at zero. Contract compatibility distinguishes these cases; a changed-file rule cannot.</p>
         <h2>Evaluation</h2>
         <p><strong>Add — comparison.</strong> Repair the same edits with and without access to the previous contract. Fix the current user requirements, tools and repair budget. Record verified repairs, human interventions, caller proofs rechecked, cost and failures. Reject incorrect edits; weakening a requirement or adding trust does not count as repair.</p>
         <p><strong>Add — library-independence check.</strong> Verify a user-defined iterator through its base type using only library contracts and ordinary method dispatch. Adding the implementation must not require a verifier change. For a <code>for</code> loop, preserve Cangjie’s calls, their order and the stopping condition; do not assume the traversal is finite, pure or repeatable.</p>
-        <p><strong>Evidence so far.</strong> The filter trial rejected a duplicate callback, but its hand-written model enumerates the concrete targets; it does not establish library independence. The deque trial rejected growth that preserved size but lost elements. Replays: <code>experiments/stdlib/filter/</code> and <code>experiments/stdlib/deque/</code>. <a href="http://thesis.pc.l/research-stdlib.html">Class contracts and research</a>.</p>
+        <p><strong>Evidence boundary.</strong> The trials above use native Cangjie runs or hand-written Viper models, not a general frontend. The filter model enumerates its concrete targets; it does not establish library independence. Replay the missing-body, lemma and repair controls with <code>experiments/sanity/replay.py</code>, and the collection trials with <code>experiments/stdlib/{filter,deque}/replay.py</code>. <a href="http://thesis.pc.l/research-stdlib.html">Class contracts and research</a>.</p>
       </article>
     </main>
   </body>
