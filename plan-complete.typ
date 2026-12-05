@@ -1,6 +1,6 @@
 = Cangjie verification with LLM agents
 
-*Completed design proposal.* Separate edition of the review draft at `ccff1f09`; these choices are not author answers. The #link(<pipeline-replay>)[manual pipeline replay] reports what the compiled examples and verifier actually did. The maintenance-cost experiment has not been run.
+*Completed design proposal.* Separate edition of the review draft at `ccff1f09`; these choices are not author answers. The #link(<language-trial>)[language trial] asks which behavioral contracts can actually be expressed and proved; the #link(<pipeline-replay>)[pipeline replay] checks proof maintenance on one edit. Neither measures maintenance cost.
 
 == Claim
 
@@ -22,7 +22,7 @@ Use the compiler's resolved types, overloads, evaluation order and effective ove
 
 The pipeline is source → typed FormalCangjie → Viper. FormalCangjie is structured data; Cangjie with annotations is a view. Resolve and type-check every annotation against the same source declaration or loop as its body. Macro expansion may remove an annotation from executable code, not from the verification input. Reject an unresolved, ill-typed or ambiguously attached annotation. Erasing proof constructs must recover the checked executable program, including call targets and side effects.
 
-- *User:* executable code, requested contracts, class invariants, user predicates and their definitions, user lemmas, axioms and trust declarations. Definitions referenced by a protected requirement are protected too.
+- *User:* executable code, requested contracts, class invariants, user predicates, model observers and their definitions, user lemmas, axioms and trust declarations. Definitions referenced by a protected requirement are protected too.
 - *Translator:* regenerated program, typing and definedness checks, call obligations, invariant boundaries, encoding rules and termination obligations for proof code. Each is mandatory. Provenance comes from regeneration, never from a comment or an agent-supplied ownership flag.
 - *Agent:* assertions, body-entry loop invariants, checked proof-only lemmas and calls, and pre/postconditions on non-public functions with no user contract. A new helper precondition is a new obligation at every call. An agent may suggest a public bound to the developer, but the suggestion cannot enter a run as proof. It may not edit predicates used by a user, relabel a contract, change the verifier invocation or submit raw Viper.
 
@@ -35,6 +35,10 @@ On an edit, regenerate the first two layers. Reattach only agent terms with unam
 Assertion integers are mathematical by default. In a wrapping `UInt32` increment, `result == (x + 1) % 4294967296` describes all inputs; `result == x + 1` does not. A contract containing division needs a nonzero divisor. Proof expressions otherwise use Viper integer operations: do not infer the meaning of negative executable remainder from a Viper formula.
 
 `acc(x.f)` transfers a full permission; a positive fraction suffices to read, full permission to write. A predicate names a self-framing assertion, possibly with resources. To use its body, exchange an owned instance for the body; to restore it, prove the body and return the resources. Folding is not assuming. Fractions split and recombine without exceeding the available field permission. Do not silently add footprints: demanding full access to both `x.f` and `y.f` would exclude `x == y`. Export postconditions for observable results; an opaque resource alone does not tell a client what a getter returns.
+
+*Abstract values (extension motivated by the queue below).* Keep resource predicates and value expressions distinct. A predicate such as `Q(q)` packages ownership. A user-declared `@Model` observer such as `items(q): Seq<Int32>` denotes a value in the current heap. A call in an assertion checks its footprint without transferring it. `old(items(q))` denotes the immutable value observed at method entry, not a reference to the current queue. Export the observer's name, type and required resource; keep its representation equation private. A client learns changes from method contracts.
+
+Admit finite mathematical sequences of admitted scalar values: empty, singleton, concatenation, length, indexing and slices, with bounds checked. No executable collections or ghost fields are implied. An observer has a checked read-only expression body, no calls to executable code, no allocation or writes, and no user-supplied axioms for its equations. Check definedness and termination, including mutual recursion. For recursion through an owned inductive structure, allow descent to a strictly nested predicate instance as a well-founded measure. An observer cannot open a representation its defining unit cannot access. Treat the definitions and footprint rules as protected verification dependencies.
 
 *Lemmas (R2.7).* A user or the agent may define `@Lemma` with parameters, precondition, postcondition and a checked body. The agent may attach `@Apply L(args)` as a proof step at an existing reachable program point or inside a lemma. Evaluate proof arguments without effects, prove the precondition, then use the postcondition. A lemma name is not an expression. User lemmas cannot be edited by the agent. Names are fresh and resolved; introducing an agent lemma cannot shadow a protected declaration.
 
@@ -87,8 +91,6 @@ Between the writes, `lo <= hi` may be false. Calling a public method on `c` ther
 
 Lower the guard or iterator step once per source test, capturing its outcome and effects. Represent a loop by entry, repeat and exit obligations. A regular Viper loop can carry `more ==> I` with `more` the saved entry decision, plus independently proved exit facts and the permissions required across the loop. Never move an unguarded `I` to the Viper loop head. A range evaluates its bounds and step once; require a nonzero step, handle either direction and inclusive/exclusive upper ends. Keep the range position in mathematical integers so exhaustion is not a spurious machine increment overflow; bind a source element only on successful iteration, within its type range. Branches, early returns and short circuits follow their original edges. Executable loops require no decreasing variant.
 
-A range candidate is not yet a body entry. For `for (x in r where p(x))`, bind the yielded element and evaluate the filter once. False preserves the filter's effects and advances to the next candidate; true reaches the body mark; exhaustion exits without evaluating the filter. Discharge definedness and callee preconditions on *all* filter evaluations, even before the first body entry. Use a separate iterator/filter cutpoint for the skipped-candidate cycle and its resources; the body-entry invariant cannot justify that cycle. Apply the overflow policy of the operation's declaring function, not its caller. #link("https://gitcode.com/Cangjie/cangjie_docs/blob/25eaa892874ab1d0cd77c1748b632f31230a818f/docs/dev-guide/source_en/basic_programming_concepts/expression.md")[Cangjie 1.2.1: conditional iteration].
-
 == Verification and repair
 
 *Acceptance (R1.13).* Freeze the source, trust declarations, build semantics and protected goals before invoking the agent. Do not freeze the final obligation list: a candidate may add a lemma, a recursive edge or a helper precondition. After each edit, reconstruct and type-check the whole candidate and derive its manifest anew. Include the protected goals plus all current bodies, call sites, constructor and loop boundaries, expression safety, frame and permission checks, interface and compatibility adapters, specification definedness and lemma termination. Adding a helper precondition invalidates callers that must now discharge it.
@@ -123,6 +125,34 @@ Preclassify edits as expected-valid, expected-invalid or outside the model. Repo
 + Deliver the dependency manifest, checked adapters and fail-closed runner. Demonstrate both retention of a modular caller and invalidation after changed trust, signature or frame. Keep the source, artifact identity, proof deltas and complete result log for replay.
 + Run the paired maintenance experiment; publish inputs, budgets, outcome counts, cost distributions and failures. Executable total correctness, concurrency, general exception contracts, verification of the full standard library and proof distribution are outside the claim.
 
+== Can FormalCangjie express the behavior? <language-trial>
+
+The test is not whether two programs compile. It is whether a user can state what each program computes, whether a client can use that statement without inspecting the implementation, and whether it rejects a memory-safe implementation that computes something else. We tested the dialect as specified at `c39ee6e2`, then tested an extension separately.
+
+*Integer square root: the existing language suffices.* For every `UInt32` input `x`, return `r` with `r*r <= x < (r+1)*(r+1)`, in mathematical integers. The implementation uses binary search and a helper that widens before squaring. Its invariant brackets the answer between `lo` and `hi`; when they become adjacent, the postcondition follows. No model function or new proof operation was needed: the helper contract, a loop invariant and integer assertions suffice. Silicon checked both the floor property and the machine-arithmetic obligations. Replacing `square <= target` by `square < target` breaks the proof on exact squares.
+
+*FIFO queue: ownership is not order.* The queue stores two private chains. `push` prepends to the back chain. When the front empties, `pop` reverses the back chain in place, moving the existing nodes, before it removes the front node. A recursive predicate can own both chains and justify all the reads and writes. Moving the back chain *without reversing it* preserves that ownership too. From a folded invariant alone a client cannot tell whether the next value is the oldest or the newest.
+
+The missing public expression was “the contents of this queue, in dequeue order, before the call.” `old(q)` saves an identity. A lemma is a proof step, not a value, and inspecting private links would make the client depend on the representation. Integer encodings or a different relational specification might work; this is not an impossibility result. The previous grammar provided no direct abstract-value interface for this contract. The #link("http://thesis.pc.l/research-proof-constructs.html#constructs")[earlier proof-constructs note] suggested one; here is the part the example actually used.
+
+```
+new:  items(q) == []
+push: items(q) == old(items(q)) ++ [v]
+pop:  let s = old(items(q))
+      if s == []: result == Empty && items(q) == []
+      otherwise:  result == Item(s[0]) && items(q) == s[1..]
+```
+
+Each operation returns the opaque queue resource. Privately, define `F` as head-first traversal and `B` as tail-first traversal. Then `items(q) = F(front) ++ B(back)`. The recursive helper `reverseOnto(xs, acc)` takes ownership of two disjoint chains and returns one with `F(result) == old(B(xs) ++ F(acc))`. The recursive call uses the saved tail after redirecting the first link; the helper's contract connects that local rewrite to the public order. Both observers terminate by descent through the owned tail. No mutable ghost history, arbitrary heap axiom or new runtime field is needed.
+
+The user owns `items` and the public FIFO laws. The helper's stronger contract and the points at which to open or repackage a chain are proof work, not new assumptions. In the hand proof those points were explicit: open the first node, save its tail, redirect the link, then package the node with its new suffix before the recursive call. Such hints must be checked against the actual owned resources and the representation's visibility. A public client cannot use them to inspect `Q`.
+
+*What the comparison checks.* The implementation job verifies both private observers, reversal and the public methods from arbitrary admitted states. A separate client job receives only the verified public contracts, `Q` and the opaque `items` signature; it sees no fields or observer equations. It pushes arbitrary `x,y`, pops `x`, pushes `z`, then obtains `y`, `z`, `Empty`. Equal values are allowed. The no-reversal program satisfies the weaker ownership and scalar-safety contract but fails the FIFO postcondition. With `1,2,2` the two compiled programs actually return different first values: `1` versus `2`.
+
+*Verdict.* Keep the existing arithmetic and permission core. Add a way to name a checked, heap-dependent abstract value; finite proof sequences plus total observers suffice for this queue. This is a result for sequential, exclusively owned chains, not for shared cyclic graphs or every data abstraction. The examples establish partial correctness, not executable termination or proof-search automation.
+
+*Replay.* `python3 experiments/expressiveness/replay.py`, with `cjc`, Java and Z3 on `PATH` and `VIPER_JAR` set to the ViperServer 26.08 jar. The `.cj` files show the source-level contract and proof annotations as comments. Cangjie 1.2.1 runs the programs; Silicon checks the paired hand translations, not those comments or an automatic FormalCangjie frontend.
+
 == Manual pipeline replay <pipeline-replay>
 
 *Scope.* Compiled `experiments/sanity/advance.cj` with Cangjie 1.2.1 in throwing mode. Its typed AST dump identifies `Cell.n: Int32`, the `advance` and `fromZero` declarations and the `while`. We transcribed the contracts, typed operations and call bindings by hand into `advance.vpr`; the source comments are not parsed contracts. The class constructor, callee and caller have concrete bodies. The entry point that prints test results is a runtime harness, not a verified method. Silicon `6b540aa4` with Z3 4.16.0 checked the IVL. No trusted external contract or user axiom is needed for this slice.
@@ -135,7 +165,6 @@ Preclassify edits as expected-valid, expected-invalid or outside the model. Repo
 
 *Other discriminating cases.*
 
-- A range filter performed three writes while its body ran once under wrapping conversion. Under throwing conversion it performed two writes, then raised `OverflowException` before any body entry. Only the test harness caught it. A translation that checks the narrowing cast or tracks writes only at the body mark misses real behavior.
 - A ghost method returned the caller's last half-permission to a field. Silicon rejected an assertion that the value was unchanged, despite the empty body. Retaining a fraction or proving an explicit equality with the old value verified. This is loss of proof information, not runtime mutation.
 - Two mutually recursive proof methods had contradictory normal-return guarantees. With termination enabled Silicon rejected a non-decreasing edge. In a deliberately invalid control configuration with the termination plugin off, it verified even the caller's `ensures false`. Erasing these calls would make that caller return. Separately, a terminating countdown with a legal base input of `-1` passed Silver's edge checks; this does not meet the proposed all-entries natural-measure rule.
 

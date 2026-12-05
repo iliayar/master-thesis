@@ -1,0 +1,49 @@
+// Hand lowering of the two source functions (not the runtime harness).
+// Throws must be ruled out. Literals are representable in their resolved types.
+method squareWide(value: Int) returns (square: Int)
+  requires 0 <= value && value <= 4294967295
+  ensures 0 <= square && square <= 18446744073709551615
+  ensures square == value * value
+{
+  assert 0 <= value && value <= 18446744073709551615 // UInt64(value)
+  var wide: Int := value
+  assert 0 <= wide * wide && wide * wide <= 18446744073709551615
+  square := wide * wide
+}
+
+method isqrt(x: Int) returns (root: Int)
+  requires 0 <= x && x <= 4294967295 // UInt32, not a user restriction
+  ensures 0 <= root && root <= 4294967295
+  ensures root * root <= x && x < (root + 1) * (root + 1)
+{
+  assert 0 <= x && x <= 18446744073709551615 // UInt64(x)
+  var target: Int := x
+  var lo: Int := 0
+  var hi: Int := 65536
+  assert 0 <= lo + 1 && lo + 1 <= 4294967295
+  var more: Bool := lo + 1 < hi
+  while (more)
+    // Source body-entry annotation. The saved guard is true only on entry.
+    invariant more ==> (0 <= lo && lo + 1 < hi && hi <= 65536 && lo * lo <= x && x < hi * hi)
+    // Exit obligations, checked on every false edge independently of the entry annotation.
+    invariant !more ==> (0 <= lo && hi == lo + 1 && hi <= 65536 && lo * lo <= x && x < hi * hi)
+  {
+    assert 0 <= lo + hi && lo + hi <= 4294967295 // UInt32 addition
+    var sum: Int := lo + hi
+    assert 2 != 0
+    var mid: Int := sum / 2 // operands are nonnegative, so this is truncation toward zero
+    assert 0 <= mid && mid <= 4294967295 // UInt32 division result
+    assert lo < mid && mid < hi
+    var square: Int
+    square := squareWide(mid)
+    if (square <= target) {
+      lo := mid
+    } else {
+      hi := mid
+    }
+    assert 0 <= lo + 1 && lo + 1 <= 4294967295 // next source test, including the last
+    more := lo + 1 < hi
+  }
+  // No narrowing conversion: endpoints and midpoint are UInt32 in the source.
+  root := lo
+}

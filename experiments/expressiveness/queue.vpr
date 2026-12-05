@@ -1,0 +1,121 @@
+// Hand lowering of queue.cj. End = null; Link carries a non-null Node.
+// Reply = (present,value); value is not observable in the Empty case.
+field front: Ref
+field back: Ref
+field tail: Ref
+field value: Int
+
+predicate owned(x: Ref) {
+  x != null ==> acc(x.value) && -2147483648 <= x.value && x.value <= 2147483647 &&
+                acc(x.tail) && owned(x.tail)
+}
+predicate queue(q: Ref) {
+  acc(q.front) && acc(q.back) && owned(q.front) && owned(q.back)
+}
+
+// Proposed model expressions: total, read-only and footprint-dependent.
+function forward(x: Ref): Seq[Int]
+  requires owned(x)
+  decreases owned(x)
+{ unfolding owned(x) in (x == null ? Seq[Int]() : Seq(x.value) ++ forward(x.tail)) }
+
+function backward(x: Ref): Seq[Int]
+  requires owned(x)
+  decreases owned(x)
+{ unfolding owned(x) in (x == null ? Seq[Int]() : backward(x.tail) ++ Seq(x.value)) }
+
+function items(q: Ref): Seq[Int]
+  requires queue(q)
+  decreases
+{ unfolding queue(q) in forward(q.front) ++ backward(q.back) }
+
+method makeQueue() returns (q: Ref)
+  ensures queue(q) && items(q) == Seq[Int]()
+{
+  q := new(front, back)
+  q.front := null
+  q.back := null
+  fold owned(null)
+  fold owned(null)
+  fold queue(q)
+}
+
+method push(q: Ref, v: Int)
+  requires queue(q) && -2147483648 <= v && v <= 2147483647
+  ensures queue(q) && items(q) == old(items(q)) ++ Seq(v)
+{
+  unfold queue(q)
+  var n: Ref
+  n := new(value, tail)
+  n.value := v
+  n.tail := q.back
+  fold owned(n)
+  q.back := n
+  fold queue(q)
+}
+
+method reverseOnto(xs: Ref, accList: Ref) returns (r: Ref)
+  requires owned(xs) && owned(accList)
+  ensures owned(r) && forward(r) == old(backward(xs) ++ forward(accList))
+{
+  if (xs == null) {
+    r := accList
+  } else {
+    unfold owned(xs)
+    var saved: Ref := xs.tail
+    xs.tail := accList
+    fold owned(xs)
+    r := reverseOnto(saved, xs)
+  }
+}
+
+method pop(q: Ref) returns (present: Bool, v: Int)
+  requires queue(q)
+  ensures queue(q)
+  ensures present ==> -2147483648 <= v && v <= 2147483647
+  ensures present == (|old(items(q))| > 0)
+  ensures present ==> v == old(items(q))[0] && items(q) == old(items(q))[1..]
+  ensures !present ==> items(q) == Seq[Int]()
+{
+  unfold queue(q)
+  if (q.front == null) {
+    var moved: Ref
+    fold owned(null)
+    moved := reverseOnto(q.back, null)
+    q.front := moved
+    q.back := null
+  }
+  if (q.front == null) {
+    present := false
+  } else {
+    var n: Ref := q.front
+    unfold owned(n)
+    q.front := n.tail
+    present := true
+    v := n.value
+  }
+  fold queue(q)
+}
+
+// A client uses no fields, predicates' bodies or model definitions.
+method fifoClient(x: Int, y: Int, z: Int)
+  requires -2147483648 <= x && x <= 2147483647
+  requires -2147483648 <= y && y <= 2147483647
+  requires -2147483648 <= z && z <= 2147483647
+{
+  var q: Ref
+  var ok: Bool
+  var v: Int
+  q := makeQueue()
+  push(q, x)
+  push(q, y)
+  ok, v := pop(q)
+  assert ok && v == x
+  push(q, z)
+  ok, v := pop(q)
+  assert ok && v == y
+  ok, v := pop(q)
+  assert ok && v == z
+  ok, v := pop(q)
+  assert !ok
+}
