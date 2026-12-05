@@ -1,0 +1,55 @@
+// Hand lowering, cangjie_runtime@1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef:
+// stdlib/libs/std/core/option.cj:11-24 (enum, no-argument getOrThrow), 132-139 (flatten).
+// Payload stands for an arbitrary T: no default value, operations, or axioms.
+domain Payload {}
+
+adt Option[T] {
+  Some(payload: T)
+  None()
+}
+
+// Both outer constructors are legal, including Some(None()). No heap predicate
+// or ghost state is needed: constructors and guarded selectors suffice.
+method flatten(x: Option[Option[Payload]]) returns (r: Option[Payload])
+  ensures x.isSome ==> r == x.payload
+  ensures x.isNone ==> r.isNone
+{
+  if (x.isSome) {
+    r := x.payload
+  } else {
+    r := None()
+  }
+}
+
+// Partial, normal-return contract only. The real None arm throws
+// NoneValueException; callers must prove presence, not ignore the exception.
+method getOrThrow(x: Option[Payload]) returns (r: Payload)
+  requires x.isSome
+  ensures r == x.payload
+{
+  if (x.isSome) {
+    r := x.payload
+  } else {
+    assert false // Safety obligation: the throwing arm is unreachable here.
+  }
+}
+
+// Proof-only client: the three constructor shapes exercise the contracts,
+// including the obligation at the getOrThrow call. No runtime ghost code.
+method optionCases(v: Payload)
+{
+  var outerNone: Option[Option[Payload]] := None()
+  var innerNone: Option[Payload] := None()
+  var r: Option[Payload]
+  var extracted: Payload
+  r := flatten(outerNone)
+  assert r.isNone
+  r := flatten(Some(innerNone))
+  assert r.isNone
+  r := flatten(Some(Some(v)))
+  extracted := getOrThrow(r)
+  assert extracted == v
+}
+
+// Negative control: replace `r := x.payload` in flatten's Some arm with
+// `r := None()`. For Some(Some(v)), this violates the first postcondition.

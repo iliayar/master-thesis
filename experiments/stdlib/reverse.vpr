@@ -1,0 +1,121 @@
+// Cangjie cangjie_runtime @ 1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef
+// stdlib/libs/std/collection/linked_list.cj:11-21,37-42,97-115,577-587.
+// Sequential, throwing Int64 build, normal return from a well-formed list.
+// For optional class references only: None = null; Some(n) = non-null n.
+// Item abstracts generic T, with no operations or axioms about its values.
+domain Item {}
+field item: Item
+field linkNext: Ref
+field linkPrev: Ref
+field owner: Ref
+field head: Ref
+field tail: Ref
+field size: Int
+field version: Int
+
+// Pure ghost lookup in the caller's entry-order witness, NOT LinkedList.nodeAt.
+function idOrNone(ids: Seq[Ref], i: Int): Ref
+  decreases
+{ 0 <= i && i < |ids| ? ids[i] : null }
+
+predicate ends(l: Ref, first: Ref, last: Ref, count: Int) {
+  acc(l.head) && acc(l.tail) && acc(l.size, 1/2) &&
+  l.head == first && l.tail == last && l.size == count &&
+  0 <= count && count <= 9223372036854775807
+}
+
+// Both segments use the SAME old sequence; no sequence reversal axiom or
+// unrolling bound. In suffix, [i, |ids|) is still linked in entry order.
+// In prefix, [0, i) is linked in reverse order. The opposite recursion
+// directions expose exactly the node transferred at each iteration.
+// Owning full link permissions at each position rules out duplicate IDs.
+// Neither predicate owns item; owner is read-only and stays equal to l.
+predicate suffix(l: Ref, ids: Seq[Ref], i: Int) {
+  0 <= i && i <= |ids| &&
+  (i < |ids| ==>
+    ids[i] != null && acc(ids[i].linkNext) && acc(ids[i].linkPrev) &&
+    acc(ids[i].owner, 1/2) && ids[i].owner == l &&
+    ids[i].linkNext == idOrNone(ids, i + 1) &&
+    ids[i].linkPrev == idOrNone(ids, i - 1) && suffix(l, ids, i + 1))
+}
+
+predicate prefix(l: Ref, ids: Seq[Ref], i: Int) {
+  0 <= i && i <= |ids| &&
+  (0 < i ==>
+    ids[i - 1] != null && acc(ids[i - 1].linkNext) && acc(ids[i - 1].linkPrev) &&
+    acc(ids[i - 1].owner, 1/2) && ids[i - 1].owner == l &&
+    ids[i - 1].linkNext == idOrNone(ids, i - 2) &&
+    ids[i - 1].linkPrev == idOrNone(ids, i) && prefix(l, ids, i - 1))
+}
+
+// LinkedListNode.reverse, lines 97-101. Mutant: store the *updated* linkPrev
+// rather than the saved one in linkNext. On the first node of a two-node
+// list this keeps its old successor instead of null: postcondition.violated.
+method reverseNode(n: Ref)
+  requires acc(n.linkPrev) && acc(n.linkNext)
+  ensures acc(n.linkPrev) && acc(n.linkNext)
+  ensures n.linkPrev == old(n.linkNext) && n.linkNext == old(n.linkPrev)
+{
+  var tmp: Ref := n.linkPrev
+  n.linkPrev := n.linkNext
+  n.linkNext := tmp
+}
+
+// ids is a user ghost argument (old node identities, not old element values).
+// ends and the two segments jointly specify swapped endpoints, unchanged size,
+// the same members and BOTH directions of traversal, also for lengths 0 and 1.
+method reverse(l: Ref, ids: Seq[Ref])
+  requires ends(l, idOrNone(ids, 0), idOrNone(ids, |ids| - 1), |ids|)
+  requires suffix(l, ids, 0)
+  requires acc(l.version) && -9223372036854775808 <= l.version && l.version < 9223372036854775807
+  ensures ends(l, idOrNone(ids, |ids| - 1), idOrNone(ids, 0), |ids|)
+  ensures prefix(l, ids, |ids|)
+  ensures acc(l.version) && l.version == old(l.version) + 1
+{
+  unfold ends(l, idOrNone(ids, 0), idOrNone(ids, |ids| - 1), |ids|)
+  assert -9223372036854775808 <= l.version + 1 && l.version + 1 <= 9223372036854775807
+  l.version := l.version + 1
+  var node: Ref := l.head
+  var i: Int := 0 // ghost progress in entry order; erased, NOT an Int64 operation
+  fold prefix(l, ids, 0)
+  while (node != null)
+    invariant l != null && 0 <= i && i <= |ids|
+    invariant node == idOrNone(ids, i)
+    invariant suffix(l, ids, i) && prefix(l, ids, i)
+  {
+    unfold suffix(l, ids, i)
+    assert i < |ids| && node == ids[i]
+    var n: Ref := node
+    // Inline n.next and its checkNodeState (37-42,103-107). The throw is
+    // outside this safety theorem; prove it unreachable, do not erase it.
+    if (n.owner == null) { assert false }
+    node := n.linkNext
+    reverseNode(n)
+    fold prefix(l, ids, i + 1)
+    i := i + 1
+  }
+  unfold suffix(l, ids, i)
+  assert i == |ids| // nonempty suffix would have had a non-null current node
+  var tmp: Ref := l.head
+  l.head := l.tail
+  l.tail := tmp
+  fold ends(l, idOrNone(ids, |ids| - 1), idOrNone(ids, 0), |ids|)
+}
+
+// Frame witness for an arbitrary member. The call cannot even read item:
+// the client keeps that permission, and obtains exact payload equality, not
+// just an intact multiset. No snapshots of generic payloads in the loop.
+method payloadFrame(l: Ref, ids: Seq[Ref], k: Int)
+  requires ends(l, idOrNone(ids, 0), idOrNone(ids, |ids| - 1), |ids|)
+  requires suffix(l, ids, 0)
+  requires acc(l.version) && -9223372036854775808 <= l.version && l.version < 9223372036854775807
+  requires 0 <= k && k < |ids| && acc(ids[k].item)
+  ensures acc(ids[k].item) && ids[k].item == old(ids[k].item)
+{
+  reverse(l, ids)
+}
+
+// Beyond a read-only model expression and a boolean invariant: an erased
+// sequence parameter and local cursor, recursive *resource*-valued predicates
+// indexed by ghost state, and fold/unfold at the moving ownership boundary.
+// No mutable ghost fields, quantified heap permissions, or proof axioms.
