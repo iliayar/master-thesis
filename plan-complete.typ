@@ -49,7 +49,45 @@ Keep `@Requires`, `@Ensures`, `@Assert`, `old`, `result` and explicit `acc` perm
 
 - *Add — abstract state in method contracts.* A base type may name an opaque `@Predicate` in a method contract. Each concrete class supplies its representation and proves its methods meet that contract. A factory can bind ghost parameters of the base contract to state which behavior its result guarantees. A caller uses that guarantee, not a stronger contract hidden in an override. Copying a reference does not copy permissions.
 
-  Example: `read()` on a buffer with contents `[x] ++ rest` returns `x` and leaves `rest`. A caller using another reference to the same buffer now reads from `rest`. Neither caller needs the buffer layout.
+  *Example — `Option<T>`.* `Some(T)` and `None` are enum constructors; neither needs a contract. Annotate the operations that inspect them. For the standard `getOrThrow()` body:
+
+  ```cj
+  @Given[x: T]
+  @Requires[this == Some(x)]
+  @Ensures[result == x]
+  public func getOrThrow(): T
+  ```
+
+  Matching `Some(v)` binds `v` to the stored value; `None` cannot satisfy the precondition. Here `==` is logical value equality, not a call to `T`'s equality operator. Returning a reference gives no new permission to its fields.
+
+  *Example — `Iterator<T>.next()`.* In the pinned SDK `Iterable<T>` is an interface and `Iterator<T>` is an abstract class. Annotate the abstract method at its declaration. Let `S` denote the library's ghost state type, `state` its ownership predicate, and `step` its declared relation on entry state, return value and exit state:
+
+  ```cj
+  @Given[s: S]
+  @Requires[state(s)]
+  @Ensures[exists s1: S :: state(s1) && step(s, result, s1)]
+  public func next(): Option<T>
+  ```
+
+  No transition is built in. For a fixed finite sequence, a user can write both branches directly on an interface:
+
+  ```cj
+  public interface SnapshotIterator<T> {
+      @Predicate
+      func remaining(xs: Seq<T>)
+
+      @Given[xs: Seq<T>]
+      @Requires[remaining(xs)]
+      @Ensures[if (xs.size == 0) {
+          result == None && remaining(xs)
+      } else {
+          result == Some(xs[0]) && remaining(xs[1..xs.size])
+      }]
+      func next(): Option<T>
+  }
+  ```
+
+  The factory establishes `remaining(xs)`; each implementation defines it over its own storage and proves `next()` against the contract. From `remaining([a, b])`, a caller gets `Some(a)` and `remaining([b])`; a call through an alias then gets `Some(b)`. Only the finite-sequence contract above promises repeated `None` after exhaustion.
 
 == Translation from Cangjie to FormalCangjie
 

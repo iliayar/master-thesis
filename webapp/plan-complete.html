@@ -50,7 +50,32 @@ func reverseInPlace(): Unit</code></pre>
           </li>
           <li>
             <p><strong>Add — abstract state in method contracts.</strong> A base type may name an opaque <code>@Predicate</code> in a method contract. Each concrete class supplies its representation and proves its methods meet that contract. A factory can bind ghost parameters of the base contract to state which behavior its result guarantees. A caller uses that guarantee, not a stronger contract hidden in an override. Copying a reference does not copy permissions.</p>
-            <p>Example: <code>read()</code> on a buffer with contents <code>[x] ++ rest</code> returns <code>x</code> and leaves <code>rest</code>. A caller using another reference to the same buffer now reads from <code>rest</code>. Neither caller needs the buffer layout.</p>
+            <p><strong>Example — <code>Option&lt;T></code>.</strong> <code>Some(T)</code> and <code>None</code> are enum constructors; neither needs a contract. Annotate the operations that inspect them. For the standard <code>getOrThrow()</code> body:</p>
+            <pre><code data-lang="cj">@Given[x: T]
+@Requires[this == Some(x)]
+@Ensures[result == x]
+public func getOrThrow(): T</code></pre>
+            <p>Matching <code>Some(v)</code> binds <code>v</code> to the stored value; <code>None</code> cannot satisfy the precondition. Here <code>==</code> is logical value equality, not a call to <code>T</code>’s equality operator. Returning a reference gives no new permission to its fields.</p>
+            <p><strong>Example — <code>Iterator&lt;T>.next()</code>.</strong> In the pinned SDK <code>Iterable&lt;T></code> is an interface and <code>Iterator&lt;T></code> is an abstract class. Annotate the abstract method at its declaration. Let <code>S</code> denote the library’s ghost state type, <code>state</code> its ownership predicate, and <code>step</code> its declared relation on entry state, return value and exit state:</p>
+            <pre><code data-lang="cj">@Given[s: S]
+@Requires[state(s)]
+@Ensures[exists s1: S :: state(s1) &amp;&amp; step(s, result, s1)]
+public func next(): Option&lt;T></code></pre>
+            <p>No transition is built in. For a fixed finite sequence, a user can write both branches directly on an interface:</p>
+            <pre><code data-lang="cj">public interface SnapshotIterator&lt;T> {
+    @Predicate
+    func remaining(xs: Seq&lt;T>)
+
+    @Given[xs: Seq&lt;T>]
+    @Requires[remaining(xs)]
+    @Ensures[if (xs.size == 0) {
+        result == None &amp;&amp; remaining(xs)
+    } else {
+        result == Some(xs[0]) &amp;&amp; remaining(xs[1..xs.size])
+    }]
+    func next(): Option&lt;T>
+}</code></pre>
+            <p>The factory establishes <code>remaining(xs)</code>; each implementation defines it over its own storage and proves <code>next()</code> against the contract. From <code>remaining([a, b])</code>, a caller gets <code>Some(a)</code> and <code>remaining([b])</code>; a call through an alias then gets <code>Some(b)</code>. Only the finite-sequence contract above promises repeated <code>None</code> after exhaustion.</p>
           </li>
         </ul>
         <h2>Translation from Cangjie to FormalCangjie</h2>
