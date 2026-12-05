@@ -32,14 +32,14 @@
     the predicate, not its expansion; implementations must not strengthen
     interface preconditions.
 
-    *Opacity does not grant permissions.* Holding `acc(this.child)` protects
-    the reference slot, not `this.child.n`. Returning the reference neither
-    transfers permission to `n` nor prevents writes by an alias that already
-    has it. Are invariant reads limited to private receiver fields and their
-    by-value components, or may they follow references when the invariant
-    explicitly carries permission for each mutable location read? In either
-    case a read needs permission under R2.3. Adding the declared invariant
-    to a method contract must not silently add missing `acc` to its body.
+    *Deep permissions accepted.* The receiver-only restriction was not
+    selected. The invariant may package permissions reached through a private
+    reference, subject to the field visibility rules above. For example, to
+    read `this.child.n`, it needs read access to both the `child` slot and
+    `n` on that child. `acc(this.child)` alone supplies only the first.
+    R2.3 rules out adding the second implicitly. Opacity hides those
+    resources from clients; folding checks that they are available. Returning
+    the child reference alone does not give the caller permission to write `n`.
 
     The #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[comparison and checked callback example]
     illustrate these alternatives. The independent `for` question remains:
