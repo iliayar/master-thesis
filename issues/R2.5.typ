@@ -17,32 +17,23 @@
       `unfold`/`fold` permits more programs at the cost of more annotations.
   ]
   #followup[
-    *Accepted:* constructors establish the invariant on normal return; public
-    instance methods require and preserve it. It need not hold after each
-    assignment. A private helper has no automatic invariant assumption; a
-    callback into a public method, even through an alias, must meet its
-    precondition. Public fields are excluded from the invariant, not from
-    the language. This rule does not require getters or setters.
+    *Class invariants resolved.* A constructor establishes the first folded
+    instance on normal return. A public instance method receives it through
+    its precondition, unfolds it on entry and restores it for its postcondition.
+    A callback, even through an alias, must meet the same public precondition.
+    The invariant need not hold after each assignment.
 
-    *Who may open it is settled; when they can do so is not.* Clients may
-    pass the opaque predicate but cannot unfold it. The declaring class may
-    unfold it in implementation proofs, whether human- or agent-written.
-    Public and interface contracts expose the predicate, not its expansion;
-    implementations must not strengthen interface preconditions.
+    Requiring a folded instance at every private call was not selected.
+    A private helper passed just `acc(this.f)` uses that permission directly:
+    it neither assumes the invariant nor automatically unfolds it a second time.
+    Clients may pass the opaque predicate but cannot open it; this boundary
+    applies equally to human and agent proofs. Interface implementations
+    cannot strengthen interface preconditions.
 
-    “In the beginning of each class method” includes a private helper whose
-    caller has already unfolded the invariant and passed just `acc(this.f)`.
-    There is no folded instance to unfold again. Should entry unfolding apply
-    only when the method receives the predicate? Recommended: such a helper
-    uses its field permission directly; a method receiving the predicate can
-    unfold it and must fold it again before a call or return that requires it.
-    Alternatively, require the folded predicate even at private calls; then
-    helpers cannot be called while it is broken. Neither policy gives a fresh
-    constructor an invariant to unfold: it establishes the first instance.
-
-    *Deep permissions accepted.* The receiver-only restriction was not
+    Public fields are excluded from invariants, not from the language; getters
+    and setters are not required. The receiver-only restriction was not
     selected. The invariant may package permissions reached through a private
-    reference, subject to the field visibility rules above. For example, to
+    reference, subject to those visibility rules. For example, to
     read `this.child.n`, it needs read access to both the `child` slot and
     `n` on that child. `acc(this.child)` alone supplies only the first.
     R2.3 rules out adding the second implicitly. Opacity hides those
@@ -50,9 +41,9 @@
     the child reference alone does not give the caller permission to write `n`.
 
     The #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[comparison and checked callback example]
-    illustrate these alternatives. The independent `for` question remains:
-    what can the invariant refer to before the first iteration and on exit,
-    when there is no current element?
+    illustrate these alternatives. *Only the `for` question remains:* what
+    may the source invariant refer to at the loop head, including before the
+    first iteration and on exit when there is no current element?
   ]
   #answer[]
 ]

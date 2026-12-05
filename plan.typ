@@ -229,7 +229,7 @@ for user contracts:
   #related("R2.5")[Class invariant is guarantee to be _opaque_ to user by
   FormalCangjie, so it can contain deep permissions for private field
   reference's fields without exposing it to user. The invariants are unfolded
-  in the beginning of each class method.]
+  in the beginning of each public class method.]
 - #related("R2.7")[lemmas are written as functions with pre- and post-condition using `@Lemma`.
   Lemmas are always checked for termination in Viper, so the Viper's
   `decreases` counterpart `@Decreases` should be used. Unlike Viper's
@@ -283,10 +283,9 @@ for user contracts:
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [
-  Constructors establish the invariant; public methods require and preserve
-  it. The client-opaque invariant may carry explicit deep permissions through
-  private references. Entry unfolding needs a held predicate, which private
-  helpers need not receive. The meaning of source `for` invariants remains open.
+  Class rules settled: constructors establish the opaque predicate; public
+  instance methods unfold it on entry and restore it on return. Only the
+  scope and evaluation points of source `for` invariants remain open.
 ])
 
 #external-issue("R2.6", kind: "hole", summary: [
