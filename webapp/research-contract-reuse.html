@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2eb">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>When can an unchanged caller keep its proof? · Thesis</title>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to findings</a>
+  <header class="masthead">
+    <div><p class="eyebrow">THESIS / RESEARCH / R1.2</p><h1>When can an unchanged caller keep its proof?</h1><p class="subtitle">What an old proof assumes about a call, and how to check those assumptions after an edit.</p></div>
+    <a class="button button-quiet" href="/research.html">All research</a>
+  </header>
+  <nav class="tabs research-nav" aria-label="Workspace">
+    <a class="tab" href="/">Workspace</a>
+    <a class="tab active" href="/research.html">Research</a>
+  </nav>
+  <main id="main-content" class="research-main" tabindex="-1">
+    <article class="research-article">
+      <header class="research-intro">
+        <p class="eyebrow">R1.2 · COMPLETE PROPOSAL · DESIGN, NOT AN IMPLEMENTATION RESULT</p>
+        <h2>Keep the old call rule only if the replacement still implements it.</h2>
+        <p>A proof of a caller that used only a callee's contract remains a proof <em>under that contract</em>. It need not mention the callee's body. To use it for the edited program, establish that the current callee still supplies everything the old proof could assume, including the heap it had permission to keep. Otherwise recheck the caller. Keeping its invariant text for that recheck is useful, but is not keeping its verified result.</p>
+        <p>This note supports the <a href="/plan-complete.html">separate complete thesis proposal</a>. It does not change the original plan or close its review issue.</p>
+      </header>
+      <nav class="research-contents" aria-label="Design questions">
+        <ol>
+          <li><a href="#substitution">Which direction must the guarantees go?</a></li>
+          <li><a href="#frame">What can fail even with the same result?</a></li>
+          <li><a href="#precedents">What have incremental verifiers actually reused?</a></li>
+          <li><a href="#rule">What would count as evidence in FormalCangjie?</a></li>
+          <li><a href="#fallback">When is rechecking cheaper or necessary?</a></li>
+        </ol>
+      </nav>
+      <section id="substitution">
+        <h2>The caller gets to use the old contract</h2>
+        <p><a href="https://doi.org/10.1145/2766446">Leavens and Naumann, <em>Behavioral Subtyping, Specification Inheritance, and Modular Reasoning</em></a>, justify reasoning about a dynamically dispatched call using the specification of the receiver's static type. Their model has sequential mutable objects, references and exceptions. The transferable idea is substitutability: an implementation selected at run time must satisfy the specification used by the client. A later source revision is not a subtype; the paper does not establish a cache rule for revisions. <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini (§3)</a> provides a concrete precedent for generating additional Viper methods to check behavioral subtyping, separately from checking each method body.</p>
+        <p>For a normal-returning, pure interface let <code>P</code> constrain the entry state <code>s</code> and <code>Q</code> constrain <code>s</code>, the exit state <code>t</code>, and the result <code>r</code>. On every old legal input, the new call must be legal; every new outcome on such an input must be an old permitted outcome:</p>
+        <pre><code>Pold(s) ⇒ Pnew(s)
+Pold(s) ∧ Qnew(s, t, r) ⇒ Qold(s, t, r)</code></pre>
+        <p>The second check is restricted to the old input domain. For example, widening an argument from positive to nonnegative need not promise anything from the old contract at zero. In the opposite direction, changing <code>x ≥ 0</code> to <code>x &gt; 0</code> excludes the witness <code>x = 0</code>. That refutes substitution for <em>all</em> old clients; a particular caller that proves <code>x = 3</code> may still verify unchanged. Stronger guarantees do not compensate for an illegal call.</p>
+      </section>
+      <section id="frame">
+        <h2>A returned permission does not restore an old value</h2>
+        <p>In <a href="https://viper.ethz.ch/tutorial/permissions-inhale-exhale.html">Viper's modular call rule</a>, a caller checks the precondition and gives up its permissions, then gains the postcondition's permissions and may assume its facts. Permissions the caller retains can <a href="https://viper.ethz.ch/tutorial/permissions-exclusive.html">frame heap values across a call</a>: another method cannot write a field without full permission. Specifications must also be <a href="https://viper.ethz.ch/tutorial/permissions-self-framing.html">self-framing</a>: a heap read in an assertion needs access, not just a syntactically valid Boolean expression.</p>
+        <p>Consider this pair of specifications for <code>stamp(c)</code>. Both ensure the same result and return every permission they took. The old call does not touch <code>tag</code>; the new one can write it. Here <code>acc</code> denotes full field permission.</p>
+        <pre><code>old: requires acc(c.value)
+     ensures  acc(c.value) &amp;&amp; result == 0
+new: requires acc(c.value) &amp;&amp; acc(c.tag)
+     ensures  acc(c.value) &amp;&amp; acc(c.tag) &amp;&amp; result == 0</code></pre>
+        <p>An old caller owning only <code>value</code> cannot even make the new call. A caller owning both fields can call, but if it sets <code>c.tag := 7</code>, calls <code>stamp(c)</code>, then asserts <code>c.tag == 7</code>, its proof no longer follows. The new specification allows a body that sets the tag to zero. Returning the tag permission lets the caller read it, not recover its old value. Even adding <code>c.tag == old(c.tag)</code> would repair only the second problem. Conversely, dropping a promised output permission can break a later write with no change to the result. Footprints refer to <em>locations</em>: two distinct variable names are not evidence that their references do not alias.</p>
+      </section>
+      <section id="precedents">
+        <h2>Result reuse, conditional validation, and hint replay</h2>
+        <p><strong>Identical task.</strong> In <a href="https://pm.inf.ethz.ch/publications/LeinoWuestholz2015.pdf">Leino and Wüstholz, <em>Fine-grained Caching of Verification Results</em> (§§2–4)</a>, Boogie distinguishes the procedure declaration from its implementation. It combines an entity checksum with its dependencies' checksums. For a modular procedure call, changing only the callee body need not affect the caller's task. Changing the definition of a function used in the contract can affect callers even when the procedure text is unchanged.</p>
+        <p><strong>Changed task.</strong> Their finer algorithm instruments the <em>current</em> Boogie program. For changed calls it can track whether the old postcondition still holds and whether newly modifiable globals retained their values. Cached successful checks are conditional on the relevant assumptions; the solver checks the remaining cases. If old dependencies can no longer be expressed safely, the algorithm declines that reuse. This is more precise than invalidating every caller, but it is not permission-aware compatibility checking for arbitrary Viper contracts.</p>
+        <p><strong>Changed goal, same hint.</strong> <a href="https://doi.org/10.1007/978-3-642-54108-7_10">Bobot et al., <em>Preserving User Proofs across Specification Changes</em></a>, use goal shapes to match old proof attempts to new Why3 obligations. A similar goal is a destination for an attempt, not a proof of the new goal. The <a href="https://why3.org/doc/manpages.html#the-replay-command">Why3 replay manual</a> distinguishes reproducing recorded results from proving all goals. Likewise a suggested invariant, lemma application or prover script counts only after checking it against current obligations. See also <a href="/research-r1-11.html#proof-reuse">the R1.11 distinction between reuse and regeneration</a>.</p>
+      </section>
+      <section id="rule">
+        <h2>Proposed check: an old interface around a new modular call</h2>
+        <ol>
+          <li><strong>Identify the task, not the method name.</strong> Regenerate and resolve the current source, including user-owned requirements. Record the caller's typed body, proof annotations, contract, generated obligations, bound call targets and visible specifications. Include the transitive definitions it can unfold, field/predicate encodings, domain axioms, imports and trusted contracts. An inlined body is a dependency; a genuinely hidden modular body is not. A hash indexes these inputs; it is not a test of logical equivalence.</li>
+          <li><strong>Identify the verification environment.</strong> Pin the source semantics (e.g. overflow mode), translator and prelude, Silver/plugins, verification backend, solver builds and options, including enabled checks and resource policy. Keep evidence of which obligations completed successfully and under which explicit trust assumptions. A changed global axiom, a skipped check or a different dispatch target is not an unchanged task. A cache entry from an untrusted source is not proof evidence. Conservatively invalidate entries on an environment mismatch; a shorter time limit alone does not logically falsify an earlier proof.</li>
+          <li><strong>Try an exact match first.</strong> With the same task and complete dependency and environment records, reuse its earlier success. A body-only edit still requires the new callee implementation to verify against its export before reporting the program verified. A trusted external export stays a named assumption, not a verified body.</li>
+          <li><strong>Otherwise try one compatibility check per changed export.</strong> For a conservative fragment, require the same binding, types, permission transfers (including fractions), possible effects and exit kinds, and meanings of all referenced model definitions. Allow changes to pure constraints. Generate a verification-only method with the <em>old</em> pre/postcondition whose body forwards the original receiver and arguments to the <em>new specification</em> and returns its result, with no executable fixups or new assumptions. The ordinary Viper checks establish the new precondition from the old one and re-establish the old postcondition from the new call and the retained frame. Both contracts' <code>old</code> refer to the same entry heap. Separately verify the new implementation against the new contract.</li>
+          <li><strong>Retain only the old view.</strong> Bind the successful check to the precise pair of interfaces and dependency versions. The old caller proof and this check together justify the current call; they are not a claim that the solver ran on the new caller. Do this for every changed dependency the proof used as a modular call. Check interface implementations against the interface actually used at dispatch. Do not retain a caller whose own obligation changed, or whose proof saw more than the old view.</li>
+        </ol>
+        <p><strong>Limit of the claim.</strong> The simple wrapper above establishes partial correctness for the supported sequential, normally returning fragment. A normal postcondition says nothing if the replacement diverges or exits exceptionally. If termination is promised, its separate obligations must remain valid; if exits or effect models change or cannot be expressed, decline reuse. Do not extrapolate this check to changed quantified footprints, invariant representations, pure function definitions, concurrency, callback protocols, or unmodelled native effects. Equal footprint syntax with a changed predicate definition is not equality of resources. These restrictions deliberately miss some valid substitutions.</p>
+      </section>
+      <section id="fallback">
+        <h2>An inconclusive check is a cache miss, not a broken client</h2>
+        <p>A concrete violating old input or allowed new outcome can refute universal compatibility. An unsupported change, incomplete dependency record, solver <em>unknown</em> or timeout cannot. In either case discard the retention path for the affected proof, regenerate the caller's obligations against the new interface and try its old hints there. Recheck dependents whose proof inputs have changed, stopping at still-valid modular interfaces; if dependencies cannot be bounded reliably, do a clean recheck. Report a current goal still unknown or timed out as <em>unverified</em>, with the failing obligation or limit. Never silently weaken the caller's requirement or give the agent authority to edit a user contract.</p>
+        <p><strong>Cost to measure.</strong> One successful wrapper can replace many caller checks when an export has many clients. With one cheap caller, a hard quantified bridge or frequent environment changes, computing dependencies and trying a bridge before falling back may cost more than checking from scratch. In eight recorded Dafny IDE sessions, Leino and Wüstholz report a mean 17% speed improvement for fine-grained over basic caching; theirs was an instrumented Boogie algorithm, not this proposal. Compare clean verification, exact dependency caching, and caching plus the compatibility check on the same edits and budgets. Count solver time including failed bridges, callers rechecked, hints that needed editing, and open goals separately. A retained result and a caller that reverified without a human edit are different successes.</p>
+      </section>
+    </article>
+  </main>
+  <footer class="site-footer"><span>Research notes · R1.2</span><a href="/plan-complete.html">Read the complete proposal</a></footer>
+</body>
+</html>

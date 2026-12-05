@@ -93,6 +93,12 @@ class ReviewServerTests(unittest.TestCase):
         with response:
             return response.status, json.loads(response.read())
 
+    def test_published_proposal_and_research_are_static_pages(self):
+        for route in ("/plan-complete.html", "/research-contract-reuse.html", "/research-loop-entry.html"):
+            with self.subTest(route=route), self.client.open(self.base + route, timeout=5) as response:
+                self.assertEqual(response.headers.get_content_type(), "text/html")
+                self.assertEqual(response.read(), Path(__file__).with_name(route[1:]).read_bytes())
+
     def test_cross_origin_writes_are_rejected(self):
         status, file = self.request("/api/file?path=plan.typ")
         self.assertEqual(status, 200)
@@ -112,7 +118,7 @@ class ReviewServerTests(unittest.TestCase):
         self.assertEqual((self.root / "plan.typ").read_text(), "External revision\n")
 
     def test_paths_outside_the_editable_workspace_are_denied(self):
-        for path in ("../plan.typ", "AGENTS.md", "issues/../../plan.typ"):
+        for path in ("../plan.typ", "plan-complete.typ", "AGENTS.md", "issues/../../plan.typ"):
             with self.subTest(path=path):
                 status, _ = self.request("/api/file?path=" + urllib.parse.quote(path, safe=""))
                 self.assertIn(status, (400, 403, 404))
@@ -268,6 +274,8 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/research-r1-11.html", None), ("/research-r1-12.html", None),
                             ("/research-proof-constructs.html", None), ("/research-termination.html", None),
                             ("/research-overflow.html", None),
+                            ("/plan-complete.html", None), ("/research-contract-reuse.html", None),
+                            ("/research-loop-entry.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
                             ("/api/file?path=plan.typ", None),
                             ("/api/file", {"path": "plan.typ", "content": "changed", "version": "0" * 64}),

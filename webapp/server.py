@@ -28,10 +28,13 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/style.css": "style.css", "/typst-editor.js": "typst-editor.js",
           "/typst-editor.css": "typst-editor.css", "/manifest.webmanifest": "manifest.webmanifest",
           "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png",
+          "/plan-complete.html": "plan-complete.html",
           "/research.html": "research.html",
           "/research-proof-constructs.html": "research-proof-constructs.html",
           "/research-termination.html": "research-termination.html",
           "/research-overflow.html": "research-overflow.html",
+          "/research-contract-reuse.html": "research-contract-reuse.html",
+          "/research-loop-entry.html": "research-loop-entry.html",
           "/research-r1-11.html": "research-r1-11.html",
           "/research-r1-12.html": "research-r1-12.html"}
 
