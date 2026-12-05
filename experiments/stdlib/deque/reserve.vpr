@@ -1,0 +1,124 @@
+// std/collection/array_deque.cj @ 1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef
+// Sequential, normal returns. The encapsulated backing array is represented by
+// its sequence of slots: no exposed aliases, allocation identity, concurrency,
+// allocation failure or element finalizers. Item is uninterpreted (no equality
+// assumptions, even for zero); copying a slot does not inspect its payload.
+domain Item {}
+function zero(): Item
+
+// Trusted successful Array<T>(cap, repeat: zeroValue<T>()).
+method allocate(cap: Int) returns (buf: Seq[Item])
+  requires 0 <= cap && cap <= 9223372036854775807
+  ensures |buf| == cap
+  ensures forall i: Int :: {buf[i]} 0 <= i && i < cap ==> buf[i] == zero()
+
+// Trusted meaning of Array.copyTo for distinct allocations: splice a snapshot
+// of the source range into the destination. The three bounds are obligations
+// on each call; the element-wise summary is PROVED from the splice, not an
+// assumption about a deque, its logical order, or the particular offsets used.
+method copy(src: Seq[Item], dst: Seq[Item], ss: Int, ds: Int, n: Int) returns (out: Seq[Item])
+  requires 0 <= n && 0 <= ss && ss + n <= |src| && 0 <= ds && ds + n <= |dst|
+  ensures |out| == |dst|
+  ensures forall k: Int :: {out[k]} 0 <= k && k < |dst| ==>
+    out[k] == (ds <= k && k < ds + n ? src[ss + (k - ds)] : dst[k])
+{
+  out := (dst[..ds] ++ src[ss..][..n]) ++ dst[ds + n..]
+}
+
+function ring(cap: Int, h: Int, t: Int): Bool
+  decreases
+{ 0 < cap && cap <= 9223372036854775807 && 0 <= h && h < cap && 0 <= t && t < cap }
+
+// Lines 44-50. Public rings with equal cursors are EMPTY. A caller of grow
+// may instead pass full=true at the private instant after filling the last slot.
+function count(cap: Int, h: Int, t: Int): Int
+  decreases
+{ h > t ? cap - h + t : t - h }
+
+function grownCapacity(cap: Int, minimum: Int): Int
+  decreases
+{ cap + cap / 2 < minimum ? minimum : cap + cap / 2 }
+
+function nextVersion(v: Int): Int
+  decreases
+{ v == 9223372036854775807 ? -9223372036854775808 : v + 1 }
+
+// Abstraction: logical sequence of length n, with element i stored at
+// slot(cap,head,i). The index uses a subtraction at the wrap point instead
+// of modulo. This is ghost mathematical arithmetic, not an extra Int64 sum.
+function slot(cap: Int, h: Int, i: Int): Int
+  decreases
+{ i < cap - h ? h + i : i - (cap - h) }
+
+// With the separately established size, this is extensional equality of the
+// COMPLETE element sequences, not a head/tail sample or multiset equality.
+function sameOrder(a: Seq[Item], ah: Int, b: Seq[Item], bh: Int, n: Int): Bool
+  requires 0 <= ah && ah < |a| && 0 <= bh && bh < |b|
+  requires 0 <= n && n <= |a| && n <= |b|
+  decreases
+{ forall i: Int :: {b[slot(|b|, bh, i)]} 0 <= i && i < n ==>
+    b[slot(|b|, bh, i)] == a[slot(|a|, ah, i)] }
+
+// Lines 149-172. minimum > old capacity holds for both real call sites. In
+// full mode, equal cursors describe exactly |oldBuf| elements starting at h,
+// including h == t == 0. No _version change in grow (not a returned field).
+method grow(oldBuf: Seq[Item], h: Int, t: Int, minimum: Int, full: Bool)
+    returns (buf: Seq[Item], nh: Int, nt: Int)
+  requires ring(|oldBuf|, h, t) && (full ==> h == t)
+  requires |oldBuf| < minimum && minimum <= 9223372036854775807
+  requires |oldBuf| + |oldBuf| / 2 <= 9223372036854775807
+  ensures |buf| == grownCapacity(|oldBuf|, minimum) && |buf| >= minimum
+  ensures nh == 0 && nt == (full ? |oldBuf| : count(|oldBuf|, h, t))
+  ensures ring(|buf|, nh, nt)
+  ensures sameOrder(oldBuf, h, buf, nh, nt)
+{
+  var cap: Int := |oldBuf|
+  var newCap: Int := cap + cap / 2 // nonnegative signed right shift by one
+  if (newCap < minimum) { newCap := minimum }
+  buf := allocate(newCap)
+  var newSize: Int := full ? cap : count(cap, h, t)
+  if (h < t) {
+    // CONTIGUOUS_COPY
+  } else {
+    if (newSize != 0) {
+      var suffixLen: Int := cap - h
+      buf := copy(oldBuf, buf, h, 0, suffixLen)
+      buf := copy(oldBuf, buf, 0, suffixLen, t)
+    }
+  }
+  nh := 0
+  nt := newSize
+  assert sameOrder(oldBuf, h, buf, nh, nt) // PRESERVATION
+}
+
+// Lines 201-208,215-218. additional is signed, including negative requests;
+// require representability of arithmetic in the throwing build only when it
+// actually executes. The increment itself is explicitly @OverflowWrapping.
+method reserve(oldBuf: Seq[Item], h: Int, t: Int, v: Int, additional: Int)
+    returns (buf: Seq[Item], nh: Int, nt: Int, version: Int)
+  requires ring(|oldBuf|, h, t)
+  requires -9223372036854775808 <= additional && additional <= 9223372036854775807
+  requires -9223372036854775808 <= v && v <= 9223372036854775807
+  requires additional > |oldBuf| - count(|oldBuf|, h, t) ==>
+    count(|oldBuf|, h, t) + additional <= 9223372036854775807 &&
+    |oldBuf| + |oldBuf| / 2 <= 9223372036854775807
+  ensures ring(|buf|, nh, nt) && count(|buf|, nh, nt) == count(|oldBuf|, h, t)
+  ensures sameOrder(oldBuf, h, buf, nh, count(|oldBuf|, h, t))
+  ensures additional <= |oldBuf| - count(|oldBuf|, h, t) ==>
+    buf == oldBuf && nh == h && nt == t && version == v
+  ensures additional > |oldBuf| - count(|oldBuf|, h, t) ==>
+    nh == 0 && |buf| == grownCapacity(|oldBuf|, count(|oldBuf|, h, t) + additional) &&
+    |buf| - count(|buf|, nh, nt) >= additional && version == nextVersion(v)
+{
+  var n: Int := count(|oldBuf|, h, t)
+  var free: Int := |oldBuf| - n
+  if (additional <= free) {
+    buf := oldBuf
+    nh := h
+    nt := t
+    version := v
+  } else {
+    buf, nh, nt := grow(oldBuf, h, t, n + additional, false)
+    version := nextVersion(v)
+  }
+}
