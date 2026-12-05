@@ -1,0 +1,29 @@
+field value: Int
+
+method borrow(x: Ref)
+  requires acc(x.value, 1/2)
+  decreases
+  ensures acc(x.value, 1/2)
+{}
+
+method borrowUnchanged(x: Ref)
+  requires acc(x.value, 1/2)
+  decreases
+  ensures acc(x.value, 1/2) && x.value == old(x.value)
+{}
+
+method retainsHalf(x: Ref)
+  requires acc(x.value)
+{
+  var before: Int := x.value
+  borrow(x)
+  assert x.value == before
+}
+
+method lendsLastHalf(x: Ref)
+  requires acc(x.value, 1/2)
+{
+  var before: Int := x.value
+  borrowUnchanged(x)
+  assert x.value == before
+}

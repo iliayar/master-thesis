@@ -1,0 +1,10 @@
+import "ghost-borrow-ok.vpr"
+
+method losesValue(x: Ref)
+  requires acc(x.value, 1/2)
+{
+  var before: Int := x.value
+  borrow(x)
+  assert acc(x.value, 1/2)  // Permission was returned.
+  assert x.value == before  // Value was not promised; should fail here only.
+}

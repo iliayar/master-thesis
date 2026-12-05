@@ -1,0 +1,37 @@
+// Hand lowering of advance.cj. The driver varies the candidate and call view.
+field Cell_n: Int
+
+method makeCell(n: Int) returns (c: Ref)
+  requires -2147483648 <= n && n <= 2147483647
+  ensures acc(c.Cell_n) && c.Cell_n == n
+{
+  c := new(Cell_n)
+  c.Cell_n := n
+}
+
+method advance(c: Ref, limit: Int)
+  requires -2147483648 <= limit && limit <= 2147483647
+  requires acc(c.Cell_n) && 0 <= c.Cell_n && c.Cell_n <= limit
+  ensures acc(c.Cell_n) && c.Cell_n >= limit && c.Cell_n <= 2147483647
+{
+  var more: Bool := c.Cell_n < limit
+  while (more)
+    invariant acc(c.Cell_n)
+    invariant more ==> 0 <= c.Cell_n && c.Cell_n < limit
+    invariant !more ==> c.Cell_n == limit
+  {
+    assert -2147483648 <= c.Cell_n + 1 && c.Cell_n + 1 <= 2147483647
+    c.Cell_n := c.Cell_n + 1
+    more := c.Cell_n < limit
+  }
+}
+
+method fromZero(c: Ref, limit: Int) returns (ok: Bool)
+  requires 0 <= limit && limit <= 2147483647
+  requires acc(c.Cell_n)
+  ensures acc(c.Cell_n) && ok
+{
+  c.Cell_n := 0
+  advance(c, limit)
+  ok := c.Cell_n >= limit
+}

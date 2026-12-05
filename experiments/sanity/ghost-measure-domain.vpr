@@ -1,0 +1,11 @@
+// Silver can prove termination even though n is negative at a legal base entry.
+// A source policy requiring natural-valued measures on all entries must reject
+// this measure (or use n + 1), without forbidding the terminating computation.
+method countdown(n: Int)
+  requires -1 <= n
+  decreases n
+{
+  if (0 <= n) {
+    countdown(n - 1)
+  }
+}

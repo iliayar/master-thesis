@@ -1,0 +1,23 @@
+// Default: the edge rightLemma -> leftLemma does not decrease.
+// With --disableTerminationPlugin: partial correctness proves even main's false post.
+method leftLemma(n: Int)
+  requires 0 <= n
+  decreases 2 * n + 1
+  ensures false
+{
+  rightLemma(n)
+}
+
+method rightLemma(n: Int)
+  requires 0 <= n
+  decreases 2 * n
+  ensures false
+{
+  leftLemma(n)
+}
+
+method main()
+  ensures false
+{
+  leftLemma(0)  // In the source execution this proof call would be erased.
+}
