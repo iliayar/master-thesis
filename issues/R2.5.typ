@@ -43,23 +43,19 @@
     The #link("http://thesis.pc.l/research-r1-12.html#class-invariants")[comparison and checked callback example]
     illustrate these alternatives.
 
-    *Loop placement accepted.* The `while` example puts `@Invariant` first
-    in the body. Which of these proof rules does that placement denote?
-    #options[
-      + *Body entry:* prove the assertion on first entry and re-establish it
-        on each path to the next entry. A `for` element is bound there.
-        An empty loop never reaches this point; after the last iteration,
-        reason from the exit path, not by assuming the assertion still holds.
-      + *Loop head:* the first line merely attaches the annotation. Prove it
-        before the first guard test and again before each subsequent test.
-        It then holds on normal guard-false exit, even for an empty loop.
-        A `for` invariant under this rule must not rely on a current element
-        at exhaustion; restrict it to in-scope state or define a cursor.
-    ]
-    For example, `x > 0` holds on every body entry to `while (x > 0)` even
-    if the final iteration sets `x = 0`. It is not a loop-head invariant in
-    that case. State the chosen rule for both `while` and `for`; the lowering
-    mechanism is not needed here.
+    *Closed — body entry with outer variables only.* The first line of the
+    loop body marks the proof point: establish the assertion on every path
+    that enters an iteration, including the first. Its free program variables
+    must already be in scope outside the loop. A `for` element newly bound
+    by the loop is therefore unavailable even though it exists at body entry.
+
+    An empty loop never reaches the annotation. On the last iteration the
+    body may invalidate the assertion: `x > 0` holds on every entry to
+    `while (x > 0)` even if the body sets `x = 0`. The assertion alone
+    therefore gives no post-loop guarantee.
+
+    Not selected: a loop-head invariant proved before every guard test,
+    including the final failed test, or a progress cursor representing the
+    next range value. Neither is needed to interpret the chosen source rule.
   ]
-  #answer[]
 ]

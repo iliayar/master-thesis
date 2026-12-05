@@ -36,7 +36,7 @@
   "R2.2": "closed",
   "R2.3": "closed",
   "R2.4": "closed",
-  "R2.5": "open",
+  "R2.5": "closed",
   "R2.6": "closed",
   "R2.7": "open",
 )
@@ -218,6 +218,9 @@ for user contracts:
     ...
   }
   ```]
+
+  #related("R2.5")[The `assertion` can reference all variable that are already declared outside
+  of loop and is required to hold in the beginning of each iteration.]
 - #related("R2.5")[class invariants
   ```cj
   @Invariant[ assertion ]
@@ -285,10 +288,9 @@ for user contracts:
 ])
 
 #external-issue("R2.5", kind: "hole", summary: [
-  Class rules settled: constructors establish the opaque predicate; public
-  instance methods unfold it on entry and restore it on return. Loop syntax
-  now puts the annotation first in the body; its proof point, the scope of
-  the current element, and what follows on loop exit remain to be specified.
+  Loop invariants refer to outer variables and hold on each actual body entry,
+  not unconditionally on exit. Constructors establish the opaque class
+  invariant; public instance methods unfold it on entry and restore it on return.
 ])
 
 #external-issue("R2.6", kind: "hole", summary: [
