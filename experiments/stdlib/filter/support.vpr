@@ -1,0 +1,91 @@
+// Closed fixture: RangeSource and FilterIterator are the two iterator kinds.
+// A bound Counter.accepts closure carries just its receiver in pred.
+field pos: Int
+field limit: Int
+field calls: Int
+field src: Ref
+field pred: Ref
+field kind: Int
+
+adt Opt {
+  Some(value: Int)
+  None()
+}
+
+predicate source(s: Ref) {
+  acc(s.kind) && s.kind == 0 && acc(s.pos) && acc(s.limit) &&
+  0 <= s.pos && s.pos <= s.limit && s.limit <= 9223372036854775807
+}
+
+predicate counter(c: Ref) {
+  acc(c.calls) && 0 <= c.calls && c.calls <= 9223372036854775807
+}
+
+function end(s: Ref): Int
+  requires source(s)
+  ensures 0 <= result && result <= 9223372036854775807
+  decreases
+{ unfolding source(s) in s.limit }
+
+function at(s: Ref): Int
+  requires source(s)
+  ensures 0 <= result && result <= end(s)
+  decreases
+{ unfolding source(s) in s.pos }
+
+function count(c: Ref): Int
+  requires counter(c)
+  ensures 0 <= result && result <= 9223372036854775807
+  decreases
+{ unfolding counter(c) in c.calls }
+
+method makeSource(n: Int) returns (s: Ref)
+  requires 0 <= n && n <= 9223372036854775807
+  ensures source(s) && at(s) == 0 && end(s) == n
+{
+  s := new(kind, pos, limit)
+  s.kind := 0
+  s.pos := 0
+  s.limit := n
+  fold source(s)
+}
+
+method makeCounter() returns (c: Ref)
+  ensures counter(c) && count(c) == 0
+{
+  c := new(calls)
+  c.calls := 0
+  fold counter(c)
+}
+
+method sourceNext(s: Ref) returns (r: Opt)
+  requires source(s)
+  ensures source(s) && end(s) == old(end(s))
+  ensures old(at(s) == end(s)) ==> r == None() && at(s) == old(at(s))
+  ensures old(at(s) < end(s)) ==> r == Some(old(at(s))) && at(s) == old(at(s)) + 1
+{
+  unfold source(s)
+  if (s.pos == s.limit) {
+    r := None()
+  } else {
+    r := Some(s.pos)
+    assert s.pos < 9223372036854775807
+    s.pos := s.pos + 1
+  }
+  fold source(s)
+}
+
+// Only Counter.accepts is in this fixture's indirect-call target set. There
+// is no summary for an unknown callback. RangeSource supplies nonnegative x,
+// so Viper's remainder agrees with Cangjie's signed remainder here.
+method invoke(c: Ref, x: Int) returns (b: Bool)
+  requires counter(c) && 0 <= x && count(c) < 9223372036854775807
+  ensures counter(c) && count(c) == old(count(c)) + 1
+  ensures b == (x % 2 == 1)
+{
+  unfold counter(c)
+  assert c.calls < 9223372036854775807
+  c.calls := c.calls + 1
+  b := x % 2 == 1
+  fold counter(c)
+}

@@ -1,0 +1,110 @@
+// Proof layer for the Int64 fixture. cursor packages the SOURCE position, not
+// an independently chosen post-state. The source branch frames the callback.
+predicate cursor(i: Ref, s: Ref, c: Ref, filtered: Bool) {
+  (filtered ? (acc(i.kind) && i.kind == 1 && acc(i.src) && i.src == s &&
+               acc(i.pred) && i.pred == c) : i == s) && source(s) && counter(c)
+}
+function position(i: Ref,s: Ref,c: Ref,f: Bool): Int
+  requires cursor(i,s,c,f)
+  decreases
+{ unfolding cursor(i,s,c,f) in at(s) }
+function bound(i: Ref,s: Ref,c: Ref,f: Bool): Int
+  requires cursor(i,s,c,f)
+  decreases
+{ unfolding cursor(i,s,c,f) in end(s) }
+function ticks(i: Ref,s: Ref,c: Ref,f: Bool): Int
+  requires cursor(i,s,c,f)
+  decreases
+{ unfolding cursor(i,s,c,f) in count(c) }
+
+// Contract of ONE base-typed demand: first eligible input, residual position,
+// exact change to the captured counter. Nonnegative inputs, mathematical specs.
+function firstEligible(k: Int,f: Bool): Int
+  decreases
+{ f && k % 2 == 0 ? k+1 : k }
+function step(k: Int,n: Int,f: Bool,r: Opt,j: Int): Bool
+  decreases
+{ firstEligible(k,f) < n ? r == Some(firstEligible(k,f)) && j == firstEligible(k,f)+1
+                          : r == None() && j == n }
+
+method filter(s: Ref,c: Ref) returns (i: Ref)
+  requires source(s) && counter(c)
+  ensures cursor(i,s,c,true) && position(i,s,c,true) == old(at(s)) &&
+          bound(i,s,c,true) == old(end(s)) && ticks(i,s,c,true) == old(count(c))
+{
+  // BEGIN FACTORY: the pinned factory and constructor must match the lowering.
+  i := new(kind,src,pred)
+  i.kind := 1
+  i.src := s
+  i.pred := c
+  fold cursor(i,s,c,true)
+}
+
+method next(i: Ref,s: Ref,c: Ref,f: Bool) returns (r: Opt)
+  requires cursor(i,s,c,f)
+  // Two calls per remaining input fit even in the mutant: an effect failure,
+  // not a machine-overflow rejection. The unfiltered target never calls c.
+  requires !f || ticks(i,s,c,f)+2*(bound(i,s,c,f)-position(i,s,c,f)) <= 9223372036854775807
+  ensures cursor(i,s,c,f) && bound(i,s,c,f) == old(bound(i,s,c,f))
+  ensures step(old(position(i,s,c,f)),bound(i,s,c,f),f,r,position(i,s,c,f))
+  ensures ticks(i,s,c,f) == old(ticks(i,s,c,f)) + (f ? position(i,s,c,f)-old(position(i,s,c,f)) : 0)
+{
+  unfold cursor(i,s,c,f)
+  // Expose the runtime tag. The ghost protocol f cannot select the target.
+  if (!f) { unfold source(s) }
+  var tag: Int := i.kind
+  if (!f) { fold source(s) }
+  if (tag == 0) {
+    assert !f
+    r := sourceNext(i)
+  } else {
+    assert tag == 1 && f
+    var upstream: Ref := i.src
+    var closure: Ref := i.pred
+    var k: Int := at(s)
+    var n: Int := end(s)
+    var t: Int := count(c)
+    var done: Bool := false
+    while (!done)
+      invariant source(s) && counter(c) && upstream == s && closure == c
+      invariant end(s) == n && k <= at(s) && at(s) <= n
+      invariant t + 2*(n-k) <= 9223372036854775807
+      invariant count(c) == t + at(s)-k
+      invariant !done ==> at(s) <= firstEligible(k,true)
+      invariant done ==> step(k,n,true,r,at(s))
+    {
+      var poll: Opt
+      fold cursor(upstream,s,c,false)
+      poll := next(upstream,s,c,false)
+      unfold cursor(upstream,s,c,false)
+      if (poll.isSome) {
+        var value: Int := poll.value
+        var accepted: Bool
+        // CALLS: emitted in source order from the pinned callback expressions.
+        if (accepted) { r := Some(value); done := true }
+      } else { r := None(); done := true }
+    }
+  }
+  fold cursor(i,s,c,f)
+}
+
+// No field access, predicate unfolding, or calls to either concrete next body.
+method client() {
+  var s: Ref
+  var c: Ref
+  var i: Ref
+  var r: Opt
+  s := makeSource(5)
+  c := makeCounter()
+  i := filter(s,c)
+  var alias: Ref := i
+  assert ticks(i,s,c,true) == 0
+  r := next(i,s,c,true)
+  assert r == Some(1) && ticks(i,s,c,true) == 2
+  r := next(alias,s,c,true)
+  assert r == Some(3) && ticks(i,s,c,true) == 4
+  r := next(i,s,c,true)
+  assert r == None() && ticks(i,s,c,true) == 5
+  r := next(alias,s,c,true)
+  assert r == None() && ticks(i,s,c,true) == 5
+}
