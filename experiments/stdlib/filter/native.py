@@ -39,11 +39,15 @@ def run_native(work, class_src, factory_src, mutant=False):
     subprocess.run([os.environ.get("CJC", "cjc"), "--int-overflow", "throwing", src, "-o", exe],
                    cwd=work, check=True, timeout=60)
     trace = subprocess.check_output([exe], cwd=work, text=True, timeout=10)
+    check_trace(trace, mutant)
+    return trace
+
+
+def check_trace(trace, mutant):
     expected = ("initial 0\nSome(1) 4\nSome(3) 8\nNone 10\nNone 10\nNone 0\n" if mutant else
                 "initial 0\nSome(1) 2\nSome(3) 4\nNone 5\nNone 5\nNone 0\n")
     if trace != expected:
-        raise AssertionError(f"{name}: expected {expected!r}, got {trace!r}")
-    return trace
+        raise AssertionError(f"{'mutant' if mutant else 'original'}: expected {expected!r}, got {trace!r}")
 
 
 if __name__ == "__main__":
