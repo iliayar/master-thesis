@@ -62,6 +62,14 @@ public func map&lt;R>(transform: (T) -> R): Option&lt;R></code></pre>
           <h2>Unchanged String: proving a byte window denotes text</h2>
           <p>In the <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/string.cj"><code>cjnative</code> implementation of <code>std.core.String</code></a>, <code>myData</code> is a <code>RawArray&lt;UInt8></code>; <code>start</code> and <code>length</code> are <code>UInt32</code>. Neither a rune count nor a validity flag is stored. The following proposed directives precede the original declarations; no field, body, compiler attribute or intrinsic is replaced.</p>
           <p>Let <code>Text(s,B,q)</code> carry a positive read share <code>q</code> of the backing extent and each byte slot in the half-open window starting at <code>s.start</code>, with contents <code>B</code>, length <code>s.length</code>, end within the allocation, and <code>B</code> valid UTF-8. Struct descriptors are immutable values; the shared slots are not. <code>OwnArray(a,X)</code> carries the array descriptor/extent and full permission to its result slots, whose contents are <code>X</code>. The sequence arguments are ghost snapshots, not fresh copies. <code>B</code> for <code>"é"</code> is <code>[0xC3,0xA9]</code>: <code>size</code> is 2, <code>get(1)</code> is <code>Some(0xA9)</code>, and <code>runes()</code> yields just U+00E9. The byte subscript throws <code>IndexOutOfBoundsException</code> where <code>get</code> returns <code>None</code>; neither rejects an in-range continuation byte.</p>
+          <h3>Worked rule: byte lookup followed by extraction</h3>
+          <p><strong>Public contract.</strong> Let <code>Bytes(s,B,q)</code> mean that <code>s</code> has byte sequence <code>B</code> under a read share <code>q</code>. For any <code>i: Int64</code>, <code>s.get(i)</code> returns the same resource and <code>if 0 &lt;= i &lt; |B| then Some(B[i]) else None</code>. No index precondition and no UTF-8 boundary test: <code>s.size</code> counts bytes. This is a contract to derive from the <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/string.cj#L123-L131">unchanged body</a>, not an axiom about <code>get</code>.</p>
+          <ol>
+            <li><strong>Backing storage.</strong> Opening <code>Bytes</code> reveals <code>(myData,start,length) = (a,o,n)</code>, <code>n = |B|</code>, and <code>0 &lt;= o &lt;= o+n &lt;= capacity(a)</code> in mathematical integers. For each <code>0 &lt;= j &lt; n</code>, it supplies <code>acc(slot(a,o+j),q)</code> with <code>0 &lt; q &lt;= 1</code> and initialized byte <code>B[j]</code>. An empty window needs no slots. Construction must establish this predicate; copying the descriptor does not copy its permissions.</li>
+            <li><strong>Branch condition.</strong> Under <code>@OverflowWrapping</code>, <code>UInt64(i)</code> denotes <code>i mod 2^64</code> with nonnegative remainder. <code>UInt64(n)</code> is exactly <code>n</code> because the stored length is <code>UInt32</code>. A negative <code>Int64</code> therefore compares at least <code>2^63</code>, greater than every possible <code>n</code>; a nonnegative one keeps its value. Thus the original <code>>=</code> guard selects exactly <code>i &lt; 0 || i >= n</code>. That branch returns <code>None</code> without reading a slot.</li>
+            <li><strong>Primitive call.</strong> On the other branch, <code>0 &lt;= i &lt; n</code>. Widening the <code>UInt32</code> start to <code>Int64</code> is exact; <code>o+i &lt; 2^33</code>, so the executable addition cannot wrap here. The storage predicate gives both <code>0 &lt;= o+i &lt; capacity(a)</code> and permission to that slot. The versioned contract of <code>arrayGetUnchecked</code> requires a live backing, an in-bounds initialized slot and positive read permission; it returns that slot’s value without throwing, writing or consuming the permission. Hence the read is <code>B[i]</code>; the source’s implicit lift to <code>Option&lt;Byte></code> returns <code>Some(B[i])</code>. Refold the same <code>Bytes</code> on return.</li>
+            <li><strong>Caller obligation.</strong> <code>getOrThrow()</code> requires <code>Some(x)</code> and returns <code>x</code>. The postcondition of <code>get</code> supplies it under <code>0 &lt;= i &lt; s.size</code>; composition then yields <code>B[i]</code>. Without that fact, extraction is not justified: even <code>i &lt; s.size</code> alone admits <code>i = -1</code>. The lookup itself remains legal. No caller needs to unfold <code>Bytes</code> or reason about the unsigned comparison.</li>
+          </ol>
           <h3>A slice checks endpoints, not just bounds</h3>
           <p>For the range overload (<code>string.cj:1200–1234</code>), take <code>l = range.start</code> (the body does <strong>not</strong> consult <code>hasStart</code>); <code>h</code> is <code>size</code> if the end is omitted, otherwise <code>range.end</code>, incremented with <code>Int64</code> wrapping for a closed end. Write <code>unit</code> for <code>range.step == 1</code>, <code>bounds</code> for <code>0 &lt;= l &lt;= h &lt;= |B|</code>, and <code>cuts</code> for both offsets being code point boundaries. On valid bytes a boundary is the end or an offset whose byte is not <code>10xxxxxx</code>. In the following slice contract, <code>fits</code> says that on an accepted nonempty slice the absolute offset <code>Int64(this.start) + l</code> fits <code>UInt32</code>: <code>sliceUnchecked</code> passes an array view to <code>String(Array&lt;UInt8>)</code>, which narrows its start. The constructor’s length check is not an offset proof.</p>
           <pre><code data-lang="text">@Requires[Text(this,B,q) &amp;&amp; fits]
@@ -188,6 +196,49 @@ Env(f, a)             // resource for f's captures; not a claim that f implement
 func next(): Option&lt;T></code></pre>
           <p>A finite sequence-backed producer can refine <code>q</code> to <code>(S,k)</code>, where <code>S</code> is the entry sequence: yield <code>Some(S[k])</code> and increment <code>k</code> if <code>k &lt; |S|</code>; at <code>k == |S|</code> return <code>None</code> with the same state. The latter is a <strong>refinement</strong>: abstract <code>next()</code> need not preserve state on <code>None</code>, stay exhausted forever, or reach <code>None</code> at all. For a loop proof, compose successive <code>Some</code> steps into a yielded prefix and account separately for the final poll or early exit. <a href="https://doc.creusot.rs/src/creusot_std/std/iter.rs.html#36-51">Creusot’s <code>IteratorSpec</code></a> takes this approach: <code>produces(old, visited, tail)</code> has empty-prefix and concatenation laws, while <code>completed</code> is separate. Cangjie additionally needs an explicit permission because copying an object reference does not copy its cursor state.</p>
           <p><strong>Normal-return assumptions.</strong> For every poll and callback actually reached, supply its precondition and normal termination; a scan also needs a finite path to its specified stop. Use the producer’s validity rule (e.g. no invalidating a borrowed collection), not a universal snapshot rule. Callback contracts thread their own effect state: each call may update its declared footprint, must preserve the cursor and unrelated permissions, and may not advance an alias behind the caller’s back. This applies to overloaded comparisons too. Assume representable <code>Int64</code> increments for <code>count</code> and <code>enumerate</code>. Exceptional exits, concurrent advancement and cursor invalidation are not specified here.</p>
+          <p><strong>Example — <code>Option&lt;T></code>.</strong> <code>Some(T)</code> and <code>None</code> are enum constructors; neither needs a contract. Annotate the operations that inspect them. For the standard <code>getOrThrow()</code> body:</p>
+          <pre><code data-lang="cj">@Given[x: T]
+@Requires[this == Some(x)]
+@Ensures[result == x]
+public func getOrThrow(): T</code></pre>
+          <p>Matching <code>Some(v)</code> binds <code>v</code> to the stored value; <code>None</code> cannot satisfy the precondition. Here <code>==</code> is logical value equality, not a call to <code>T</code>’s equality operator. Returning a reference gives no new permission to its fields.</p>
+          <p><strong>Example — full <code>Iterable&lt;E></code> interface.</strong> The SDK interface has one executable method: <code>iterator()</code>. <code>next()</code> belongs to the abstract class it returns. Here is a user-written contract for a finite snapshot. <code>xs</code> is a ghost sequence, not a copy made at runtime.</p>
+          <pre><code data-lang="cj">public interface Iterable&lt;E> {
+    @Predicate
+    func ready(xs: Seq&lt;E>)
+
+    @Given[xs: Seq&lt;E>]
+    @Requires[ready(xs)]
+    @Ensures[result.remaining(xs)]
+    func iterator(): Iterator&lt;E>
+}</code></pre>
+          <p><code>ready(xs)</code> owns what this implementation needs to supply a cursor over <code>xs</code>. The caller exchanges it for <code>remaining(xs)</code> on the result; the interface promises neither a fresh cursor nor a second traversal.</p>
+          <pre><code data-lang="cj">public abstract class Iterator&lt;T> &lt;: Iterable&lt;T> {
+    @Predicate
+    func remaining(xs: Seq&lt;T>)
+
+    @Predicate
+    func ready(xs: Seq&lt;T>) { remaining(xs) }
+
+    @Given[xs: Seq&lt;T>]
+    @Requires[remaining(xs)]
+    @Ensures[if (xs.size == 0) {
+        result == None &amp;&amp; remaining(xs)
+    } else {
+        result == Some(xs[0]) &amp;&amp; remaining(xs[1..xs.size])
+    }]
+    public func next(): Option&lt;T>
+
+    @Frozen
+    public init() {}
+
+    @Given[xs: Seq&lt;T>]
+    @Requires[ready(xs)]
+    @Ensures[refEq(result, this) &amp;&amp; result.remaining(xs)]
+    @Frozen
+    public func iterator(): Iterator&lt;T> { this }
+}</code></pre>
+          <p>The empty base constructor claims no elements; the concrete constructor establishes <code>remaining</code>. Calling <code>iterator()</code> on an existing cursor returns the same object and transfers the same permission. From <code>remaining([a, b])</code>, one alias gets <code>Some(a)</code>; the next call through either alias gets <code>Some(b)</code>. Only callers that establish the snapshot precondition can use this guarantee. A non-snapshot contract can instead relate the old state, result and new state without promising permanent exhaustion on <code>None</code>.</p>
           <h3>Terminals: the result and the residual cursor</h3>
           <p>For the <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L431">bounded extensions</a> and <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L535">general terminals</a>, each successful poll consumes that item; a <strong>drain</strong> consumes through and including the first <code>None</code> poll. Return the resulting cursor permission to the caller. No extra poll follows a decisive item.</p>
           <ul>

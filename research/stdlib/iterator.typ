@@ -19,6 +19,63 @@ A finite sequence-backed producer can refine `q` to `(S,k)`, where `S` is the en
 
 *Normal-return assumptions.* For every poll and callback actually reached, supply its precondition and normal termination; a scan also needs a finite path to its specified stop. Use the producer’s validity rule (e.g. no invalidating a borrowed collection), not a universal snapshot rule. Callback contracts thread their own effect state: each call may update its declared footprint, must preserve the cursor and unrelated permissions, and may not advance an alias behind the caller’s back. This applies to overloaded comparisons too. Assume representable `Int64` increments for `count` and `enumerate`. Exceptional exits, concurrent advancement and cursor invalidation are not specified here.
 
+  *Example — `Option<T>`.* `Some(T)` and `None` are enum constructors; neither needs a contract. Annotate the operations that inspect them. For the standard `getOrThrow()` body:
+
+  ```cj
+  @Given[x: T]
+  @Requires[this == Some(x)]
+  @Ensures[result == x]
+  public func getOrThrow(): T
+  ```
+
+  Matching `Some(v)` binds `v` to the stored value; `None` cannot satisfy the precondition. Here `==` is logical value equality, not a call to `T`'s equality operator. Returning a reference gives no new permission to its fields.
+
+  *Example — full `Iterable<E>` interface.* The SDK interface has one executable method: `iterator()`. `next()` belongs to the abstract class it returns. Here is a user-written contract for a finite snapshot. `xs` is a ghost sequence, not a copy made at runtime.
+
+  ```cj
+  public interface Iterable<E> {
+      @Predicate
+      func ready(xs: Seq<E>)
+
+      @Given[xs: Seq<E>]
+      @Requires[ready(xs)]
+      @Ensures[result.remaining(xs)]
+      func iterator(): Iterator<E>
+  }
+  ```
+
+  `ready(xs)` owns what this implementation needs to supply a cursor over `xs`. The caller exchanges it for `remaining(xs)` on the result; the interface promises neither a fresh cursor nor a second traversal.
+
+  ```cj
+  public abstract class Iterator<T> <: Iterable<T> {
+      @Predicate
+      func remaining(xs: Seq<T>)
+
+      @Predicate
+      func ready(xs: Seq<T>) { remaining(xs) }
+
+      @Given[xs: Seq<T>]
+      @Requires[remaining(xs)]
+      @Ensures[if (xs.size == 0) {
+          result == None && remaining(xs)
+      } else {
+          result == Some(xs[0]) && remaining(xs[1..xs.size])
+      }]
+      public func next(): Option<T>
+
+      @Frozen
+      public init() {}
+
+      @Given[xs: Seq<T>]
+      @Requires[ready(xs)]
+      @Ensures[refEq(result, this) && result.remaining(xs)]
+      @Frozen
+      public func iterator(): Iterator<T> { this }
+  }
+  ```
+
+  The empty base constructor claims no elements; the concrete constructor establishes `remaining`. Calling `iterator()` on an existing cursor returns the same object and transfers the same permission. From `remaining([a, b])`, one alias gets `Some(a)`; the next call through either alias gets `Some(b)`. Only callers that establish the snapshot precondition can use this guarantee. A non-snapshot contract can instead relate the old state, result and new state without promising permanent exhaustion on `None`.
+
 === Terminals: the result and the residual cursor
 
 For the #link(src + "#L431")[bounded extensions] and #link(src + "#L535")[general terminals], each successful poll consumes that item; a *drain* consumes through and including the first `None` poll. Return the resulting cursor permission to the caller. No extra poll follows a decisive item.
