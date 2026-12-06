@@ -24,6 +24,8 @@ For a finite snapshot take `done(S,k) = (k == |S|)`. A generator that always ret
 
 *Scope.* These postconditions constrain each normally returning call; termination of a poll or traversal requires a separate progress proof. Exhaustion forbids a later value, not other specified effects. Each call needs the cursor's resources and validity conditions (e.g. no invalidating a borrowed collection). Callbacks may update their declared footprint but must preserve the cursor protocol through aliases. Exceptional exits and concurrent advancement are not specified here.
 
+#link("/research-classified-cursor.html")[Worked example: a stronger interface with a terminating poll and an executable finiteness query, implemented by a generator and a forwarding wrapper. Includes the commented Viper translation.]
+
   *Example — `Option<T>`.* `Some(T)` and `None` are enum constructors; neither needs a contract. Annotate the operations that inspect them. For the standard `getOrThrow()` body:
 
   ```cj

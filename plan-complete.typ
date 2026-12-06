@@ -16,6 +16,8 @@ The developer writes the requirements; the agent supplies the proof. After a sou
 
 The guarantee is exception-free partial correctness: from a permitted entry state, no modeled exception is raised (even if it would be caught), and every normal return satisfies the postcondition. This does not imply termination. Allocation is assumed to succeed; fatal runtime failures are outside the model.
 
+*Add — per-call termination.* `@Terminates` strengthens an executable contract: from any permitted entry this invocation returns. It is user-owned and inherited by implementations. *Without:* a divergent body satisfies any normal-return postcondition. *With:* prove termination of every reachable loop and call; recursive cycles, including cycles through dispatch, need a well-founded decrease. Do not treat an abstract call as breaking a cycle. The agent may supply checked measures, not assume termination. A guarantee for one call says nothing about a loop that repeatedly invokes it.
+
 The long-term target is the standard-library data structures *as shipped*: add specifications and proof annotations, not replacement implementations. Preserve each executable declaration, branch, callback and intrinsic call. A separately reviewed bug fix changes the source baseline; restricting the input to hide the bug does not. Specifying an API, proving its Cangjie wrappers, and trusting its runtime primitives are three different results.
 
 *Without:* a verifier can accept a caller even when the callee's body was omitted. *With:* require `for every required source obligation o: emitted(o) && proved(o)`; a declaration is no substitute for a concrete body.
@@ -65,11 +67,15 @@ Permission to write `c.n` does not specify what to write. A postcondition such a
 
   *Without a local witness:* `old(x)` names method entry, not the start of a later phase. *With:* bind an erased local `k = x` at that point and use `k` in subsequent assertions.
 
+- *Add — ghost types and functions.* `@Ghost` marks an erased declaration; its kind determines its use. A ghost enum defines a logical value type. A ghost function defines a pure expression, total on its declared domain; check its body, termination and any heap reads against its precondition. A call may appear in an assertion but cannot transfer permissions, select an executable branch or supply a runtime result. In contrast, `@Predicate` packages a resource and `@Lemma` proves a fact when called as a proof step.
+
+  *Without:* a folded predicate cannot be the Boolean guard of `p ==> A` in Viper. *With:* declare `@Ghost func p(q): Bool` for the observation and keep ownership in a separate predicate. An executable query may promise `result == p(q)`; its executable body must establish the equality without evaluating ghost code.
+
 - *Add — callback contracts.* State the required and returned permissions, result and change to captured or global state. Check the actual function against this contract when it is supplied. Establish the precondition at *each* call. Keeping a closure does not duplicate its permissions; it must retain the resources it needs or receive them when called. Restore any invariant the callback may use before invoking it.
 
   *Without an effect contract:* the same return value can hide one callback invocation or two. *With:* a callback specified by `{state(k)} f(x) {state(k+1)}` makes the difference observable. Pass its returned resources to the next invocation; do not assume purity or duplicate a captured permission.
 
-- *Add — abstract state in method contracts.* An interface fixes its contracts and laws. An implementation may define only the model members the interface leaves abstract; their definitions are fixed for the implementation, not chosen per call. Constructors and factories must establish the abstract state they promise. Clients may rely on the interface laws and any stronger guarantee established by the factory, not on a hidden representation. Copying a reference does not copy permissions.
+- *Add — abstract state in method contracts.* An interface may declare an associated ghost type `Q`, abstract observations of `Q`, and predicates indexed by `Q`. Each implementation fixes its type and definitions once and proves the shared laws; it cannot redefine a law with a body. For a type parameter `C`, `C.Q` and `C.f` refer to the same implementation's model. A wrapper may reuse that model while defining its own ownership predicate. Constructors establish it; copying a reference grants no permission. A caller may use only the model facts exposed by its contract.
 
   *Without abstract state:* a result type alone cannot say what a second call observes. *With:* `{state(q)} step() {exists r :: state(r) && transition(q,result,r)}` relates both calls without naming a concrete representation. A factory may transfer this permission to its result instead of returning it on the receiver.
 
@@ -87,7 +93,9 @@ Preserve executable behavior, types and ownership of annotations. *Add — attac
 
   *Without machine arithmetic:* treating a cast as the identity on mathematical integers can select the wrong branch. *With:* for a checked conversion prove the value fits its destination. For a wrapping conversion to `w` bits take the nonnegative residue modulo `2^w`, subtracting `2^w` if the destination is signed and the sign bit is set. Use the resulting value and signedness in comparisons.
 
-- *Add — indirect calls.* Before dispatch through an interface or abstract base class, require a checked conformance proof for each admitted implementation. Under its fixed model definitions, prove each base law and `{Pre_base} concrete method {Post_base}` for every required method (including inherited ones) and every permitted entry state. This includes exception freedom, heap effects and returned permissions. An existing body proof suffices if its contract is proved to refine the base contract. Declaring conformance or trusting a primitive used by the body does not discharge these obligations.
+- *Add — ghost declarations.* Lower a ghost enum to a Viper ADT, a ghost value function to a `function`, and an ownership assertion to a `predicate`. A proof lemma and an executable call both lower to `method`s, but only the lemma call is erased. Ghost type and value parameters do not enter the executable signature. For `ensures exists r :: P(r)`, a ghost output may witness `r`; the body must establish `P(r)` on every return.
+
+- *Add — indirect calls.* Before dispatch through an interface or abstract base class, require a checked conformance proof for every admitted target and required method, including inherited ones. Substitute the target's fixed model into the interface contract. Starting with the interface precondition, call the verified implementation and prove the interface postcondition, including returned permissions and any successor-state witness. Separately discharge all interface laws, exception freedom and required termination. A bodyless interface method is a premise for client verification, not a proof of any implementation.
 
   *Without:* a body proved under `x > 0` may still violate a base contract accepting zero. *With:* check `{Pre_base} call override {Post_base}`, including returned permissions. The entry obligation `x >= 0 ⊢ x > 0` fails.
 
@@ -101,7 +109,7 @@ Preserve executable behavior, types and ownership of annotations. *Add — attac
 
 == Proof maintenance <pipeline-replay>
 
-*Add — reuse rule.* Recheck a changed body. Keep an unchanged caller's proof only if its assumptions still hold: the new contract accepts all previously permitted calls and preserves all previously promised results, heap effects and permissions. Include callback contracts, dispatch conformance and trusted dependencies. If compatibility cannot be proved, recheck affected callers. Retaining an old hint is not retaining a proof.
+*Add — reuse rule.* Recheck a changed body. Keep an unchanged caller's proof only if its assumptions still hold: all previous calls remain valid and all promised results, heap effects, permissions and termination guarantees still follow. Track callback contracts, model definitions used in proofs, dispatch conformance and trusted dependencies. If compatibility cannot be proved, recheck affected callers. Retaining an old hint is not retaining a proof.
 
 *Without:* the new body can verify while rejecting an old caller. *With:* verify `{Pre_old} call new {Post_old}` separately from the changed body. A stronger result may pass this check; an input requirement that excludes a previously legal call does not.
 
@@ -111,6 +119,6 @@ Preserve executable behavior, types and ownership of annotations. *Add — attac
 
 *Add — library-independence check.* *Without:* dispatch over a fixed list of implementations proves nothing about a new implementation. *With:* add a user-defined subtype satisfying the same abstract contract and verify an unchanged base-typed client without modifying the verifier. For language constructs that invoke this protocol, preserve call order, stopping conditions and early exits; do not assume purity or termination.
 
-*Evidence boundary.* Native runs and hand-written verification models test individual rules, not a general frontend or library independence. #link("http://thesis.pc.l/research-stdlib.html")[Worked library examples and trial evidence].
+*Evidence boundary.* Native runs and hand-written verification models test individual rules, not a general frontend or library independence. #link("http://thesis.pc.l/research-classified-cursor.html")[Worked FormalCangjie contract and annotated Viper translation]. #link("http://thesis.pc.l/research-stdlib.html")[Other library examples and trial evidence].
 
 *Unchanged-library acceptance.* For a pinned build, enumerate members (including extensions), reachable bodies and primitive dependencies. Count a member as body-verified only when its original typed operations and call targets survive annotation erasure, its public contract covers the intended exception-free domain, and every safety and normal-return obligation is proved. A narrower domain is not a successful repair. Publish unresolved members and versioned assumptions separately. #link("http://thesis.pc.l/research-stdlib.html#unchanged")[Annotation-only examples and the alternative of specifying exceptional exits].

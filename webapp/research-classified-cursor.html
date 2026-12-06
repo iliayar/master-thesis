@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Classified cursors: an infinite generator and a forwarding wrapper · FormalCangjie</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to research</a>
+    <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a> <a class="tab" href="/research.html">Research</a></nav>
+    <main id="main-content" class="research-main" tabindex="-1">
+      <article class="research-article">
+        <header class="research-intro">
+          <p class="eyebrow">Worked example · standard library</p>
+          <h1>Can this cursor be drained?</h1>
+          <p><code>isInfinite()</code> answers without polling. A verified client can drain a cursor that answers <code>false</code>, or take a bounded prefix from one that answers <code>true</code>. A forwarding wrapper can give the same guarantees without knowing the element type or how the cursor represents its position.</p>
+          <nav aria-label="In this note"><a href="#contract">What the answer guarantees</a> · <a href="#source">FormalCangjie listing</a> · <a href="#lowering">Viper listing and proof boundary</a></nav>
+        </header>
+        <section id="contract">
+          <h2>What the answer guarantees</h2>
+          <p><code>Finite(n)</code> is an upper bound, not an exact size. Every <code>Some</code> strictly decreases a nonnegative mathematical integer; from <code>Finite(0)</code> the next poll must return <code>None</code>. Starting at <code>Finite(n)</code>, at most <code>n</code> successful polls precede that first <code>None</code>. A <code>None</code> need not spend any bound: it establishes <code>done</code> instead. Polling a done cursor must return <code>None</code> and establish <code>done</code> again. <code>Infinite</code> requires every poll to yield and leave the cursor infinite, not every yielded value to be distinct. These claims concern successive valid calls on the same exclusively held cursor.</p>
+          <p><code>@Terminates</code> is a separate obligation: one query or poll must return. A lazy filter that searches forever for its next match cannot implement this contract merely because its input is infinite. An ordinary SDK <code>Iterator&lt;T></code> need not support classification at all.</p>
+        </section>
+        <section id="source">
+          <h2>FormalCangjie listing</h2>
+          <p>This is proposed contract syntax, not native SDK annotations. <code>@Given</code> binds an erased input; <code>@Predicate</code> packages permissions; <code>@Ghost</code> functions are total, heap-independent value functions here. <code>Q</code> and its operations are selected once per implementation. Only <code>isInfinite()</code> and <code>next()</code> are executable members of <code>ClassifiedCursor</code>. The <a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L14-L35">SDK’s <code>Iterable.iterator()</code></a> is a separate obligation: the inherited body returns <code>this</code> without reading a field. Its result has static type <code>Iterator&lt;T></code> and aliases the existing cursor. Its identity postcondition and the frame rule preserve the one permission; obtaining the reference does not mint a second cursor or add a classifier to the SDK type.</p>
+          <pre><code>// Proposed FormalCangjie. @Ghost declarations are erased; Int is mathematical.
+// Relevant SDK declarations with proposed annotations. iterator() below is
+// inherited by both classes, not an additional ClassifiedCursor requirement.
+public interface Iterable&lt;E> {
+    func iterator(): Iterator&lt;E>
+}
+public abstract class Iterator&lt;T> &lt;: Iterable&lt;T> {
+    @Ghost type Q
+    @Predicate func cursor(q: Q)
+    @Ghost static func done(q: Q): Bool
+    @Ghost static func step(q: Q, r: Option&lt;T>, p: Q): Bool
+
+    // The base-typed call needs the same token; it makes no progress promise.
+    @Given[q: Q]
+    @Requires[cursor(q)]
+    @Ensures[exists p: Q :: cursor(p) &amp;&amp; step(q, result, p)
+        &amp;&amp; (result == None ==> done(p)) &amp;&amp; (done(q) ==> result == None)]
+    public func next(): Option&lt;T>
+
+    @Frozen
+    public init() {}
+
+    // No heap permission is needed by this body. Frame the caller's cursor(q):
+    // result aliases this, so the very same resource applies through either name.
+    @Ensures[refEq(result, this)]
+    @Terminates
+    @Frozen
+    public func iterator(): Iterator&lt;T> { this }
+}
+
+@Ghost
+enum Extent {
+    Infinite | Finite(Int)
+}
+
+// One shared definition, not an overridable member. extent's contract below
+// rules out negative input bounds. None need not decrease a finite bound.
+@Ghost
+func advances(a: Extent, yielded: Bool, b: Extent): Bool {
+    match (a) {
+        case Infinite => yielded &amp;&amp; b == Infinite
+        case Finite(n) => match (b) {
+            case Infinite => false
+            case Finite(m) => 0 &lt;= n &amp;&amp; 0 &lt;= m &amp;&amp; (!yielded || m &lt; n)
+        }
+    }
+}
+
+public interface ClassifiedCursor&lt;T> {
+    @Ghost type Q
+    @Predicate func cursor(q: Q)
+
+    @Ghost static func done(q: Q): Bool
+    @Ghost static func step(q: Q, r: Option&lt;T>, p: Q): Bool
+
+    @Ghost
+    @Ensures[match (result) {
+        case Infinite => true
+        case Finite(n) => 0 &lt;= n
+    }]
+    static func extent(q: Q): Extent
+
+    @Given[q: Q]
+    @Requires[cursor(q)]
+    @Ensures[cursor(q) &amp;&amp; result == (extent(q) == Infinite)]
+    @Terminates
+    func isInfinite(): Bool
+
+    @Given[q: Q]
+    @Requires[cursor(q)]
+    @Ensures[exists p: Q :: cursor(p) &amp;&amp; step(q, result, p)
+        &amp;&amp; advances(extent(q), result != None, extent(p))
+        &amp;&amp; (result == None ==> done(p)) &amp;&amp; (done(q) ==> result == None)]
+    @Terminates
+    func next(): Option&lt;T>
+}
+
+// Both classes bind Iterator's and ClassifiedCursor's Q, cursor, done and
+// step to the same definitions. Thus a base upcast does not change ownership.
+public class RandomNumbers &lt;: Iterator&lt;UInt32> &amp; ClassifiedCursor&lt;UInt32> {
+    private var seed: UInt32
+
+    @Ghost type Q = UInt32
+    @Predicate func cursor(s: Q) { acc(this.seed) &amp;&amp; this.seed == s }
+
+    @Ghost static func extent(s: Q): Extent { Infinite }
+    @Ghost static func done(s: Q): Bool { false }
+    @Ghost static func advance(s: Q): UInt32 {
+        UInt32((1664525 * Int(s) + 1013904223) % 4294967296)
+    }
+    @Ghost static func step(s: Q, r: Option&lt;UInt32>, p: Q): Bool {
+        p == advance(s) &amp;&amp; r == Some(p)
+    }
+
+    @Ensures[cursor(initial)]
+    public init(initial: UInt32) {
+        this.seed = initial
+    }
+
+    @Given[s: Q]
+    @Requires[cursor(s)]
+    @Ensures[cursor(s) &amp;&amp; result == true]
+    @Terminates
+    public func isInfinite(): Bool { true }
+
+    @Given[s: Q]
+    @Requires[cursor(s)]
+    @Ensures[cursor(advance(s)) &amp;&amp; result == Some(advance(s))]
+    @Terminates
+    @OverflowWrapping
+    public func next(): Option&lt;UInt32> {
+        seed = 1664525u32 * seed + 1013904223u32
+        return Some(seed)
+    }
+}
+
+public class Forward&lt;T, C> &lt;: Iterator&lt;T> &amp; ClassifiedCursor&lt;T>
+    where C &lt;: Object &amp; ClassifiedCursor&lt;T> {
+    private let inner: C
+
+    // C is bound to the same implementation model throughout this instance.
+    @Ghost type Q = C.Q
+    @Ghost static func extent(q: Q): Extent { C.extent(q) }
+    @Ghost static func done(q: Q): Bool { C.done(q) }
+    @Ghost static func step(q: Q, r: Option&lt;T>, p: Q): Bool {
+        C.step(q, r, p)
+    }
+    @Predicate func cursor(q: Q) { acc(this.inner) &amp;&amp; this.inner.cursor(q) }
+
+    @Given[q: Q]
+    @Requires[source.cursor(q)]
+    @Ensures[cursor(q)]
+    public init(source: C) {
+        this.inner = source
+    }
+
+    @Given[q: Q]
+    @Requires[cursor(q)]
+    @Ensures[cursor(q) &amp;&amp; result == (extent(q) == Infinite)]
+    @Terminates
+    public func isInfinite(): Bool { return inner.isInfinite() }
+
+    @Given[q: Q]
+    @Requires[cursor(q)]
+    @Ensures[exists p: Q :: cursor(p) &amp;&amp; step(q, result, p)
+        &amp;&amp; advances(extent(q), result != None, extent(p))
+        &amp;&amp; (result == None ==> done(p)) &amp;&amp; (done(q) ==> result == None)]
+    @Terminates
+    public func next(): Option&lt;T> { return inner.next() }
+}
+</code></pre>
+        </section>
+        <section id="lowering">
+          <h2>Viper listing and proof boundary</h2>
+          <p>For <code>RandomNumbers</code>, the successor witness is the <strong>updated</strong> seed. The seed occupies <code>0</code> through <code>4294967295</code>; its runtime update wraps modulo <code>4294967296</code>. The corresponding mathematical expression has no intermediate overflow. Returning <code>Some</code> of that successor proves the concrete transition and the infinite-case law even when the seed repeats.</p>
+          <p><code>Forward</code> transfers the inner permission at construction. Opening the wrapper supplies exactly the permission demanded by the delegated call. Close it at the <strong>same</strong> state after a query, or at the inner call’s <strong>returned</strong> state after a poll. Since the wrapper’s three ghost functions select the inner definitions, the inner postcondition establishes every outer law, including exhaustion. Two aliases to the inner reference cannot poll it independently.</p>
+          <p>This is a hand translation. Check a concrete implementation from the interface precondition: its private precondition must hold at the call and its private postcondition must imply every interface guarantee on return. The generic wrapper uses the selected inner implementation’s contract, including per-call termination; it does not prove that an arbitrary SDK cursor conforms. The obligations below concern the encoded methods, not a FormalCangjie compiler or a proof of the SDK as a whole. See also the <a href="/research-stdlib.html#iterators">ordinary iterator protocol</a>, which does not promise a terminating poll.</p>
+          <p><strong>Reproduce:</strong> the listing below is <code>experiments/stdlib/classified-cursor.vpr</code>. Run it with the installed ViperServer’s Silicon backend (<code>JAVA_TOOL_OPTIONS=-Xss32m</code> for the verifier JVM). The two bodyless target methods are the generic proof’s premises, not successful proofs of an unknown target. The concrete generator’s conformance methods use its checked bodies instead.</p>
+          <pre><code>// Hand lowering of ClassifiedCursor&lt;T>, Forward&lt;T,C> and RandomNumbers.
+// A source method's receiver becomes its first Ref argument. q is a ghost
+// input; next's second return p is a ghost output, not a runtime field.
+// Only cursor predicates mention the heap. Static model operations take no
+// receiver or permission. Public calls marked @Terminates get `decreases`;
+// there is no claim that repeated calls eventually exhaust every iterator.
+// Constructors here also verify with an empty decreases tuple; this stronger
+// body result does not add a termination promise to other constructors.
+
+adt Option[T] {
+  None()
+  Some(value: T)
+}
+
+// Finite's payload is a mathematical Int. The raw Viper ADT also admits
+// negative bounds, so every extent binding has an explicit refinement VC.
+adt Extent {
+  Infinite()
+  Finite(bound: Int)
+}
+
+function validExtent(e: Extent): Bool
+  decreases
+{ e.isFinite ==> 0 &lt;= e.bound }
+
+// One shared definition, not an implementor-supplied progress axiom. An
+// unsuccessful finite poll need not decrease the bound or leave it unchanged.
+function advances(a: Extent, yielded: Bool, b: Extent): Bool
+  decreases
+{
+  (a.isInfinite &amp;&amp; yielded &amp;&amp; b.isInfinite) ||
+  (a.isFinite &amp;&amp; 0 &lt;= a.bound &amp;&amp; b.isFinite &amp;&amp; 0 &lt;= b.bound &amp;&amp;
+   (yielded ==> b.bound &lt; a.bound))
+}
+
+// SDK Iterator.iterator() is verified once on every receiver, with NO cursor
+// precondition. A caller may frame resources across the call and use identity.
+method sdkIterator(x: Ref) returns (i: Ref)
+  ensures i == x
+  decreases
+{ i := x }
+
+// --- ClassifiedCursor at an arbitrary, but fixed, target C ---
+// Rigid sorts stand for T and C.Q. C's Object bound permits a Ref receiver.
+// One family of names represents C's selected model throughout the proof.
+// No target or witness is chosen anew on a call. These are imports.
+domain Element {}
+domain State {}
+predicate targetCursor(x: Ref, q: State)
+function targetExtent(q: State): Extent
+  ensures validExtent(result)
+  decreases
+function targetDone(q: State): Bool
+  decreases
+function targetStep(q: State, r: Option[Element], p: State): Bool
+  decreases
+
+// Only these two runtime methods are abstract. The instantiation must supply
+// an independently justified total target satisfying these pre/postconditions.
+// isInfinite is executable, but returns the *same* cursor token and state.
+method targetIsInfinite(x: Ref, q: State) returns (b: Bool)
+  requires targetCursor(x,q)
+  ensures targetCursor(x,q)
+  ensures b == targetExtent(q).isInfinite
+  decreases
+
+// None establishes exhaustion of the post-state. Polling an exhausted state
+// returns None, hence also establishes exhaustion of its successor.
+method targetNext(x: Ref, q: State) returns (r: Option[Element], p: State)
+  requires targetCursor(x,q)
+  ensures targetCursor(x,p)
+  ensures targetStep(q,r,p)
+  ensures advances(targetExtent(q),r.isSome,targetExtent(p))
+  ensures r.isNone ==> targetDone(p)
+  ensures targetDone(q) ==> r.isNone
+  decreases
+
+// For either class here the two views share Q, cursor, step and done. Check
+// the SDK next contract from the classified one by forgetting classification
+// and termination, NOT by dropping the precondition when the receiver is
+// upcast. This implication is independent of the two implementation proofs.
+method sdkNextViaClassified(x: Ref, q: State) returns (r: Option[Element], p: State)
+  requires targetCursor(x,q)
+  ensures targetCursor(x,p) &amp;&amp; targetStep(q,r,p)
+  ensures r.isNone ==> targetDone(p)
+  ensures targetDone(q) ==> r.isNone
+{ r, p := targetNext(x,q) }
+
+// --- Forward&lt;T,C>: Q = C.Q, with exactly C's done/step/extent ---
+field inner: Ref
+predicate forwardCursor(x: Ref, q: State) {
+  acc(x.inner) &amp;&amp; targetCursor(x.inner,q)
+}
+function forwardExtent(q: State): Extent
+  ensures validExtent(result)
+  decreases
+{ targetExtent(q) }
+function forwardDone(q: State): Bool
+  decreases
+{ targetDone(q) }
+function forwardStep(q: State, r: Option[Element], p: State): Bool
+  decreases
+{ targetStep(q,r,p) }
+
+// The source constructor transfers its argument's single full token into a
+// fresh wrapper. It neither allocates a new target nor duplicates that token.
+method makeForward(c: Ref, q: State) returns (x: Ref)
+  requires targetCursor(c,q)
+  ensures forwardCursor(x,q)
+  decreases
+{
+  x := new(inner)
+  x.inner := c
+  fold forwardCursor(x,q)
+}
+
+// Unfold for the runtime field read and the callee's token; refold after the
+// call. The calls are to C, not to this Forward method. This is a conditional
+// generic proof, not a rule for assuming @Terminates around dispatch cycles.
+method forwardIsInfinite(x: Ref, q: State) returns (b: Bool)
+  requires forwardCursor(x,q)
+  ensures forwardCursor(x,q)
+  ensures b == forwardExtent(q).isInfinite
+  decreases
+{
+  unfold forwardCursor(x,q)
+  b := targetIsInfinite(x.inner,q)
+  fold forwardCursor(x,q)
+}
+
+method forwardNext(x: Ref, q: State) returns (r: Option[Element], p: State)
+  requires forwardCursor(x,q)
+  ensures forwardCursor(x,p)
+  ensures forwardStep(q,r,p)
+  ensures advances(forwardExtent(q),r.isSome,forwardExtent(p))
+  ensures r.isNone ==> forwardDone(p)
+  ensures forwardDone(q) ==> r.isNone
+  decreases
+{
+  unfold forwardCursor(x,q)
+  r, p := targetNext(x.inner,q)
+  fold forwardCursor(x,p)
+}
+
+// Inherited SDK Iterator.iterator() { this }: return the wrapper itself,
+// NOT x.inner or a clone. Its return type erases the static refinement, but
+// the token is conserved at the same identity; the aliases do not each own it.
+method forwardIterator(x: Ref, q: State) returns (i: Ref)
+  requires forwardCursor(x,q)
+  ensures i == x &amp;&amp; forwardCursor(i,q)
+  decreases
+{ i := sdkIterator(x) }
+
+// A client uses the public operations without unfolding either cursor. Two
+// polls illustrate persistence, not a precondition that forbids another poll.
+method forwardClient(x: Ref, q: State) returns (s: State)
+  requires forwardCursor(x,q)
+  ensures forwardCursor(x,s)
+  decreases
+{
+  var i: Ref
+  var b: Bool
+  var r: Option[Element]
+  var t: Option[Element]
+  var p: State
+  i := forwardIterator(x,q)
+  b := forwardIsInfinite(i,q)
+  r, p := forwardNext(x,q)
+  assert b ==> r.isSome &amp;&amp; forwardExtent(p).isInfinite
+  assert !b &amp;&amp; r.isSome ==> forwardExtent(p).isFinite &amp;&amp;
+                            0 &lt;= forwardExtent(p).bound &amp;&amp;
+                            forwardExtent(p).bound &lt; forwardExtent(q).bound
+  t, s := forwardNext(i,p)
+  assert r.isNone ==> t.isNone &amp;&amp; forwardDone(s)
+}
+
+// --- RandomNumbers: T = Q = UInt32 ---
+// UInt32 lowers to Int with a range obligation at typed boundaries. The seed
+// is both the sole concrete field and the witness q when the token is folded.
+field seed: Int
+function isU32(n: Int): Bool
+  decreases
+{ 0 &lt;= n &amp;&amp; n &lt; 4294967296 }
+
+predicate randomCursor(x: Ref, q: Int) {
+  acc(x.seed) &amp;&amp; x.seed == q &amp;&amp; isU32(q)
+}
+
+// Multiplication and addition with wrapping UInt32 semantics compute in the
+// ring modulo 2^32. One final reduction represents their composition. This
+// is a definition, not an uninterpreted random oracle; its range is proved.
+function advance(q: Int): Int
+  ensures isU32(result)
+  decreases
+{ (1664525 * q + 1013904223) % 4294967296 }
+
+function randomExtent(q: Int): Extent
+  ensures validExtent(result)
+  decreases
+{ Infinite() }
+function randomDone(q: Int): Bool
+  decreases
+{ false }
+function randomStep(q: Int, r: Option[Int], p: Int): Bool
+  decreases
+{ p == advance(q) &amp;&amp; r == Some(p) }
+
+method makeRandomNumbers(initial: Int) returns (x: Ref)
+  requires isU32(initial)
+  ensures randomCursor(x,initial)
+  decreases
+{
+  x := new(seed)
+  x.seed := initial
+  fold randomCursor(x,initial)
+}
+
+// Executable bodies, with concrete summaries. Ghost result p records the
+// updated field, not a freely chosen witness. isInfinite returns literal true
+// without polling; the field permission remains inside its predicate.
+method randomIsInfiniteBody(x: Ref, q: Int) returns (b: Bool)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,q) &amp;&amp; b
+  decreases
+{ b := true }
+
+method randomNextBody(x: Ref, q: Int) returns (r: Option[Int], p: Int)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,p)
+  ensures p == advance(q) &amp;&amp; isU32(p) &amp;&amp; r == Some(p)
+  decreases
+{
+  unfold randomCursor(x,q)
+  x.seed := (1664525 * x.seed + 1013904223) % 4294967296
+  p := x.seed
+  r := Some(x.seed)
+  fold randomCursor(x,p)
+}
+
+// Conformance VCs: substitute RandomNumbers's types, predicate and static
+// definitions into the SAME public contracts. These proof-only adapters call
+// the checked bodies; neither dynamic dispatch nor the generic target's
+// abstract contracts supply facts about this generator.
+method randomIsInfinite(x: Ref, q: Int) returns (b: Bool)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,q)
+  ensures b == randomExtent(q).isInfinite
+  decreases
+{ b := randomIsInfiniteBody(x,q) }
+
+method randomNext(x: Ref, q: Int) returns (r: Option[Int], p: Int)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,p)
+  ensures randomStep(q,r,p)
+  ensures advances(randomExtent(q),r.isSome,randomExtent(p))
+  ensures r.isNone ==> randomDone(p)
+  ensures randomDone(q) ==> r.isNone
+  decreases
+{ r, p := randomNextBody(x,q) }
+
+// The same inherited SDK body at this instantiation. Keeping the token folded
+// suffices: i == x transfers it to the caller under the returned reference.
+method randomIterator(x: Ref, q: Int) returns (i: Ref)
+  requires randomCursor(x,q)
+  ensures i == x &amp;&amp; randomCursor(i,q)
+  decreases
+{ i := sdkIterator(x) }
+</code></pre>
+        </section>
+      </article>
+    </main>
+  </body>
+</html>

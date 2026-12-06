@@ -1,0 +1,267 @@
+// Hand lowering of ClassifiedCursor<T>, Forward<T,C> and RandomNumbers.
+// A source method's receiver becomes its first Ref argument. q is a ghost
+// input; next's second return p is a ghost output, not a runtime field.
+// Only cursor predicates mention the heap. Static model operations take no
+// receiver or permission. Public calls marked @Terminates get `decreases`;
+// there is no claim that repeated calls eventually exhaust every iterator.
+// Constructors here also verify with an empty decreases tuple; this stronger
+// body result does not add a termination promise to other constructors.
+
+adt Option[T] {
+  None()
+  Some(value: T)
+}
+
+// Finite's payload is a mathematical Int. The raw Viper ADT also admits
+// negative bounds, so every extent binding has an explicit refinement VC.
+adt Extent {
+  Infinite()
+  Finite(bound: Int)
+}
+
+function validExtent(e: Extent): Bool
+  decreases
+{ e.isFinite ==> 0 <= e.bound }
+
+// One shared definition, not an implementor-supplied progress axiom. An
+// unsuccessful finite poll need not decrease the bound or leave it unchanged.
+function advances(a: Extent, yielded: Bool, b: Extent): Bool
+  decreases
+{
+  (a.isInfinite && yielded && b.isInfinite) ||
+  (a.isFinite && 0 <= a.bound && b.isFinite && 0 <= b.bound &&
+   (yielded ==> b.bound < a.bound))
+}
+
+// SDK Iterator.iterator() is verified once on every receiver, with NO cursor
+// precondition. A caller may frame resources across the call and use identity.
+method sdkIterator(x: Ref) returns (i: Ref)
+  ensures i == x
+  decreases
+{ i := x }
+
+// --- ClassifiedCursor at an arbitrary, but fixed, target C ---
+// Rigid sorts stand for T and C.Q. C's Object bound permits a Ref receiver.
+// One family of names represents C's selected model throughout the proof.
+// No target or witness is chosen anew on a call. These are imports.
+domain Element {}
+domain State {}
+predicate targetCursor(x: Ref, q: State)
+function targetExtent(q: State): Extent
+  ensures validExtent(result)
+  decreases
+function targetDone(q: State): Bool
+  decreases
+function targetStep(q: State, r: Option[Element], p: State): Bool
+  decreases
+
+// Only these two runtime methods are abstract. The instantiation must supply
+// an independently justified total target satisfying these pre/postconditions.
+// isInfinite is executable, but returns the *same* cursor token and state.
+method targetIsInfinite(x: Ref, q: State) returns (b: Bool)
+  requires targetCursor(x,q)
+  ensures targetCursor(x,q)
+  ensures b == targetExtent(q).isInfinite
+  decreases
+
+// None establishes exhaustion of the post-state. Polling an exhausted state
+// returns None, hence also establishes exhaustion of its successor.
+method targetNext(x: Ref, q: State) returns (r: Option[Element], p: State)
+  requires targetCursor(x,q)
+  ensures targetCursor(x,p)
+  ensures targetStep(q,r,p)
+  ensures advances(targetExtent(q),r.isSome,targetExtent(p))
+  ensures r.isNone ==> targetDone(p)
+  ensures targetDone(q) ==> r.isNone
+  decreases
+
+// For either class here the two views share Q, cursor, step and done. Check
+// the SDK next contract from the classified one by forgetting classification
+// and termination, NOT by dropping the precondition when the receiver is
+// upcast. This implication is independent of the two implementation proofs.
+method sdkNextViaClassified(x: Ref, q: State) returns (r: Option[Element], p: State)
+  requires targetCursor(x,q)
+  ensures targetCursor(x,p) && targetStep(q,r,p)
+  ensures r.isNone ==> targetDone(p)
+  ensures targetDone(q) ==> r.isNone
+{ r, p := targetNext(x,q) }
+
+// --- Forward<T,C>: Q = C.Q, with exactly C's done/step/extent ---
+field inner: Ref
+predicate forwardCursor(x: Ref, q: State) {
+  acc(x.inner) && targetCursor(x.inner,q)
+}
+function forwardExtent(q: State): Extent
+  ensures validExtent(result)
+  decreases
+{ targetExtent(q) }
+function forwardDone(q: State): Bool
+  decreases
+{ targetDone(q) }
+function forwardStep(q: State, r: Option[Element], p: State): Bool
+  decreases
+{ targetStep(q,r,p) }
+
+// The source constructor transfers its argument's single full token into a
+// fresh wrapper. It neither allocates a new target nor duplicates that token.
+method makeForward(c: Ref, q: State) returns (x: Ref)
+  requires targetCursor(c,q)
+  ensures forwardCursor(x,q)
+  decreases
+{
+  x := new(inner)
+  x.inner := c
+  fold forwardCursor(x,q)
+}
+
+// Unfold for the runtime field read and the callee's token; refold after the
+// call. The calls are to C, not to this Forward method. This is a conditional
+// generic proof, not a rule for assuming @Terminates around dispatch cycles.
+method forwardIsInfinite(x: Ref, q: State) returns (b: Bool)
+  requires forwardCursor(x,q)
+  ensures forwardCursor(x,q)
+  ensures b == forwardExtent(q).isInfinite
+  decreases
+{
+  unfold forwardCursor(x,q)
+  b := targetIsInfinite(x.inner,q)
+  fold forwardCursor(x,q)
+}
+
+method forwardNext(x: Ref, q: State) returns (r: Option[Element], p: State)
+  requires forwardCursor(x,q)
+  ensures forwardCursor(x,p)
+  ensures forwardStep(q,r,p)
+  ensures advances(forwardExtent(q),r.isSome,forwardExtent(p))
+  ensures r.isNone ==> forwardDone(p)
+  ensures forwardDone(q) ==> r.isNone
+  decreases
+{
+  unfold forwardCursor(x,q)
+  r, p := targetNext(x.inner,q)
+  fold forwardCursor(x,p)
+}
+
+// Inherited SDK Iterator.iterator() { this }: return the wrapper itself,
+// NOT x.inner or a clone. Its return type erases the static refinement, but
+// the token is conserved at the same identity; the aliases do not each own it.
+method forwardIterator(x: Ref, q: State) returns (i: Ref)
+  requires forwardCursor(x,q)
+  ensures i == x && forwardCursor(i,q)
+  decreases
+{ i := sdkIterator(x) }
+
+// A client uses the public operations without unfolding either cursor. Two
+// polls illustrate persistence, not a precondition that forbids another poll.
+method forwardClient(x: Ref, q: State) returns (s: State)
+  requires forwardCursor(x,q)
+  ensures forwardCursor(x,s)
+  decreases
+{
+  var i: Ref
+  var b: Bool
+  var r: Option[Element]
+  var t: Option[Element]
+  var p: State
+  i := forwardIterator(x,q)
+  b := forwardIsInfinite(i,q)
+  r, p := forwardNext(x,q)
+  assert b ==> r.isSome && forwardExtent(p).isInfinite
+  assert !b && r.isSome ==> forwardExtent(p).isFinite &&
+                            0 <= forwardExtent(p).bound &&
+                            forwardExtent(p).bound < forwardExtent(q).bound
+  t, s := forwardNext(i,p)
+  assert r.isNone ==> t.isNone && forwardDone(s)
+}
+
+// --- RandomNumbers: T = Q = UInt32 ---
+// UInt32 lowers to Int with a range obligation at typed boundaries. The seed
+// is both the sole concrete field and the witness q when the token is folded.
+field seed: Int
+function isU32(n: Int): Bool
+  decreases
+{ 0 <= n && n < 4294967296 }
+
+predicate randomCursor(x: Ref, q: Int) {
+  acc(x.seed) && x.seed == q && isU32(q)
+}
+
+// Multiplication and addition with wrapping UInt32 semantics compute in the
+// ring modulo 2^32. One final reduction represents their composition. This
+// is a definition, not an uninterpreted random oracle; its range is proved.
+function advance(q: Int): Int
+  ensures isU32(result)
+  decreases
+{ (1664525 * q + 1013904223) % 4294967296 }
+
+function randomExtent(q: Int): Extent
+  ensures validExtent(result)
+  decreases
+{ Infinite() }
+function randomDone(q: Int): Bool
+  decreases
+{ false }
+function randomStep(q: Int, r: Option[Int], p: Int): Bool
+  decreases
+{ p == advance(q) && r == Some(p) }
+
+method makeRandomNumbers(initial: Int) returns (x: Ref)
+  requires isU32(initial)
+  ensures randomCursor(x,initial)
+  decreases
+{
+  x := new(seed)
+  x.seed := initial
+  fold randomCursor(x,initial)
+}
+
+// Executable bodies, with concrete summaries. Ghost result p records the
+// updated field, not a freely chosen witness. isInfinite returns literal true
+// without polling; the field permission remains inside its predicate.
+method randomIsInfiniteBody(x: Ref, q: Int) returns (b: Bool)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,q) && b
+  decreases
+{ b := true }
+
+method randomNextBody(x: Ref, q: Int) returns (r: Option[Int], p: Int)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,p)
+  ensures p == advance(q) && isU32(p) && r == Some(p)
+  decreases
+{
+  unfold randomCursor(x,q)
+  x.seed := (1664525 * x.seed + 1013904223) % 4294967296
+  p := x.seed
+  r := Some(x.seed)
+  fold randomCursor(x,p)
+}
+
+// Conformance VCs: substitute RandomNumbers's types, predicate and static
+// definitions into the SAME public contracts. These proof-only adapters call
+// the checked bodies; neither dynamic dispatch nor the generic target's
+// abstract contracts supply facts about this generator.
+method randomIsInfinite(x: Ref, q: Int) returns (b: Bool)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,q)
+  ensures b == randomExtent(q).isInfinite
+  decreases
+{ b := randomIsInfiniteBody(x,q) }
+
+method randomNext(x: Ref, q: Int) returns (r: Option[Int], p: Int)
+  requires randomCursor(x,q)
+  ensures randomCursor(x,p)
+  ensures randomStep(q,r,p)
+  ensures advances(randomExtent(q),r.isSome,randomExtent(p))
+  ensures r.isNone ==> randomDone(p)
+  ensures randomDone(q) ==> r.isNone
+  decreases
+{ r, p := randomNextBody(x,q) }
+
+// The same inherited SDK body at this instantiation. Keeping the token folded
+// suffices: i == x transfers it to the caller under the returned reference.
+method randomIterator(x: Ref, q: Int) returns (i: Ref)
+  requires randomCursor(x,q)
+  ensures i == x && randomCursor(i,q)
+  decreases
+{ i := sdkIterator(x) }
