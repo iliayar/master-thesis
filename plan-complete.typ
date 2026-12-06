@@ -69,7 +69,7 @@ Permission to write `c.n` does not specify what to write. A postcondition such a
 
   *Without an effect contract:* the same return value can hide one callback invocation or two. *With:* a callback specified by `{state(k)} f(x) {state(k+1)}` makes the difference observable. Pass its returned resources to the next invocation; do not assume purity or duplicate a captured permission.
 
-- *Add — abstract state in method contracts.* A base type may name an opaque `@Predicate` in a method contract. Each concrete class supplies its representation and proves its methods meet that contract. A factory can bind ghost parameters of the base contract to state which behavior its result guarantees. A caller uses that guarantee, not a stronger contract hidden in an override. Copying a reference does not copy permissions.
+- *Add — abstract state in method contracts.* An interface fixes its contracts and laws. An implementation may define only the model members the interface leaves abstract; their definitions are fixed for the implementation, not chosen per call. Constructors and factories must establish the abstract state they promise. Clients may rely on the interface laws and any stronger guarantee established by the factory, not on a hidden representation. Copying a reference does not copy permissions.
 
   *Without abstract state:* a result type alone cannot say what a second call observes. *With:* `{state(q)} step() {exists r :: state(r) && transition(q,result,r)}` relates both calls without naming a concrete representation. A factory may transfer this permission to its result instead of returning it on the receiver.
 
@@ -87,7 +87,7 @@ Preserve executable behavior, types and ownership of annotations. *Add — attac
 
   *Without machine arithmetic:* treating a cast as the identity on mathematical integers can select the wrong branch. *With:* for a checked conversion prove the value fits its destination. For a wrapping conversion to `w` bits take the nonnegative residue modulo `2^w`, subtracting `2^w` if the destination is signed and the sign bit is set. Use the resulting value and signedness in comparisons.
 
-- *Add — indirect calls.* Preserve evaluation order, receiver and captured environment. Verify every possible implementation against the declared contract: no stronger precondition, no extra permissions required, no weaker result or effect guarantee. This includes inherited bodies. An unchecked target must be rejected or explicitly trusted, never silently accepted.
+- *Add — indirect calls.* Before dispatch through an interface or abstract base class, require a checked conformance proof for each admitted implementation. Under its fixed model definitions, prove each base law and `{Pre_base} concrete method {Post_base}` for every required method (including inherited ones) and every permitted entry state. This includes exception freedom, heap effects and returned permissions. An existing body proof suffices if its contract is proved to refine the base contract. Declaring conformance or trusting a primitive used by the body does not discharge these obligations.
 
   *Without:* a body proved under `x > 0` may still violate a base contract accepting zero. *With:* check `{Pre_base} call override {Post_base}`, including returned permissions. The entry obligation `x >= 0 ⊢ x > 0` fails.
 
