@@ -2,7 +2,7 @@
 // equality on Elem is logical equality, not a call to a source operator.
 domain Elem {}
 
-// External @Ghost var contents: Seq<T> on each RawArray backing allocation.
+// @Ghost[RawArray<T>] var contents: Seq<T> -> one field per backing allocation.
 // This models fully initialized storage only. Ordinary proof code may not
 // assign this authoritative field; approved runtime contracts describe its effects.
 field contents: Seq[Elem]

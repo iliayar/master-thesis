@@ -2,9 +2,9 @@
 // compiler-provided RawArray<T> and std.core intrinsics (runtime 1e426a3198a4).
 // This example models only fully initialized buffers; == denotes logical equality.
 
-// Model member attached to the backing allocation of the built-in type.
-// Clients may mention and own it but may not assign it in ghost code.
-@Ghost var contents: Seq<T>
+// T comes from the attached type. Two aliases name the same contents field.
+// The approved native contracts govern its updates, not client-side ghost code.
+@Ghost[RawArray<T>] var contents: Seq<T>
 
 // Constructor specification in the external RawArray<T> scope, not an SDK body.
 // repeat is a valid, initialized T. This case makes no claim about empty arrays.
