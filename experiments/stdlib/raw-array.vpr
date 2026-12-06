@@ -1,0 +1,37 @@
+// Hand lowering of the FormalCangjie raw-array example. Elem is an arbitrary T;
+// equality on Elem is logical equality, not a call to a source operator.
+domain Elem {}
+
+// External @Ghost var contents: Seq<T> on each RawArray backing allocation.
+// This models fully initialized storage only. Ordinary proof code may not
+// assign this authoritative field; approved runtime contracts describe its effects.
+field contents: Seq[Elem]
+
+// Trusted case of RawArray<T>(n, repeat: v), for nonempty allocations and valid T.
+method allocRepeat(n: Int, v: Elem) returns (a: Ref)
+  requires 0 < n && n <= 9223372036854775807
+  ensures acc(a.contents) && |a.contents| == n
+  ensures forall k: Int :: {a.contents[k]} 0 <= k && k < n ==> a.contents[k] == v
+
+// Trusted contracts for std/core/array_intrinsic.cj; deliberately whole-buffer
+// permissions. @Given[s] becomes an extra input. No native body is verified here.
+method arrayGetUnchecked(a: Ref, i: Int, s: Seq[Elem]) returns (v: Elem)
+  requires acc(a.contents) && a.contents == s && 0 <= i && i < |s|
+  ensures acc(a.contents) && a.contents == s && v == s[i]
+
+method arraySetUnchecked(a: Ref, i: Int, v: Elem, s: Seq[Elem])
+  requires acc(a.contents) && a.contents == s && 0 <= i && i < |s|
+  ensures acc(a.contents) && a.contents == s[i := v]
+
+// Checked client: one allocation, two handles. No ghost assignment or assumed
+// alias law. The frame on the untouched index follows from sequence update.
+method example(initial: Elem, x: Elem) returns (first: Elem, second: Elem)
+  ensures first == initial && second == x
+{
+  var a: Ref
+  a := allocRepeat(2, initial)
+  var alias: Ref := a
+  arraySetUnchecked(alias, 1, x, alias.contents)
+  first := arrayGetUnchecked(a, 0, a.contents)
+  second := arrayGetUnchecked(a, 1, a.contents)
+}
