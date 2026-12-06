@@ -2,6 +2,8 @@
 
 *Not today.* Some public contracts fit the proposed language; that does not verify the corresponding library. The repository has annotation macros, executable trials and hand-written Viper models, not a frontend that checks these three complete types. In particular, proving that an exception is unreachable for one client is not a specification of the inputs on which the API deliberately throws. The examples below target the original declarations at runtime revision `1e426a3198a4`. Only annotations and ghost definitions are proposed; no replacement for a Cangjie body or an intrinsic.
 
+*Scope of this study.* The `@Raises` examples below explore the larger goal of specifying exceptional exits too. The #link("http://thesis.pc.l/plan-complete.html")[current proposal] instead specifies the exception-free domain of each member: every modeled throw must be unreachable from the declared entry, including throws inside callees. That profile needs no `@Raises`.
+
 *What must change?*
 
 + *Keep the implementation.* Attach annotations to the compiler's resolved declarations before proof lowering. Use its types and selected overloads for extensions, operators, implicit option lifting, ranges, byte/rune conversions and callbacks. Erasing annotations must recover the same typed operations and call targets, including in `unsafe` blocks. An unsupported operation is an uncovered body, not an uninterpreted result.
