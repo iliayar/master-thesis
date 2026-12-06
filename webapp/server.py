@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import hashlib
 import hmac
+from html import escape
 import ipaddress
 import json
 import mimetypes
@@ -36,7 +37,6 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/research-contract-reuse.html": "research-contract-reuse.html",
           "/research-loop-entry.html": "research-loop-entry.html",
           "/research-stdlib.html": "research-stdlib.html",
-          "/research-classified-cursor.html": "research-classified-cursor.html",
           "/research-r1-11.html": "research-r1-11.html",
           "/research-r1-12.html": "research-r1-12.html"}
 
@@ -45,6 +45,35 @@ class APIError(Exception):
     def __init__(self, status, message):
         self.status = status
         self.message = message
+
+
+@contextlib.contextmanager
+def _public_file(path):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError as error:
+        raise APIError(404, "File not found.") from error
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise APIError(404, "File not found.")
+        yield stream, info.st_size
+
+
+def _classified_cursor_page(site):
+    """Include the two checked-in listings in the HTML, outside the editable workspace."""
+    def text(path):
+        with _public_file(path) as (stream, _):
+            return stream.read().decode("utf-8")
+
+    page = text(site / "research-classified-cursor.html")
+    cj = text(site.parent / "research/stdlib/classified-cursor.cj")
+    vpr = text(site.parent / "experiments/stdlib/classified-cursor.vpr")
+    source = "".join(f'<span id="cj-{n}">{escape(line, quote=False)}</span>'
+                     for n, line in enumerate(cj.splitlines(keepends=True), 1))
+    cited = re.sub(r"\bCJ:([0-9]+)(?:-[0-9]+)?",
+                   r'<a href="#cj-\1">\g<0></a>', escape(vpr, quote=False))
+    return page.replace("<!-- source listing -->", source).replace("<!-- proof listing -->", cited)
 
 
 def version(data):
@@ -570,6 +599,11 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     if not preview:
                         raise APIError(404, "Preview expired; compile again.")
                     self.send_file(preview[1] / match.group(2))
+            elif path == "/research-classified-cursor.html":
+                data = _classified_cursor_page(self.server.static_root).encode("utf-8")
+                self.headers_for(200, "text/html; charset=utf-8", len(data))
+                self.end_headers()
+                self.wfile.write(data)
             elif path == "/assets/10.1007@s10703-016-0243-x.pdf":
                 self.send_file(store.root / "assets" / "10.1007@s10703-016-0243-x.pdf")
             elif path in STATIC:
@@ -584,19 +618,11 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.json_response(500, {"error": "The server could not complete this request. Check file permissions and source data."})
 
     def send_file(self, path):
-        try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            stream = os.fdopen(fd, "rb")
-        except FileNotFoundError as error:
-            raise APIError(404, "File not found.") from error
-        with stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode):
-                raise APIError(404, "File not found.")
+        with _public_file(path) as (stream, size):
             content_type = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
                             ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".pdf": "application/pdf",
                             ".png": "image/png", ".webmanifest": "application/manifest+json"}.get(path.suffix, mimetypes.guess_type(path.name)[0] or "application/octet-stream")
-            self.headers_for(200, content_type, info.st_size)
+            self.headers_for(200, content_type, size)
             if path.suffix == ".pdf":
                 self.send_header("Content-Disposition", f'attachment; filename="{path.name}"')
             self.end_headers()

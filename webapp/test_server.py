@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 import urllib.error
 import urllib.request
+from xml.etree import ElementTree
 
 try:
     from . import server as review_server
@@ -53,6 +54,32 @@ def stop_server(process):
         process.kill()
         process.wait()
     process.stdout.close()
+
+
+class PublicationTests(unittest.TestCase):
+    def test_listings_remain_code_and_citations_land_on_the_source_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            site = root / "webapp"
+            site.mkdir()
+            (site / "research-classified-cursor.html").write_text(
+                "<article><code><!-- source listing --></code><code><!-- proof listing --></code></article>")
+            cj = root / "research/stdlib/classified-cursor.cj"
+            vpr = root / "experiments/stdlib/classified-cursor.vpr"
+            cj.parent.mkdir(parents=True)
+            vpr.parent.mkdir(parents=True)
+            source = "func next(): Option<T> {\n    // </code><script> &\n}\n"
+            proof = "// CJ:2-3 <script> & CJ:1\n"
+            cj.write_text(source)
+            vpr.write_text(proof)
+            article = ElementTree.fromstring(review_server._classified_cursor_page(site))
+            code, commentary = article.findall("code")
+            self.assertEqual("".join(code.itertext()), source)
+            self.assertEqual("".join(commentary.itertext()), proof)
+            self.assertIsNone(article.find(".//script"))
+            targets = [a.attrib["href"][1:] for a in commentary.findall("a")]
+            self.assertEqual([code.find(f".//*[@id='{t}']").text for t in targets],
+                             [source.splitlines(keepends=True)[i] for i in (1, 0)])
 
 
 class ReviewServerTests(unittest.TestCase):
@@ -119,7 +146,7 @@ class ReviewServerTests(unittest.TestCase):
         self.assertEqual((self.root / "plan.typ").read_text(), "External revision\n")
 
     def test_paths_outside_the_editable_workspace_are_denied(self):
-        for path in ("../plan.typ", "plan-complete.typ", "AGENTS.md", "issues/../../plan.typ"):
+        for path in ("../plan.typ", "webapp/plan-complete.html", "AGENTS.md", "issues/../../plan.typ"):
             with self.subTest(path=path):
                 status, _ = self.request("/api/file?path=" + urllib.parse.quote(path, safe=""))
                 self.assertIn(status, (400, 403, 404))
@@ -277,6 +304,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/research-overflow.html", None),
                             ("/plan-complete.html", None), ("/research-contract-reuse.html", None),
                             ("/research-loop-entry.html", None), ("/research-stdlib.html", None),
+                            ("/research-classified-cursor.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
                             ("/api/file?path=plan.typ", None),
                             ("/api/file", {"path": "plan.typ", "content": "changed", "version": "0" * 64}),

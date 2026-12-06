@@ -8,7 +8,10 @@
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to research</a>
-    <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a> <a class="tab" href="/research.html">Research</a></nav>
+    <nav class="tabs research-nav" aria-label="Workspace">
+      <a class="tab" href="/">Workspace</a>
+      <a class="tab active" href="/research.html">Research</a>
+    </nav>
     <main id="main-content" class="research-main" tabindex="-1">
       <article class="research-article">
         <header class="research-intro">
@@ -16,13 +19,23 @@
           <h1>Functions, iterators and standard-library contracts</h1>
           <p>Specify the calls a function value may make observable and the position an iterator may advance. The same rules explain a conditional <code>Option.map</code>, an eager list filter and a lazy rune filter; they do not make those operations interchangeable.</p>
           <p>Contract sketches for the public surfaces in Cangjie runtime revision <code>1e426a3198a4</code>. Not executable annotations or machine-checked library proofs. The original thesis plan is unchanged.</p>
-          <nav aria-label="In this note"><a href="#unchanged">Unchanged-source coverage</a> · <a href="#core-option">Option example</a> · <a href="#core-string">String example</a> · <a href="#core-array">Array example</a> · <a href="#functions">Callbacks</a> · <a href="#option">Option API</a> · <a href="#iterators">Iterator / Iterable</a> · <a href="#list">LinkedList / Node</a> · <a href="#string">String API</a></nav>
+          <nav aria-label="In this note">
+            <ul>
+              <li><a href="#unchanged">Can annotations cover the shipped types?</a> Follow an original declaration:
+                <a href="#core-option">Option extraction</a>, <a href="#core-string">String byte lookup and slicing</a>,
+                or <a href="#core-array">Array views and copies</a>.</li>
+              <li><a href="#functions">What may a callback do?</a> Compare the call contract with the
+                <a href="#iterators">Iterator / Iterable cursor protocol</a>.</li>
+              <li>Look up a member’s observable behavior: <a href="#option">Option</a>,
+                <a href="#list">LinkedList / Node</a>, or <a href="#string">String</a>.</li>
+            </ul>
+          </nav>
         </header>
         <section id="unchanged">
           <h2>Can the shipped data structures be verified by annotation alone?</h2>
           <p><strong>Not today.</strong> Some public contracts fit the proposed language; that does not verify the corresponding library. The repository has annotation macros, executable trials and hand-written Viper models, not a frontend that checks these three complete types. In particular, proving that an exception is unreachable for one client is not a specification of the inputs on which the API deliberately throws. The examples below target the original declarations at runtime revision <code>1e426a3198a4</code>. Only annotations and ghost definitions are proposed; no replacement for a Cangjie body or an intrinsic.</p>
-          <p><strong>Scope of this study.</strong> The <code>@Raises</code> examples below explore the larger goal of specifying exceptional exits too. The <a href="http://thesis.pc.l/plan-complete.html">current proposal</a> instead specifies the exception-free domain of each member: every modeled throw must be unreachable from the declared entry, including throws inside callees. That profile needs no <code>@Raises</code>.</p>
-          <p><strong>What must change?</strong></p>
+          <p><strong>Scope of this study.</strong> The <a href="/plan-complete.html">current proposal</a> specifies the exception-free domain of each member: every modeled throw must be unreachable from the declared entry, including throws inside callees. That profile needs no <code>@Raises</code>. The <code>@Raises</code> examples below explore an alternative that also specifies exceptional exits.</p>
+          <h3>What would coverage of the larger domain require?</h3>
           <ol>
             <li><strong>Keep the implementation.</strong> Attach annotations to the compiler’s resolved declarations before proof lowering. Use its types and selected overloads for extensions, operators, implicit option lifting, ranges, byte/rune conversions and callbacks. Erasing annotations must recover the same typed operations and call targets, including in <code>unsafe</code> blocks. An unsupported operation is an uncovered body, not an uninterpreted result.</li>
             <li><strong>Check the whole promised domain.</strong> Distinguish normal return, a specified exception and a failure of a verification obligation. Each returning or throwing path must establish its own result, heap effects and permissions. A callback can change state and then throw: the exceptional state is not in general the entry state. Unwinding, handlers and cleanup must preserve the source order where used. State the runtime-failure model separately (these examples assume successful allocation and do not claim absence of fatal runtime errors). No executable termination claim follows.</li>
@@ -35,7 +48,15 @@
         </section>
         <section id="core-option">
           <h2>Option: keep both exits and the callback</h2>
-          <p><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/option.cj"><code>std/core/option.cj</code></a>, <code>getOrThrow()</code> (lines 15–24). Insert only the two contract lines above its existing <code>@Frozen</code> declaration:</p>
+          <p>The <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/option.cj#L15-L24">original <code>getOrThrow()</code> in <code>std/core/option.cj</code> (lines 15–24)</a> has two match arms. The profiles differ in what a caller must establish before entering that same body.</p>
+          <h3 id="option-no-throw">Exception-free proposal: establish presence before the call</h3>
+          <pre><code data-lang="cj">@Given[x: T]
+@Requires[this == Some(x)]
+@Ensures[result == x]
+public func getOrThrow(): T</code></pre>
+          <p>Matching <code>Some(v)</code> binds <code>v</code> to the stored value. The precondition rules out the <code>None</code> arm. For example, <code>s.get(i).getOrThrow()</code> needs a proof that the <a href="#core-string">byte lookup</a> returns a value; the lookup alone needs no index precondition.</p>
+          <h3>Alternative: specify the throw instead of excluding its input</h3>
+          <p>Insert only the two contract lines above the existing <code>@Frozen</code> declaration:</p>
           <pre><code data-lang="cj">@Ensures[this == Some(result)]
 @Raises[NoneValueException: this == None]
 @Frozen
@@ -46,6 +67,7 @@ public func getOrThrow(): T {
     }
 }</code></pre>
           <p>No precondition. <code>Some(x)</code> cannot take the declared exceptional exit; <code>None</code> cannot return normally. There is no axiom for <code>getOrThrow</code>: the two arms establish the obligations by the enum’s constructor rules. Equality here is logical payload identity/value, not a call to <code>T.==</code>. The <code>Some</code> arm transfers no permission to fields of a returned reference. <code>@Raises</code> below and above is proposed syntax: each modeled throw must match a listed type and satisfy its condition in the exceptional poststate; the normal postcondition applies only on return. This is partial correctness, not a promise that an arbitrary callback terminates or allocation succeeds.</p>
+          <h3>Mapping an option: account for calls on the selected arm</h3>
           <p><code>map&lt;R></code> (lines 61–66) calls <code>transform(v)</code> on presence, never on absence. To make call count observable, specialize the proposed higher-order contract to a callback which counts calls. Let <code>Count(k)</code> own <code>acc(counter.n)</code> with value <code>k</code>; <code>F</code> is a pure ghost model of its result. <code>Calls</code> below specifies the contract of an actual invocation, not an instruction to call the callback again. This instance allows no modeled exceptional exit from the callback.</p>
           <pre><code data-lang="cj">@Given[k: Int, F: T -> R]
 @Requires[Count(k) &amp;&amp; (this == None || k &lt; Int64.Max)]
@@ -149,7 +171,7 @@ func intrinsicBuiltInCopyTo&lt;T>(src: RawArray&lt;T>, dst: RawArray&lt;T>, srcS
           <p><strong>Status.</strong> These are contracts and source-level proof obligations, not a verified <code>Array</code>. The deque experiment (<code>experiments/stdlib/deque/reserve.vpr:9–26</code>) models successful allocation and a distinct-buffer splice for its client; it does not translate <code>Array.copyTo</code>, its bounds checks or its native implementation. What remains is to lower these actual generic struct bodies, machine arithmetic, range flags, callbacks and exceptional exits, checking loop invariants and permission transfers against contracts for raw allocation, size, indexed access and bulk copy. Trust or validate those leaves per compiler/runtime configuration; never install the desired wrapper postcondition as a global axiom.</p>
         </section>
         <section id="functions">
-          <h2>Design decision</h2>
+          <h2>Callback contracts: which calls change the caller’s state?</h2>
           <p><strong>Use checked contracts for function values and ordinary method contracts for stateful objects.</strong> An iterator is one example of a stateful object, not a verifier primitive. Its library contract names its state with <code>@Predicate</code>; passing that state to another object uses the same permission rules as any other call. Calling an unknown function requires evidence that its implementation meets the declared contract.</p>
           <h3>Function values: check the implementation once, the precondition at each call</h3>
           <p>A function type <code>(A) -> B</code> tells us what it accepts and returns, not what it reads, writes or guarantees. Give a higher-order parameter a named call contract. For each legal input it states required permissions, a precondition, returned permissions, and a relation between the old state, result and new state. This applies equally to a named function, bound method or lambda. The captured receiver or variables belong to this particular function value; the code alone does not identify its state.</p>
@@ -164,6 +186,16 @@ Env(f, a)             // resource for f's captures; not a claim that f implement
             <li><strong>Stable query.</strong> The body has no observable writes, reads only its declared footprint and returns the result of a fixed logical relation on its argument and stable inputs. A filter may promise the exact subsequence satisfying that relation. A read-only closure over a mutable threshold is not a fixed mathematical predicate if somebody may change the threshold between calls. Stabilize the footprint or state the relation per call.</li>
             <li><strong>Stateful action.</strong> Thread a ghost state through the <strong>actual</strong> calls; do not invoke the callback again in the postcondition. A counting predicate can update a separate counter while it selects elements. In an eager filter the counter advances during construction of the result; with a lazy filter it advances only when candidates are tested. The filter must preserve the traversed collection’s required resources throughout. A callback allowed to remove its current list node does not satisfy this contract.</li>
           </ul>
+          <h3>The same counting predicate, at three call sites</h3>
+          <p>Start each case with a separate counter at zero. Let <code>p(r)</code> increment it and return whether the rune is <code>'b'</code>. Assume the counter is writable and the callback terminates normally without changing the source. These are predicted traces of the contracts, not additional trials.</p>
+          <dl>
+            <dt><a href="#option">Conditional:</a> <code>None.filter(p)</code></dt>
+            <dd>Returns <code>None</code>; the counter stays at 0. On <code>Some('a')</code> the result would also be <code>None</code>, but the counter would be 1.</dd>
+            <dt><a href="#list">Eager:</a> filter a list containing <code>['a', 'b', 'c']</code></dt>
+            <dd>The returned list already contains just <code>'b'</code>. All three calls have happened, including the last rejection; the counter is 3.</dd>
+            <dt><a href="#string">Lazy:</a> <code>"abc".runes().filter(p)</code></dt>
+            <dd>Construction makes no calls. The first <code>next()</code> tests <code>'a'</code> and <code>'b'</code>, returns <code>Some('b')</code>, and leaves <code>'c'</code> untested. Stopping here leaves the counter at 2; asking for the next value tests <code>'c'</code> and returns <code>None</code> with the counter at 3.</dd>
+          </dl>
           <p>The agent may supply loop invariants and checked lemmas connecting calls. It may not assert a closure is pure, invent its footprint or assume a history law. Executable callbacks retain the ordinary partial-correctness guarantee. Claim that an operation returns only with separate progress evidence; a function invoked <strong>in the logic</strong> must instead be demonstrably total and effect-free. Restrict throwing paths by caller obligations or document them separately, not by erasing the throw.</p>
           <h3>Library example: specify one call before specifying a traversal</h3>
           <p>Let <code>Cursor(it,k)</code> package the right to advance <code>it</code> from logical state <code>k</code>. <code>next()</code> consumes that state and returns a successor state plus <code>Some(x)</code> or <code>None</code>. Each concrete cursor supplies its own transition relation and requirements on the underlying source. Two names for the same cursor see one position, not independent traversals. Constructors that actually allocate independent positions may promise that separately. A list cursor can reborrow list permissions at each call; a cursor over stable text can share a read permission. Invalidated cursors do not satisfy the normal-step contract.</p>
@@ -201,12 +233,7 @@ func next(): Option&lt;T></code></pre>
           <p>For a finite snapshot take <code>done(S,k) = (k == |S|)</code>. A generator that always returns <code>Some</code> can take <code>done(q) = false</code>: it must then prove it never returns <code>None</code>. A trace <code>None, Some(x)</code> fails conformance regardless of the model chosen. The law says nothing about whether exhaustion is ever reached. <a href="https://doc.creusot.rs/src/creusot_std/std/iter.rs.html#36-51">Creusot’s <code>IteratorSpec</code></a> likewise separates steps from completion; the two implications above specify our persistence requirement.</p>
           <p><strong>Scope.</strong> These postconditions constrain each normally returning call; termination of a poll or traversal requires a separate progress proof. Exhaustion forbids a later value, not other specified effects. Each call needs the cursor’s resources and validity conditions (e.g. no invalidating a borrowed collection). Callbacks may update their declared footprint but must preserve the cursor protocol through aliases. Exceptional exits and concurrent advancement are not specified here.</p>
           <p><a href="/research-classified-cursor.html">Worked example: a stronger interface with a terminating poll and an executable finiteness query, implemented by a generator and a forwarding wrapper. Includes the commented Viper translation.</a></p>
-          <p><strong>Example — <code>Option&lt;T></code>.</strong> <code>Some(T)</code> and <code>None</code> are enum constructors; neither needs a contract. Annotate the operations that inspect them. For the standard <code>getOrThrow()</code> body:</p>
-          <pre><code data-lang="cj">@Given[x: T]
-@Requires[this == Some(x)]
-@Ensures[result == x]
-public func getOrThrow(): T</code></pre>
-          <p>Matching <code>Some(v)</code> binds <code>v</code> to the stored value; <code>None</code> cannot satisfy the precondition. Here <code>==</code> is logical value equality, not a call to <code>T</code>’s equality operator. Returning a reference gives no new permission to its fields.</p>
+          <p>The <a href="#option-no-throw">exception-free Option example</a> applies the same distinction between data and operations: <code>Some(T)</code> and <code>None</code> are enum constructors; neither needs a contract. Annotate the operations that inspect them.</p>
           <p><strong>Example — full <code>Iterable&lt;E></code> interface.</strong> The SDK interface has one executable method: <code>iterator()</code>. <code>next()</code> belongs to the abstract class it returns. Here is a user-written contract for a finite snapshot. <code>xs</code> is a ghost sequence, not a copy made at runtime.</p>
           <pre><code data-lang="cj">public interface Iterable&lt;E> {
     @Predicate
@@ -346,5 +373,6 @@ it.next() == Some(21); it.next() == None</code></pre>
         </section>
       </article>
     </main>
+    <footer class="site-footer"><span>Design research · Standard library</span><a href="/research.html">Back to research</a></footer>
   </body>
 </html>

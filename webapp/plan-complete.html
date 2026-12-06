@@ -8,15 +8,37 @@
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to proposal</a>
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">Thesis / Complete proposal</p>
+        <h1>Cangjie verification with LLM agents</h1>
+        <p class="subtitle">The developer writes the requirements; the agent supplies the proof.</p>
+      </div>
+      <a class="button button-quiet" href="/">Review the working draft</a>
+    </header>
     <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a> <a class="tab" href="/research.html">Research</a></nav>
     <main id="main-content" class="research-main" tabindex="-1">
-      <article class="research-article proposal">
-        <h1>Cangjie verification with LLM agents</h1>
-        <p>Compared with <code>plan.typ</code>: <strong>Change</strong> replaces a stated rule; <strong>Add</strong> supplies a missing rule or section. Unmarked text retains the current design. The marks are proposals, not changes to the review status.</p>
-        <p>Each proposal compares the current subset or proof rule (<strong>Without</strong>) with a concrete encoding (<strong>With</strong>). “Cannot” means without rewriting the source, inspecting a hidden implementation or assuming the property to be proved. Several proposals add no expressive power: for those, the example identifies a missing check or a maintenance cost instead. Contract fragments are proposed FormalCangjie; <code>P ⊢ Q</code> is a verifier obligation, not a source annotation.</p>
-        <h2>Abstract</h2>
-        <p>The developer writes the requirements; the agent supplies the proof. After a source edit, repair the changed proof and keep caller proofs whose assumptions still hold. Whether this reduces maintenance work is the evaluation question.</p>
-        <h2>Overview</h2>
+      <article class="research-article">
+        <header class="research-intro" id="abstract">
+          <h2>Abstract</h2>
+          <p>After a source edit, repair the changed proof and keep caller proofs whose assumptions still hold. Whether this reduces maintenance work is the evaluation question.</p>
+          <p>This proposal is separate from the author’s <a href="/">working draft (<code>plan.typ</code>)</a>. <strong>Change</strong> replaces a stated rule; <strong>Add</strong> supplies a missing rule or section. Unmarked rules retain the current design. None of these marks changes an issue’s review status.</p>
+          <p>In the examples, <strong>Without</strong> uses the current subset or proof rule; <strong>With</strong> uses the proposed encoding. “Cannot” excludes rewriting the source, inspecting a hidden implementation or assuming the property to be proved. Where a proposal adds no expressive power, the comparison identifies a missing check or a maintenance cost. Contract fragments are proposed FormalCangjie; <code>P ⊢ Q</code> denotes an obligation, not a source annotation.</p>
+        </header>
+        <nav class="research-contents" aria-label="Proposal contents">
+          <ol>
+            <li><a href="#overview">Verification goal and acceptance</a></li>
+            <li><a href="#subset">Cangjie subset</a></li>
+            <li><a href="#dialect">Who can edit what?</a> · <a href="#inherited-contracts">Inherited contracts</a></li>
+            <li><a href="#language-trial">FormalCangjie: values, resources and callbacks</a></li>
+            <li><a href="#typed-source">From typed source to FormalCangjie</a></li>
+            <li><a href="#viper">From FormalCangjie to Viper</a></li>
+            <li><a href="#pipeline-replay">Proof maintenance</a> · <a href="#two-flips">Worked generic example</a></li>
+            <li><a href="#evaluation">Evaluation and evidence limits</a></li>
+          </ol>
+        </nav>
+        <section id="overview">
+        <h2>Verification goal and acceptance</h2>
         <ol>
           <li>Translate typed Cangjie and its contracts to FormalCangjie.</li>
           <li>Let the agent edit the permitted proof constructs. Translate the result to Viper; return failed obligations to the agent.</li>
@@ -26,90 +48,104 @@
         <p><strong>Add — per-call termination.</strong> <code>@Terminates</code> strengthens an executable contract: from any permitted entry this invocation returns. It is user-owned and inherited by implementations. <strong>Without:</strong> a divergent body satisfies any normal-return postcondition. <strong>With:</strong> prove termination of every reachable loop and call; recursive cycles, including cycles through dispatch, need a well-founded decrease. Do not treat an abstract call as breaking a cycle. The agent may supply checked measures, not assume termination. A guarantee for one call says nothing about a loop that repeatedly invokes it.</p>
         <p>The long-term target is the standard-library data structures <strong>as shipped</strong>: add specifications and proof annotations, not replacement implementations. Preserve each executable declaration, branch, callback and intrinsic call. A separately reviewed bug fix changes the source baseline; restricting the input to hide the bug does not. Specifying an API, proving its Cangjie wrappers, and trusting its runtime primitives are three different results.</p>
         <p><strong>Without:</strong> a verifier can accept a caller even when the callee’s body was omitted. <strong>With:</strong> require <code>for every required source obligation o: emitted(o) &amp;&amp; proved(o)</code>; a declaration is no substitute for a concrete body.</p>
+        </section>
+        <section id="subset">
         <h2>Cangjie subset</h2>
-        <ul>
-          <li>
             <p>Keep sequential packages, <code>Bool</code>, signed and unsigned 32/64-bit integers, structs, enums, classes, functions, branches and loops. Default arithmetic requires proof that overflow cannot occur; <code>@OverflowWrapping</code> preserves wraparound. Division requires a nonzero divisor in either mode.</p>
-          </li>
-          <li>
-            <p><strong>Change — inheritance.</strong> Instead of direct interface implementation only, also admit an abstract base class with inherited concrete methods and implementations of abstract methods. Calls through the base type use its contract. General inheritance and default interface implementations remain outside the subset.</p>
+        <h3 id="base-classes">Change — inheritance</h3>
+        <p>Instead of direct interface implementation only, also admit an abstract base class with inherited concrete methods and implementations of abstract methods. Calls through the base type use its contract. General inheritance and default interface implementations remain outside the subset.</p>
             <p><strong>Without:</strong> direct interface implementation excludes an inherited <code>read()</code> that calls an abstract <code>value()</code>. <strong>With:</strong> verify <code>read</code> once against the base contract of <code>value</code>; each concrete override must meet that contract.</p>
-          </li>
-          <li>
-            <p><strong>Add — generic code and function values.</strong> Check generic bodies using only the operations promised by their type bounds. Admit named functions, bound methods and closures as values; a function type alone gives no contract for effects.</p>
+        <h3 id="generics">Add — generic code and function values</h3>
+        <p>Check generic bodies using only the operations promised by their type bounds. Admit named functions, bound methods and closures as values; a function type alone gives no contract for effects.</p>
             <p><strong>Without generic types:</strong> proving <code>first</code> for integers does not prove it for references. <strong>With:</strong> check <code>first&lt;T>(x,y) { x }</code> against <code>result == x</code> for arbitrary <code>T</code>. Logical value equality does not invoke an overloaded operator.</p>
             <p><strong>Without function values:</strong> a method name alone cannot distinguish two bound receivers. <strong>With:</strong> a function value carries its target and environment; calling a bound method passes its captured receiver.</p>
-          </li>
-          <li>
-            <p><strong>Add — indexed storage.</strong> A view relates logical positions to locations in a live allocation. Its representation predicate records the extent, mapping and permissions; constructors must establish it. Reads require a valid position, initialized contents and a positive permission; writes require full permission. For a bulk operation, specify the values transferred, the locations left unchanged and the permitted overlaps.</p>
+        <h3 id="storage">Add — indexed storage</h3>
+        <p>A view relates logical positions to locations in a live allocation. Its representation predicate records the extent, mapping and permissions; constructors must establish it. Reads require a valid position, initialized contents and a positive permission; writes require full permission. For a bulk operation, specify the values transferred, the locations left unchanged and the permitted overlaps.</p>
             <p><strong>Without:</strong> two views can have equal contents but respond differently to a write. <strong>With:</strong> if <code>loc(v,i) == loc(w,j)</code>, the two positions name one cell; a write through one is visible through the other. Copying a view grants no permission.</p>
-          </li>
-          <li>
-            <p><strong>Change — throwing branches.</strong> <strong>Without:</strong> forbidding <code>throw</code> rejects even unreachable branches; erasing it hides failures. <strong>With:</strong> retain the branch. For example, under <code>@Requires[x >= 0]</code>, a throw guarded by <code>x &lt; 0</code> generates <code>x >= 0 &amp;&amp; x &lt; 0 ⊢ false</code>.</p>
+        <h3 id="throwing">Change — throwing branches</h3>
+        <p><strong>Without:</strong> forbidding <code>throw</code> rejects even unreachable branches; erasing it hides failures. <strong>With:</strong> retain the branch. For example, under <code>@Requires[x &gt;= 0]</code>, a throw guarded by <code>x &lt; 0</code> generates <code>x &gt;= 0 &amp;&amp; x &lt; 0 ⊢ false</code>.</p>
             <p>The public precondition declares the intended safe inputs. At each explicit <code>throw</code>, the entry facts and path condition must imply <code>false</code>; at each potentially failing operation or call, they must imply its safety precondition. Only <strong>after</strong> a call may its postcondition be used. The rule applies to callbacks and dynamic targets when invoked. A handler, <code>unsafe</code> block or agent-added assumption cannot discharge the obligation. No exceptional postcondition is needed in this profile.</p>
-          </li>
-        </ul>
-        <h2>Intermediate Cangjie dialect</h2>
+        </section>
+        <section id="dialect">
+        <h2>Intermediate Cangjie dialect: who can edit what?</h2>
         <p>Keep three owners: user requirements, translator obligations, agent proof steps. The first two are not editable by the agent. The agent may add assertions, loop invariants and contracts for non-public helpers without user contracts. Every caller, including another helper, must establish the callee’s precondition.</p>
         <p>For <code>x / y</code>, the translator requires <code>y != 0</code> as well as the applicable arithmetic checks. Moving that condition to a private helper obliges every caller to prove it; it does not discharge it.</p>
-        <p><strong>Add — interface contract inheritance.</strong> A method implementation inherits each contract declared by the interface methods it implements, even if the implementation has no annotations. The agent cannot edit or replace an inherited contract. It may supply the implementation’s ghost state type and predicate or function definitions where the interface leaves them abstract and the user has not defined them.</p>
-        <p><strong>Change — permitted edits.</strong> Also allow the agent to declare checked <code>@Lemma</code>s, call them in proof code and introduce erased local witnesses. No proof step may add an axiom, grant a permission or alter an executable result. User-defined assumptions remain user-owned.</p>
+        <h3 id="inherited-contracts">Add — an unannotated implementation still inherits the contract</h3>
+        <dl>
+          <dt>Fixed by the interface</dt>
+          <dd>A method inherits <em>each</em> contract declared by the interface methods it implements. An empty annotation list does not mean an empty contract. The agent cannot edit or replace those requirements, guarantees or shared laws.</dd>
+          <dt>Chosen once per implementation</dt>
+          <dd>If the interface leaves a ghost state type, predicate or function abstract, the agent may supply its implementation-specific definition unless the user already supplied it. Defining what a state represents does not prove that a method establishes it.</dd>
+          <dt>Checked before dispatch</dt>
+          <dd>Substitute the fixed definitions and prove conformance to each inherited contract. A generic client uses the public facts, not the concrete definitions. See the <a href="#two-flips">two-call example</a> for the distinction.</dd>
+        </dl>
+        <h3 id="proof-edits">Change — permitted edits</h3>
+        <p>Also allow the agent to declare checked <code>@Lemma</code>s, call them in proof code and introduce erased local witnesses. No proof step may add an axiom, grant a permission or alter an executable result. User-defined assumptions remain user-owned.</p>
         <p><strong>Without the edit permission:</strong> the agent cannot introduce a reusable proof of <code>P(n)</code> for two callers. <strong>With:</strong> the agent may factor it into a checked <code>@Lemma</code>; induction on a nonnegative <code>n</code> uses <code>@Decreases[n]</code>. Each use must establish the lemma’s precondition.</p>
         <p><strong>Without the termination check:</strong> two lemmas can circularly justify <code>false</code>. <strong>With:</strong> every recursive call must decrease a well-founded measure, including calls between lemmas; a cycle at the same measure fails.</p>
+        </section>
+        <section id="language-trial">
         <h2>FormalCangjie</h2>
         <p>Keep <code>@Requires</code>, <code>@Ensures</code>, <code>@Assert</code>, <code>old</code>, <code>result</code> and explicit <code>acc</code> permissions. Assertion arithmetic is mathematical. A loop invariant holds on each actual entry to the body, not automatically on exit. Constructors establish the opaque class invariant; public instance methods open it on entry and restore it on return.</p>
         <p>Permission to write <code>c.n</code> does not specify what to write. A postcondition such as <code>acc(c.n) &amp;&amp; c.n == old(c.n) + 1</code> both returns the permission and rules out a no-op.</p>
-        <ul>
-          <li>
-            <p><strong>Add — ghost state.</strong> Use the existing <code>@Predicate</code> with erased parameters, locals and finite sequences to relate owned storage to a logical value. Opening and closing a predicate must conserve its permissions. Predicate bodies may be recursive; proof computations must terminate and cannot write executable state.</p>
+        <h3 id="ghost-state">Add — ghost state</h3>
+        <p>Use the existing <code>@Predicate</code> with erased parameters, locals and finite sequences to relate owned storage to a logical value. Opening and closing a predicate must conserve its permissions. Predicate bodies may be recursive; proof computations must terminate and cannot write executable state.</p>
             <p><strong>Without a value model:</strong> ownership and size cannot distinguish <code>[a,b]</code> from <code>[b,a]</code>. <strong>With:</strong> a contract <code>{rep(xs)} op() {rep(reverse(xs))}</code> specifies order without exposing storage. A checked observer for each position can express the same property; sequence syntax is not essential.</p>
             <p><strong>Without a local witness:</strong> <code>old(x)</code> names method entry, not the start of a later phase. <strong>With:</strong> bind an erased local <code>k = x</code> at that point and use <code>k</code> in subsequent assertions.</p>
-          </li>
-          <li>
-            <p><strong>Add — ghost types and functions.</strong> <code>@Ghost</code> marks an erased declaration; its kind determines its use. A ghost enum defines a logical value type. A ghost function defines a pure expression, total on its declared domain; check its body, termination and any heap reads against its precondition. A call may appear in an assertion but cannot transfer permissions, select an executable branch or supply a runtime result. In contrast, <code>@Predicate</code> packages a resource and <code>@Lemma</code> proves a fact when called as a proof step.</p>
+        <h3 id="ghost-declarations">Add — ghost types and functions</h3>
+        <p><code>@Ghost</code> marks an erased declaration; its kind determines its use. A ghost enum defines a logical value type. A ghost function defines a pure expression, total on its declared domain; check its body, termination and any heap reads against its precondition. A call may appear in an assertion but cannot transfer permissions, select an executable branch or supply a runtime result. In contrast, <code>@Predicate</code> packages a resource and <code>@Lemma</code> proves a fact when called as a proof step.</p>
             <p><strong>Without:</strong> a folded predicate cannot be the Boolean guard of <code>p ==> A</code> in Viper. <strong>With:</strong> declare <code>@Ghost func p(q): Bool</code> for the observation and keep ownership in a separate predicate. An executable query may promise <code>result == p(q)</code>; its executable body must establish the equality without evaluating ghost code.</p>
-          </li>
-          <li>
-            <p><strong>Add — callback contracts.</strong> State the required and returned permissions, result and change to captured or global state. Check the actual function against this contract when it is supplied. Establish the precondition at <strong>each</strong> call. Keeping a closure does not duplicate its permissions; it must retain the resources it needs or receive them when called. Restore any invariant the callback may use before invoking it.</p>
+        <h3 id="callbacks">Add — callback contracts</h3>
+        <p>State the required and returned permissions, result and change to captured or global state. Check the actual function against this contract when it is supplied. Establish the precondition at <strong>each</strong> call. Keeping a closure does not duplicate its permissions; it must retain the resources it needs or receive them when called. Restore any invariant the callback may use before invoking it.</p>
             <p><strong>Without an effect contract:</strong> the same return value can hide one callback invocation or two. <strong>With:</strong> a callback specified by <code>{state(k)} f(x) {state(k+1)}</code> makes the difference observable. Pass its returned resources to the next invocation; do not assume purity or duplicate a captured permission.</p>
-          </li>
-          <li>
-            <p><strong>Add — abstract state in method contracts.</strong> An interface may declare an associated ghost type <code>Q</code>, abstract observations of <code>Q</code>, and predicates indexed by <code>Q</code>. Each implementation fixes its type and definitions once and proves the shared laws; it cannot redefine a law with a body. For a type parameter <code>C</code>, <code>C.Q</code> and <code>C.f</code> refer to the same implementation’s model. A wrapper may reuse that model while defining its own ownership predicate. A constructor establishes the state its contract promises; copying a reference grants no permission. A caller may use only the model facts exposed by its contract.</p>
+        <h3 id="abstract-state">Add — abstract state in method contracts</h3>
+        <p>An interface may declare an associated ghost type <code>Q</code>, abstract observations of <code>Q</code>, and predicates indexed by <code>Q</code>. Each implementation fixes its type and definitions once and proves the shared laws; it cannot redefine a law with a body. For a type parameter <code>C</code>, <code>C.Q</code> and <code>C.f</code> refer to the same implementation’s model. A wrapper may reuse that model while defining its own ownership predicate. A constructor establishes the state its contract promises; copying a reference grants no permission. A caller may use only the model facts exposed by its contract.</p>
             <p><strong>Without abstract state:</strong> a result type alone cannot say what a second call observes. <strong>With:</strong> <code>{state(q)} step() {exists r :: state(r) &amp;&amp; transition(q,result,r)}</code> relates both calls without naming a concrete representation. A factory may transfer this permission to its result instead of returning it on the receiver.</p>
-          </li>
-        </ul>
+        </section>
+        <section id="typed-source">
         <h2>Translation from Cangjie to FormalCangjie</h2>
         <p>Preserve executable behavior, types and ownership of annotations. <strong>Add — attachment check.</strong> Resolve each annotation to its declaration or loop and type-check it before erasure. Preserve the compiler’s resolved calls, conversions, enum construction, pattern bindings and control flow, including implicit operations. A no-op macro can test executable behavior; compiling it does not verify its contract.</p>
         <p><strong>Without:</strong> a name cannot distinguish two overloads. <strong>With:</strong> attach <code>(resolved declaration ID, typed contract)</code> before erasure; reject an unbound name or lost annotation.</p>
+        </section>
+        <section id="viper">
         <h2>Translation from FormalCangjie to Viper</h2>
-        <ul>
-          <li>
-            <p><strong>Change — value and heap semantics.</strong> Copy struct and enum values; preserve identities of referenced objects. An enum match tests the constructor and binds its stored payload. Neither matching nor copying a reference grants permission to its fields. Lower field reads and writes with their required permissions; apply the source arithmetic policy to executable operations.</p>
+        <h3 id="heap">Change — value and heap semantics</h3>
+        <p>Copy struct and enum values; preserve identities of referenced objects. An enum match tests the constructor and binds its stored payload. Neither matching nor copying a reference grants permission to its fields. Lower field reads and writes with their required permissions; apply the source arithmetic policy to executable operations.</p>
             <p><strong>Without:</strong> treating a struct copy as either an alias or a deep copy gets one of its fields wrong. <strong>With:</strong> copying <code>(tag, ref)</code> copies the tag and the reference, not the referenced object.</p>
             <p><strong>Without machine arithmetic:</strong> treating a cast as the identity on mathematical integers can select the wrong branch. <strong>With:</strong> for a checked conversion prove the value fits its destination. For a wrapping conversion to <code>w</code> bits take the nonnegative residue modulo <code>2^w</code>, subtracting <code>2^w</code> if the destination is signed and the sign bit is set. Use the resulting value and signedness in comparisons.</p>
-          </li>
-          <li>
-            <p><strong>Add — ghost declarations.</strong> Lower a ghost enum to a Viper ADT, a ghost value function to a <code>function</code>, and an ownership assertion to a <code>predicate</code>. A proof lemma and an executable call both lower to <code>method</code>s, but only the lemma call is erased. Ghost type and value parameters do not enter the executable signature. For <code>ensures exists r :: P(r)</code>, a ghost output may witness <code>r</code>; the body must establish <code>P(r)</code> on every return.</p>
-          </li>
-          <li>
-            <p><strong>Add — indirect calls.</strong> Before dispatch through an interface or abstract base class, require a checked conformance proof for every admitted target and required method, including inherited ones. Substitute the target’s fixed model into the interface contract. Starting with the interface precondition, call the verified implementation and prove the interface postcondition, including returned permissions and any successor-state witness. Separately discharge all interface laws, exception freedom and required termination. A bodyless interface method is a premise for client verification, not a proof of any implementation.</p>
+        <h3 id="ghost-lowering">Add — ghost declarations</h3>
+        <p>Lower a ghost enum to a Viper ADT, a ghost value function to a <code>function</code>, and an ownership assertion to a <code>predicate</code>. A proof lemma and an executable call both lower to <code>method</code>s, but only the lemma call is erased. Ghost type and value parameters do not enter the executable signature. For <code>ensures exists r :: P(r)</code>, a ghost output may witness <code>r</code>; the body must establish <code>P(r)</code> on every return.</p>
+        <h3 id="dispatch">Add — indirect calls</h3>
+        <p>Before dispatch through an interface or abstract base class, require a checked conformance proof for every admitted target and required method, including inherited ones. Substitute the target’s fixed model into the interface contract. Starting with the interface precondition, call the verified implementation and prove the interface postcondition, including returned permissions and any successor-state witness. Separately discharge all interface laws, exception freedom and required termination. A bodyless interface method is a premise for client verification, not a proof of any implementation.</p>
             <p><strong>Without:</strong> a body proved under <code>x > 0</code> may still violate a base contract accepting zero. <strong>With:</strong> check <code>{Pre_base} call override {Post_base}</code>, including returned permissions. The entry obligation <code>x >= 0 ⊢ x > 0</code> fails.</p>
             <p>Each call receives the state left by earlier evaluations in source order; results of effectful calls cannot be treated as independent.</p>
-          </li>
-          <li>
-            <p><strong>Change — library assumptions.</strong> Check library bodies against their declared contracts. For each admitted primitive without a verified body, record the resolved declaration, target, version and user-approved contract. At every use, including in <code>unsafe</code> code, prove the safety and permission preconditions; rely only on the stated return value, effects, preserved locations and returned permissions. Trust in a primitive does not extend to its caller. Proof distribution remains out of scope.</p>
+        <h3 id="trust">Change — library assumptions</h3>
+        <p>Check library bodies against their declared contracts. For each admitted primitive without a verified body, record the resolved declaration, target, version and user-approved contract. At every use, including in <code>unsafe</code> code, prove the safety and permission preconditions; rely only on the stated return value, effects, preserved locations and returned permissions. Trust in a primitive does not extend to its caller. Proof distribution remains out of scope.</p>
             <p><strong>Without provenance:</strong> the same postcondition can be a proof or an assumption. <strong>With:</strong> record which one supports each call; a changed primitive contract invalidates any dependent guarantee it no longer implies.</p>
-          </li>
-        </ul>
         <p><strong>Composition.</strong> For successive calls <code>f(); g()</code>, first prove <code>Pre_f</code> in the current state. On a normal return, prove <code>Pre_g</code> from <code>Post_f</code>, the current path condition and facts and permissions preserved across <code>f</code>. Do not add <code>Pre_g</code> to <code>f</code>’s public precondition: another caller may use <code>f</code> alone.</p>
+        </section>
+        <section id="pipeline-replay">
         <h2>Proof maintenance</h2>
         <p><strong>Add — reuse rule.</strong> Recheck a changed body. Keep an unchanged caller’s proof only if its assumptions still hold: all previous calls remain valid and all promised results, heap effects, permissions and termination guarantees still follow. Track callback contracts, model definitions used in proofs, dispatch conformance and trusted dependencies. If compatibility cannot be proved, recheck affected callers. Retaining an old hint is not retaining a proof.</p>
         <p><strong>Without:</strong> the new body can verify while rejecting an old caller. <strong>With:</strong> verify <code>{Pre_old} call new {Post_old}</code> separately from the changed body. A stronger result may pass this check; an input requirement that excludes a previously legal call does not.</p>
+        <h3 id="two-flips">Worked example: what survives two calls to an unknown implementation?</h3>
+        <p>Suppose a <code>Switch</code> interface declares a ghost state type <code>Q</code>, an observation <code>on(q): Bool</code> and an ownership predicate <code>state(s,q)</code> for receiver <code>s</code>. Its user-owned contract for <code>flip()</code> says what a client can observe on normal return, not how the switch stores its value:</p>
+        <pre><code>requires state(s, q)
+ensures  exists r :: state(s, r) &amp;&amp; on(r) == !on(q)</code></pre>
+        <ol>
+          <li><strong>Prove the concrete target.</strong> A class implements <code>flip()</code> as <code>bit = !bit</code> with no annotations. It still owes the contract above. If the user left the model open, the agent may choose <code>Q = Bool</code>, <code>on(q) = q</code>, and <code>state(s,q) = acc(s.bit) &amp;&amp; s.bit == q</code>. Opening the precondition gives permission to read and write the bit. After the write, choose <code>r = !q</code> as the witness and close the predicate; that returns the permission as well as proving the value change.</li>
+          <li><strong>Prove the generic caller.</strong> In <code>twice&lt;C: Switch&gt;(s: C) { s.flip(); s.flip() }</code>, the first call consumes <code>state(s,q)</code> and returns <code>state(s,r)</code>. Pass that resource to the second call. Its successor <code>t</code> satisfies <code>on(t) == !on(r) == on(q)</code>. Return <code>state(s,t)</code>. The caller never opens the predicate: equal observations need not imply <code>t == q</code> for an arbitrary <code>C.Q</code>.</li>
+          <li><strong>After a representation edit.</strong> Suppose the class now stores a flag meaning “off”. Keep <code>on(q) = q</code> and relate the field to the logical state by <code>s.off == !q</code>, still requiring <code>acc(s.off)</code>. Recheck the constructor, the changed body and affected model-dependent proofs, including target conformance. If they establish the same public contract and the caller’s other assumptions still hold, the generic proof stands. A no-op body cannot be repaired by choosing <code>r = q</code>: <code>on(q) == !on(q)</code> is false. Changing the interface promise to allow no change would invalidate the caller’s argument.</li>
+        </ol>
+        <p>This is a schematic application of the rules, not a verifier run. For worked artifacts, see the <a href="/research-classified-cursor.html">classified cursor translation</a>; for the compatibility check, see <a href="/research-contract-reuse.html">what an unchanged caller assumes</a>.</p>
+        </section>
+        <section id="evaluation">
         <h2>Evaluation</h2>
         <p><strong>Add — comparison.</strong> <strong>Without:</strong> one verified repair cannot show whether the previous contract helped. <strong>With:</strong> run each edit twice, with and without that contract. Fix requirements, tools and budget; compare verified repairs, interventions, caller proofs rechecked and cost. Weakening requirements or adding trust does not count as repair.</p>
         <p><strong>Add — library-independence check.</strong> <strong>Without:</strong> dispatch over a fixed list of implementations proves nothing about a new implementation. <strong>With:</strong> add a user-defined subtype satisfying the same abstract contract and verify an unchanged base-typed client without modifying the verifier. For language constructs that invoke this protocol, preserve call order, stopping conditions and early exits; do not assume purity or termination.</p>
-        <p><strong>Evidence boundary.</strong> Native runs and hand-written verification models test individual rules, not a general frontend or library independence. <a href="http://thesis.pc.l/research-classified-cursor.html">Worked FormalCangjie contract and annotated Viper translation</a>. <a href="http://thesis.pc.l/research-stdlib.html">Other library examples and trial evidence</a>.</p>
-        <p><strong>Unchanged-library acceptance.</strong> For a pinned build, enumerate members (including extensions), reachable bodies and primitive dependencies. Count a member as body-verified only when its original typed operations and call targets survive annotation erasure, its public contract covers the intended exception-free domain, and every safety and normal-return obligation is proved. A narrower domain is not a successful repair. Publish unresolved members and versioned assumptions separately. <a href="http://thesis.pc.l/research-stdlib.html#unchanged">Annotation-only examples and the alternative of specifying exceptional exits</a>.</p>
+        <p><strong>Evidence boundary.</strong> Native runs and hand-written verification models test individual rules, not a general frontend or library independence. See the <a href="/research-classified-cursor.html">worked FormalCangjie contract and annotated Viper translation</a> and <a href="/research-stdlib.html">other library examples and trial evidence</a>.</p>
+        <p><strong>Unchanged-library acceptance.</strong> For a pinned build, enumerate members (including extensions), reachable bodies and primitive dependencies. Count a member as body-verified only when its original typed operations and call targets survive annotation erasure, its public contract covers the intended exception-free domain, and every safety and normal-return obligation is proved. A narrower domain is not a successful repair. Publish unresolved members and versioned assumptions separately. See <a href="/research-stdlib.html#unchanged">annotation-only examples and the alternative of specifying exceptional exits</a>.</p>
+        </section>
       </article>
     </main>
   </body>

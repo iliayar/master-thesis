@@ -218,3 +218,7 @@ pre { font-family: var(--mono); font-size: .77rem; line-height: 1.8; white-space
 .research-sources { font-size: .86rem; color: var(--muted); }
 .tabs.research-nav { grid-template-columns: repeat(2, minmax(0, 180px)); }
 .research-article pre { max-width: 100%; overflow-x: auto; padding: 1em; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.research-article table { width: 100%; margin: 1em 0; border-collapse: collapse; }
+.research-article caption { text-align: left; font-weight: 650; }
+.research-article th, .research-article td { padding: .5em; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.research-article code span:target { background: var(--green-soft); outline: 1px solid var(--green); }
