@@ -49,6 +49,8 @@ Keep three owners: user requirements, translator obligations, agent proof steps.
 
 For `x / y`, the translator requires `y != 0` as well as the applicable arithmetic checks. Moving that condition to a private helper obliges every caller to prove it; it does not discharge it.
 
+*Add — interface contract inheritance.* A method implementation inherits each contract declared by the interface methods it implements, even if the implementation has no annotations. The agent cannot edit or replace an inherited contract. It may supply the implementation's ghost state type and predicate or function definitions where the interface leaves them abstract and the user has not defined them.
+
 *Change — permitted edits.* Also allow the agent to declare checked `@Lemma`s, call them in proof code and introduce erased local witnesses. No proof step may add an axiom, grant a permission or alter an executable result. User-defined assumptions remain user-owned.
 
 *Without the edit permission:* the agent cannot introduce a reusable proof of `P(n)` for two callers. *With:* the agent may factor it into a checked `@Lemma`; induction on a nonnegative `n` uses `@Decreases[n]`. Each use must establish the lemma's precondition.
@@ -75,7 +77,7 @@ Permission to write `c.n` does not specify what to write. A postcondition such a
 
   *Without an effect contract:* the same return value can hide one callback invocation or two. *With:* a callback specified by `{state(k)} f(x) {state(k+1)}` makes the difference observable. Pass its returned resources to the next invocation; do not assume purity or duplicate a captured permission.
 
-- *Add — abstract state in method contracts.* An interface may declare an associated ghost type `Q`, abstract observations of `Q`, and predicates indexed by `Q`. Each implementation fixes its type and definitions once and proves the shared laws; it cannot redefine a law with a body. For a type parameter `C`, `C.Q` and `C.f` refer to the same implementation's model. A wrapper may reuse that model while defining its own ownership predicate. Constructors establish it; copying a reference grants no permission. A caller may use only the model facts exposed by its contract.
+- *Add — abstract state in method contracts.* An interface may declare an associated ghost type `Q`, abstract observations of `Q`, and predicates indexed by `Q`. Each implementation fixes its type and definitions once and proves the shared laws; it cannot redefine a law with a body. For a type parameter `C`, `C.Q` and `C.f` refer to the same implementation's model. A wrapper may reuse that model while defining its own ownership predicate. A constructor establishes the state its contract promises; copying a reference grants no permission. A caller may use only the model facts exposed by its contract.
 
   *Without abstract state:* a result type alone cannot say what a second call observes. *With:* `{state(q)} step() {exists r :: state(r) && transition(q,result,r)}` relates both calls without naming a concrete representation. A factory may transfer this permission to its result instead of returning it on the receiver.
 
