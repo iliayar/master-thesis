@@ -16,6 +16,8 @@ The developer writes the requirements; the agent supplies the proof. After a sou
 
 The guarantee is partial correctness: from a permitted entry state, modeled operations are safe and a normal return satisfies the postcondition. It depends on both translations, the verifier and the declared assumptions. Executable termination is not implied.
 
+The long-term target is the standard-library data structures *as shipped*: add specifications and proof annotations, not replacement implementations. Preserve each executable declaration, branch, callback and intrinsic call. A separately reviewed bug fix changes the source baseline; restricting the input to hide the bug does not. Specifying an API, proving its Cangjie wrappers, and trusting its runtime primitives are three different results.
+
 *Without:* a file containing only the declaration of `advance(c, limit)` can verify its caller; that verdict cannot distinguish a verified body from an omitted one. *With:* require `for every required source obligation o: emitted(o) && proved(o)`. In the trial, `@Ensures[c.n >= limit]` produced the obligation `0 >= limit` on the path that wrote `c.n = 0`. It fails for `limit = 1`; omitting the path instead fails the coverage check.
 
 == Cangjie subset
@@ -36,6 +38,8 @@ The guarantee is partial correctness: from a permitted entry state, modeled oper
   *Without:* bounds and `newSize == oldSize` admit both `[20, 30, 40]` and `[0, 0, 20]` after growth. *With:* for distinct source and destination arrays with valid ranges, let `S, D` be their entry contents. Specify `D' = D[..d] ++ S[s..s+n] ++ D[d+n..]`; require read permission on the source range and write permission on the destination range. A slice is a view: for `v = a[1..3]`, `v[0] = x` updates `a[1]`, not a fresh array. The deque trial rejected the reversed copy offsets against `@Requires[items(xs)] @Ensures[items(xs)]`; the corrected offsets verified.
 
 - *Change — throwing branches.* *Without:* forbidding `throw` rejects the original `getOrThrow()` body even on `Some(7)`; deleting the throwing branch would also accept the unsafe call on `None`. *With:* keep its `match`, require `this == Some(x)`, and emit `this == Some(x) && this == None ⊢ false` at the throw. The returning arm must prove `result == x`. This verifies the normal call without adding exception handling.
+
+  That rule suffices for a safe caller, not for documenting the entire library. For full coverage, keep both exits: on normal return from `getOrThrow()`, `this == Some(result)`; on `NoneValueException`, `this == None`. No other modeled exception is allowed. Check each outcome of the original body, including state and permissions on exceptional exit. An exception-free caller can still prove the exceptional case unreachable.
 
 == Intermediate Cangjie dialect
 
@@ -174,3 +178,5 @@ Preserve executable behavior, types and ownership of annotations. *Add — attac
 *Add — library-independence check.* *Without:* a dispatch encoding listing only `RangeSource` and `FilterIterator` cannot check an unchanged base-typed client with a new `One<T>` implementation. *With:* let `One(a)` establish `remaining([a])` and prove its override against the same `next()` declaration above. The client must derive `{remaining([a])} next() {result == Some(a) && remaining([])}` without adding a verifier rule. A `for` loop obtains the iterator once and polls until the first `None` or an early exit; no general finiteness or purity axiom is needed. This is a proposed acceptance test, not a result of the two-target trial.
 
 *Evidence boundary.* The trials above use native Cangjie runs or hand-written Viper models, not a general frontend. The filter model enumerates its concrete targets; it does not establish library independence. Replay the missing-body, lemma and repair controls with `experiments/sanity/replay.py`, and the collection trials with `experiments/stdlib/{filter,deque}/replay.py`. #link("http://thesis.pc.l/research-stdlib.html")[Class contracts and research].
+
+*Unchanged-library acceptance.* For a pinned build, enumerate data-structure members (including extensions), reachable bodies and primitive dependencies. Count a member as body-verified only when its original typed executable code and resolved callees survive annotation erasure, its declared input domain covers the intended API, and all modeled exits verify. Publish unresolved members and versioned assumptions separately; exercising one SDK call is not a class proof. #link("http://thesis.pc.l/research-stdlib.html#unchanged")[Annotation-only examples: Option, String and Array; what still blocks coverage].
