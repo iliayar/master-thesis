@@ -1,6 +1,16 @@
 // typst compile --root . --features html --pretty webapp/publish-classified-cursor.typ webapp/research-classified-cursor.html
 #show heading.where(level: 1): it => html.h1(it.body)
 #show heading.where(level: 2): it => html.h2(it.body)
+#let cj = read("/research/stdlib/classified-cursor.cj").trim(at: end).split("\n")
+#let cited-line(line) = {
+  let pos = 0
+  for ref in line.matches(regex("CJ:([0-9]+)(?:-[0-9]+)?")) {
+    line.slice(pos, ref.start)
+    html.a(href: "#cj-" + ref.captures.first(), ref.text)
+    pos = ref.end
+  }
+  line.slice(pos)
+}
 #html.html(lang: "en")[
   #html.head[
     #html.meta(charset: "utf-8")
@@ -33,7 +43,7 @@
           == FormalCangjie listing
           This is proposed contract syntax, not native SDK annotations. `@Given` binds an erased input; `@Predicate` packages permissions; `@Ghost` functions are total, heap-independent value functions here. `Q` and its operations are selected once per implementation. Only `isInfinite()` and `next()` are executable members of `ClassifiedCursor`. The #html.a(href: "https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L14-L35")[SDK's `Iterable.iterator()`] is a separate obligation: the inherited body returns `this` without reading a field. Its result has static type `Iterator<T>` and aliases the existing cursor. Its identity postcondition and the frame rule preserve the one permission; obtaining the reference does not mint a second cursor or add a classifier to the SDK type.
 
-          #raw(read("/research/stdlib/classified-cursor.cj"), block: true)
+          #html.pre(html.code(cj.enumerate().map(((i, line)) => html.span(id: "cj-" + str(i + 1), line)).join("\n")))
         ]
         #html.section(id: "lowering")[
           == Viper listing and proof boundary
@@ -45,7 +55,9 @@
 
           *Reproduce:* the listing below is `experiments/stdlib/classified-cursor.vpr`. Run it with the installed ViperServer's Silicon backend (`JAVA_TOOL_OPTIONS=-Xss32m` for the verifier JVM). The two bodyless target methods are the generic proof's premises, not successful proofs of an unknown target. The concrete generator's conformance methods use its checked bodies instead.
 
-          #raw(read("/experiments/stdlib/classified-cursor.vpr"), block: true)
+          Select a `CJ:` reference in a Viper comment to jump to the FormalCangjie construct it translates.
+
+          #html.pre(html.code(read("/experiments/stdlib/classified-cursor.vpr").trim(at: end).split("\n").map(cited-line).join("\n")))
         ]
       ]
     ]
