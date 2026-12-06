@@ -222,3 +222,5 @@ pre { font-family: var(--mono); font-size: .77rem; line-height: 1.8; white-space
 .research-article caption { text-align: left; font-weight: 650; }
 .research-article th, .research-article td { padding: .5em; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .research-article code span:target { background: var(--green-soft); outline: 1px solid var(--green); }
+.discussion-label { display: inline-block; padding: .05em .5em; border: 1px solid currentColor; border-radius: .3em; font: 600 .78rem/1.5 var(--sans); letter-spacing: normal; vertical-align: middle; color: var(--muted); }
+mark.discussion-label { color: var(--rust); background: var(--surface); }
