@@ -6,18 +6,23 @@
 
 === The protocol to verify
 
-Use an opaque predicate per implementation and a logical step relation. Here `q` is an entry state, not necessarily an index; `r` is an `Option<T>`. The predicate owns the right to advance the cursor and the permissions its implementation needs. The relation describes one actual poll, including the `None` case:
+`Cursor(this,q)` owns the right to advance this cursor. `Step(q,r,q1)` describes one poll; `done(q)` is a pure observation of the ghost state. Each implementation defines them once. The last two clauses below are *interface requirements*, not choices left to implementations.
 
 ```text
 @Predicate func Cursor(i: Iterator<T>, q: State)
+@Given[q: State]
 @Requires[Cursor(this, q)]
-@Ensures[exists q1 :: Cursor(this, q1) && Step(q, result, q1)]
+@Ensures[exists q1 :: Cursor(this, q1) && Step(q, result, q1)
+                    && (result == None ==> done(q1))
+                    && (done(q) ==> result == None)]
 func next(): Option<T>
 ```
 
-A finite sequence-backed producer can refine `q` to `(S,k)`, where `S` is the entry sequence: yield `Some(S[k])` and increment `k` if `k < |S|`; at `k == |S|` return `None` with the same state. The latter is a *refinement*: abstract `next()` need not preserve state on `None`, stay exhausted forever, or reach `None` at all. For a loop proof, compose successive `Some` steps into a yielded prefix and account separately for the final poll or early exit. #link("https://doc.creusot.rs/src/creusot_std/std/iter.rs.html#36-51")[Creusot’s `IteratorSpec`] takes this approach: `produces(old, visited, tail)` has empty-prefix and concatenation laws, while `completed` is separate. Cangjie additionally needs an explicit permission because copying an object reference does not copy its cursor state.
+The first `None` establishes `done` in the returned cursor. On the next valid call, `done` forces `None`, which reestablishes `done`. Induction covers any number of later calls on the *same* cursor, including through an alias. Any operation that returns that cursor's resource must preserve an already established `done`; `iterator()` on the cursor returns it unchanged. No runtime flag or frozen concrete state is required.
 
-*Normal-return assumptions.* For every poll and callback actually reached, supply its precondition and normal termination; a scan also needs a finite path to its specified stop. Use the producer’s validity rule (e.g. no invalidating a borrowed collection), not a universal snapshot rule. Callback contracts thread their own effect state: each call may update its declared footprint, must preserve the cursor and unrelated permissions, and may not advance an alias behind the caller’s back. This applies to overloaded comparisons too. Assume representable `Int64` increments for `count` and `enumerate`. Exceptional exits, concurrent advancement and cursor invalidation are not specified here.
+For a finite snapshot take `done(S,k) = (k == |S|)`. A generator that always returns `Some` can take `done(q) = false`: it must then prove it never returns `None`. A trace `None, Some(x)` fails conformance regardless of the model chosen. The law says nothing about whether exhaustion is ever reached. #link("https://doc.creusot.rs/src/creusot_std/std/iter.rs.html#36-51")[Creusot’s `IteratorSpec`] likewise separates steps from completion; the two implications above specify our persistence requirement.
+
+*Scope.* These postconditions constrain each normally returning call; termination of a poll or traversal requires a separate progress proof. Exhaustion forbids a later value, not other specified effects. Each call needs the cursor's resources and validity conditions (e.g. no invalidating a borrowed collection). Callbacks may update their declared footprint but must preserve the cursor protocol through aliases. Exceptional exits and concurrent advancement are not specified here.
 
   *Example — `Option<T>`.* `Some(T)` and `None` are enum constructors; neither needs a contract. Annotate the operations that inspect them. For the standard `getOrThrow()` body:
 
@@ -74,7 +79,7 @@ A finite sequence-backed producer can refine `q` to `(S,k)`, where `S` is the en
   }
   ```
 
-  The empty base constructor claims no elements; the concrete constructor establishes `remaining`. Calling `iterator()` on an existing cursor returns the same object and transfers the same permission. From `remaining([a, b])`, one alias gets `Some(a)`; the next call through either alias gets `Some(b)`. Only callers that establish the snapshot precondition can use this guarantee. A non-snapshot contract can instead relate the old state, result and new state without promising permanent exhaustion on `None`.
+  The empty base constructor claims no elements; the concrete constructor establishes `remaining`. Calling `iterator()` on an existing cursor returns the same object and transfers the same permission. From `remaining([a,b])`, one alias gets `Some(a)`; the next call through either alias gets `Some(b)`. Only the finite snapshot contract promises these particular elements. Every verified implementation must preserve exhaustion once observed.
 
 === Terminals: the result and the residual cursor
 
@@ -93,5 +98,5 @@ Each #link(src + "#L473")[factory] returns a new wrapper around the *existing* c
 - #link(src + "#L336")[`enumerate()`] polls once, pairs each success with a zero-based `Int64` index and advances the index only on success. A `None` does not reset the index.
 - #link(src + "#L100")[`step(k)`, `skip(k)`, `take(k)`]: normal construction requires `k > 0` for `step`, `k >= 0` for the others (else `IllegalArgumentException`). `step` yields the first success, then skips `k-1` successes before each yield; a `None` returns immediately without resetting the gap. `skip` pays its outstanding debt in successful polls, returning `None` immediately if interrupted; once paid it forwards the next poll. `take` spends one unit *before* each forwarded poll, even a `None`; at budget zero it returns `None` without touching the source. Thus `skip(0)` forwards, `take(0)` never polls, `step(1)` forwards.
 - #link(src + "#L217")[`concat(other)`] forwards the left cursor until its first `None`, permanently switches sides, and polls the right cursor *in that same call*. #link(src + "#L306")[`zip(other)`] instead evaluates `(left.next(), right.next())` before matching: two polls on normal return, even if one yields `None`; a lone success is lost. No end flag suppresses later polls. The #link("https://gitcode.com/Cangjie/cangjie_compiler/blob/e63751cc0def9e2ac12382ef445bfe20c0b78baa/src/CHIR/AST2CHIR/TranslateASTNode/TranslateTupleLit.cpp#L12")[tuple lowering] visits children left to right: `it.zip(it)` on `[a,b,c]` gives `Some((a,b))`, then consumes `c` and returns `None`, not pairs of equal items.
-- #link(src + "#L260")[`flatMap(f)`] obtains the outer iterator on construction, without polling it. On demand poll the current inner cursor first, if any. On absent inner or inner `None`, poll the outer: `Some(x)` installs `f(x).iterator()` and retries; outer `None` returns `None`. One wrapper poll may thus call `f` repeatedly for empty inners. The public `f` returns an `Iterator`; its contract must supply permission to advance that result, not just its element type. The implementation *retains* the last inner when the outer returns `None`, so a later poll tries that inner again; do not model an unconditional permanent end.
+- #link(src + "#L260")[`flatMap(f)`] polls the current inner cursor first. After an absent or exhausted inner, it polls the outer; `Some(x)` installs `f(x).iterator()` and retries, while outer `None` returns `None`. At that return the outer is exhausted and the retained inner, if any, is also exhausted. Later polls may still call both, but neither can yield a value if both implement the interface law. The wrapper must establish this from their contracts, not assume its own postcondition.
 - #link(src + "#L406")[`intersperse(s)`] polls and caches the first `Option` *at construction*. Its first `next()` returns the cache without polling; in the alternate phase it polls into the cache and returns `Some(s)` only if that poll succeeded, otherwise `None`. It then returns the cache on the next call. Hence no trailing separator on a finite source, but even `it.intersperse(s).take(0)` already polled `it` once. An output sequence alone would miss this effect.
