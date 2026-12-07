@@ -21,13 +21,14 @@
       <article class="research-article">
         <header class="research-intro" id="abstract">
           <h2>Abstract</h2>
-          <p>After a source edit, repair the changed proof and keep caller proofs whose assumptions still hold. Whether this reduces maintenance work is the evaluation question.</p>
+          <p>Can an agent maintain proofs of an existing Cangjie library after its source changes, at lower cost than proving the new revision from scratch? For each run, the executable source, public requirements and approved assumptions are fixed.</p>
           <p>This proposal is separate from the <a href="/">author’s proposal (<code>proposal.typ</code>)</a>. <strong>Change</strong> replaces a stated rule; <strong>Add</strong> supplies a missing rule or section. Unmarked rules retain the current design.</p>
           <p id="discussion-status"><strong>Discussion status.</strong> <mark class="discussion-label">To discuss</mark> means the change still needs discussion before it goes into the working draft. <span class="discussion-label">Discussed</span> means we have discussed the item, not that the draft already contains it. These labels do not change review issues.</p>
           <p>In the examples, <strong>Without</strong> uses the current subset or proof rule; <strong>With</strong> uses the proposed encoding. “Cannot” excludes rewriting the source, inspecting a hidden implementation or assuming the property to be proved. Where a proposal adds no expressive power, the comparison identifies a missing check or a maintenance cost. Contract fragments are proposed FormalCangjie; <code>P ⊢ Q</code> denotes an obligation, not a source annotation.</p>
         </header>
         <nav class="research-contents" aria-label="Proposal contents">
           <ol>
+            <li><a href="#motivation">Why verify existing Cangjie code?</a></li>
             <li><a href="#overview">Verification goal and acceptance</a></li>
             <li><a href="#subset">Cangjie subset</a></li>
             <li><a href="#dialect">Who can edit what?</a> · <a href="#inherited-contracts">Inherited contracts</a></li>
@@ -38,6 +39,12 @@
             <li><a href="#evaluation">Evaluation and evidence limits</a></li>
           </ol>
         </nav>
+        <section id="motivation">
+          <h2>Why verify existing Cangjie code?</h2>
+          <p><strong>Proof repair is not program repair.</strong> If any implementation satisfying the public contract is acceptable, a language such as <a href="https://github.com/bendlang/bend/blob/main/guide/GUIDE.md#laws-and-proofs">Bend</a> already lets a human state laws and an agent write the program and proofs. Here the question is whether <em>this revision</em> still meets its contract, whoever wrote it. The agent may change proof annotations, not the executable body, the public contract or what the verifier trusts. If the code violates the contract, a counterexample is useful; a replacement implementation is not a proof of the original.</p>
+          <p><strong>Why Cangjie?</strong> Cangjie ships an <a href="https://cangjie-lang.cn/en/download">SDK for HarmonyOS development</a>. A maintainer changing its standard library needs evidence about the code that SDK users will run. Its public source gives us both that code and a revision history independent of the experiment. Its collections also test a concrete verification problem: an <code>Array</code> is a value, but copied views can share mutable backing storage, accessed through <a href="/research-raw-array.html">native primitives with trusted contracts</a>. A proof about a reimplementation need not cover those calls or aliases.</p>
+          <p>For example, an upstream <a href="https://github.com/cangjielanguage/cangjie_runtime/commit/cc0af7dc9eddc48059a16dcdaac99031b726e7ad"><code>Array.splitAt(mid)</code> fix</a> changed the left view’s length from <code>start + mid</code> to <code>mid</code>. The same requirement, “the left view contains exactly <code>mid</code> elements,” distinguishes the two revisions when <code>start != 0</code>. This gives a reproducible check, not a claim that either revision has been verified here. Active development matters because it supplies such edits; language age alone does not.</p>
+        </section>
         <section id="overview">
         <h2>Verification goal and acceptance</h2>
         <ol>
@@ -146,7 +153,7 @@ ensures  exists r :: state(s, r) &amp;&amp; on(r) == !on(q)</code></pre>
         </section>
         <section id="evaluation">
         <h2>Evaluation</h2>
-        <p><mark class="discussion-label">To discuss</mark> <strong>Add — comparison.</strong> <strong>Without:</strong> one verified repair cannot show whether the previous contract helped. <strong>With:</strong> run each edit twice, with and without that contract. Fix requirements, tools and budget; compare verified repairs, interventions, caller proofs rechecked and cost. Weakening requirements or adding trust does not count as repair.</p>
+        <p><mark class="discussion-label">To discuss</mark> <strong>Add — comparison.</strong> On the same upstream edit, compare repair using prior proof work against proof generation from scratch. Give both runs the same revised source, public requirements, trusted assumptions, tools and budget. To isolate contract reuse, also run repair without the prior inferred contracts. Record verified repairs, human interventions, caller proofs rechecked and cost. A weaker requirement, a new assumption or a source fix does not count as a proof repair.</p>
         <p><mark class="discussion-label">To discuss</mark> <strong>Add — library-independence check.</strong> <strong>Without:</strong> dispatch over a fixed list of implementations proves nothing about a new implementation. <strong>With:</strong> add a user-defined subtype satisfying the same abstract contract and verify an unchanged base-typed client without modifying the verifier. For language constructs that invoke this protocol, preserve call order, stopping conditions and early exits; do not assume purity or termination.</p>
         <p><strong>Evidence boundary.</strong> Native runs and hand-written verification models test individual rules, not a general frontend or library independence. See the <a href="/research-classified-cursor.html">worked FormalCangjie contract and annotated Viper translation</a> and <a href="/research-stdlib.html">other library examples and trial evidence</a>.</p>
         <p><mark class="discussion-label">To discuss</mark> <strong>Unchanged-library acceptance.</strong> For a pinned build, enumerate members (including extensions), reachable bodies and primitive dependencies. Count a member as body-verified only when its original typed operations and call targets survive annotation erasure, its public contract covers the intended exception-free domain, and every safety and normal-return obligation is proved. A narrower domain is not a successful repair. Publish unresolved members and versioned assumptions separately. See <a href="/research-stdlib.html#unchanged">annotation-only examples and the alternative of specifying exceptional exits</a>.</p>
