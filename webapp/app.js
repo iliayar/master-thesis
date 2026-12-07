@@ -327,6 +327,13 @@
     try {
       const data = await api('/api/state');
       state.document = data.document;
+      // Only the main document has a root-level Typst path; keep its local draft across renames.
+      const oldPath = Object.keys(state.drafts).find(path => path !== state.document.path && /^[^/]+\.typ$/.test(path));
+      if (oldPath && !hasDraft(state.document.path)) {
+        state.drafts[state.document.path] = state.drafts[oldPath];
+        delete state.drafts[oldPath];
+        persist();
+      }
       state.issues = data.issues;
       state.ready = true;
       $('loading').hidden = true;

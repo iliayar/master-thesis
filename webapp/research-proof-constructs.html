@@ -46,7 +46,7 @@
           <dt>Stating properties</dt>
           <dd>Pre/postconditions with <code>result</code>, <code>old(e)</code>, implication, <code>forall</code>, <code>exists</code>. Keep machine integers (wrapping) separate from mathematical integers: under wrapping, increment does not always increase.</dd>
           <dt>Carrying facts through code</dt>
-          <dd>Assertions and loop invariants (already planned). Neither requires executable termination; operation-safety obligations stay separate.</dd>
+          <dd>Assertions and loop invariants (already in the proposal). Neither requires executable termination; operation-safety obligations stay separate.</dd>
           <dt>Naming what code computes</dt>
           <dd>Pure functions and predicates (<code>count</code>, <code>sorted</code>) over mathematical integers, finite sequences, and the subset's enums. A sequence is a proof value, not a new executable collection. Recursive definitions need a checked decreasing measure; a pure function reading the heap needs a read footprint so callers know when its value is unchanged.</dd>
           <dt>Reusable facts</dt>
@@ -71,7 +71,7 @@
       <section id="boundary">
         <h2>How strong a claim this supports</h2>
         <p>Supportable claim: <em>for the admitted subset, an author can state functional properties of values and heap effects and supply explicit finite proofs instead of relying on the solver to find invariants or inductions.</em> Not every true statement is provable: with integer addition and multiplication, no sound, effectively checkable proof system proves all true arithmetic sentences, and <a href="https://www.cs.cornell.edu/courses/cs6110/2014sp/Lectures/lec17.pdf">relative completeness</a> of Hoare logic assumes an oracle for them. A provable goal may still time out.</p>
-        <p>User contracts and translator checks are fixed. The <a href="/plan-complete.html#ghost-writes">proposal’s edit rules</a> allow checked lemmas and immutable witnesses, but reserve writes to mutable ghost state for the user. Definitions used by protected contracts must be protected too; otherwise redefining <code>sorted</code> weakens a contract without changing its text. No agent-added axioms, <code>assume</code>, or bodyless lemmas.</p>
+        <p>User contracts and translator checks are fixed. The <a href="/proposal-complete.html#ghost-writes">proposal’s edit rules</a> allow checked lemmas and immutable witnesses, but reserve writes to mutable ghost state for the user. Definitions used by protected contracts must be protected too; otherwise redefining <code>sorted</code> weakens a contract without changing its text. No agent-added axioms, <code>assume</code>, or bodyless lemmas.</p>
       </section>
     </article>
   </main>

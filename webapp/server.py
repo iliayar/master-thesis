@@ -29,7 +29,7 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/style.css": "style.css", "/typst-editor.js": "typst-editor.js",
           "/typst-editor.css": "typst-editor.css", "/manifest.webmanifest": "manifest.webmanifest",
           "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png",
-          "/plan-complete.html": "plan-complete.html",
+          "/proposal-complete.html": "proposal-complete.html",
           "/research.html": "research.html",
           "/research-proof-constructs.html": "research-proof-constructs.html",
           "/research-termination.html": "research-termination.html",
@@ -137,17 +137,17 @@ def matching(mask, start, opening, closing):
     raise APIError(422, "Unbalanced Typst source; edit the source before answering.")
 
 
-def issue_metadata(plan):
+def issue_metadata(proposal):
     # These declarations are authoritative data, never evaluated as code.
     statuses = {}
     globals_ = set()
-    mask = lexical_mask(plan)
+    mask = lexical_mask(proposal)
     for name in ("issue-statuses", "global-issues"):
         match = re.search(r"#let\s+" + name + r"\s*=\s*\(", mask)
         if match:
             start = match.end() - 1
             end = matching(mask, start, "(", ")")
-            body = plan[start + 1:end]
+            body = proposal[start + 1:end]
             if name == "issue-statuses":
                 statuses.update(re.findall(r'"([^"\n]+)"\s*:\s*"(open|closed)"', body))
             else:
@@ -156,7 +156,7 @@ def issue_metadata(plan):
     for match in re.finditer(r"#external-issue\s*\(", mask):
         start = match.end() - 1
         end = matching(mask, start, "(", ")")
-        body = plan[start + 1:end]
+        body = proposal[start + 1:end]
         identity = re.match(r'\s*"([^"\n]+)"', body)
         if not identity:
             continue
@@ -209,11 +209,11 @@ class ReviewStore:
             self.temp.cleanup()
             raise
         self.refresh_allowed()
-        self.read_file("plan.typ")
+        self.read_file("proposal.typ")
 
     def refresh_allowed(self):
         with self.lock:
-            allowed = {"plan.typ"}
+            allowed = {"proposal.typ"}
             with os.scandir(self.issues_fd) as entries:
                 for entry in entries:
                     if entry.name.endswith(".typ") and ISSUE_ID.fullmatch(entry.name[:-4]) and entry.is_file(follow_symlinks=False):
@@ -251,10 +251,10 @@ class ReviewStore:
     def state(self):
         with self.lock:
             self.refresh_allowed()
-            document = self.read_file("plan.typ")
+            document = self.read_file("proposal.typ")
             statuses, globals_, metadata = issue_metadata(document["content"])
             issues = []
-            for path in sorted(self.allowed - {"plan.typ"}, key=lambda value: [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", value)]):
+            for path in sorted(self.allowed - {"proposal.typ"}, key=lambda value: [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", value)]):
                 item = self.read_file(path)
                 identity = path[7:-4]
                 question = re.search(r"(?m)^\s*\*([^*\n]+)\*", item["content"])
@@ -303,7 +303,7 @@ class ReviewStore:
             raise APIError(400, "Invalid issue ID.")
         path = "issues/" + identity + ".typ"
         with self.lock:
-            statuses, _, _ = issue_metadata(self.read_file("plan.typ")["content"])
+            statuses, _, _ = issue_metadata(self.read_file("proposal.typ")["content"])
             if statuses.get(identity) == "closed":
                 raise APIError(409, "Closed issues cannot receive answers.")
             current = self.read_file(path)
@@ -369,7 +369,7 @@ class ReviewStore:
                         self.copy_assets(assets_fd, snapshot / "assets")
                     finally:
                         os.close(assets_fd)
-            entrypoint = "plan.typ"
+            entrypoint = "proposal.typ"
             inputs = ["--input", "expand-closed-issues=" + str(expanded).lower()]
             formats = (("page-{p}.svg", "svg"), ("document.pdf", "pdf"))
             if issue_path:
@@ -645,7 +645,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Port (default: 8765)")
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="Repository containing plan.typ and issues/")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="Repository containing proposal.typ and issues/")
     parser.add_argument("--allow", action="append", metavar="CIDR", type=ipaddress.ip_network,
                         help="Client network allowed to use the app; repeatable (default: loopback only)")
     parser.add_argument("--public-host", action="append", default=[], metavar="HOST[:PORT]", type=public_host,

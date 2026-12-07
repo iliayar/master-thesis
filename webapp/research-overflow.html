@@ -96,7 +96,7 @@
         <ul>
           <li><strong>Policy 3: honour each function's overflow policy.</strong> The default throwing policy becomes an operation-safety obligation, the same mechanism R1.10 uses for division; <code>@OverflowWrapping</code> and <code>@OverflowSaturating</code> are modelled exactly. Existing code verifies without changing its behaviour.</li>
           <li><strong>Keep contracts mathematical by default</strong>, with an explicit way to write a wrapped value, as JML and ACSL do. A Cangjie-semantics contract <code>result == x + 1</code> would verify a wrapping increment at <code>MAX</code> and hide the edge case.</li>
-          <li><strong>Plan for range preconditions on public functions.</strong> Overflow freedom needs them, and only the user may write them there (R1.9). Decide whether the agent may propose them for approval.</li>
+          <li><strong>Account for range preconditions on public functions.</strong> Overflow freedom needs them, and only the user may write them there (R1.9). Decide whether the agent may propose them for approval.</li>
           <li><strong>Avoid policy 4 for the first version.</strong> Allowing the failure to happen is sound only with exception outcomes in the model, because callers outside the verified package can catch <code>OverflowException</code>.</li>
           <li><strong>Encoding.</strong> Throwing: an obligation that the mathematical result is in range. Wrapping: a mathematical operation followed by <code>mod</code>, as in WP's <code>+cint</code> model. Saturating: clamp to the type's bounds.</li>
         </ul>

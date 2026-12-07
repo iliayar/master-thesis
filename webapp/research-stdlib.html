@@ -18,7 +18,7 @@
           <p class="eyebrow">Design research · standard library</p>
           <h1>Functions, iterators and standard-library contracts</h1>
           <p>Specify the calls a function value may make observable and the position an iterator may advance. The same rules explain a conditional <code>Option.map</code>, an eager list filter and a lazy rune filter; they do not make those operations interchangeable.</p>
-          <p>Contract sketches for the public surfaces in Cangjie runtime revision <code>1e426a3198a4</code>. Not executable annotations or machine-checked library proofs. The original thesis plan is unchanged.</p>
+          <p>Contract sketches for the public surfaces in Cangjie runtime revision <code>1e426a3198a4</code>. Not executable annotations or machine-checked library proofs. The original thesis proposal is unchanged.</p>
           <nav aria-label="In this note">
             <ul>
               <li><a href="#unchanged">Can annotations cover the shipped types?</a> Follow an original declaration:
@@ -34,7 +34,7 @@
         <section id="unchanged">
           <h2>Can the shipped data structures be verified by annotation alone?</h2>
           <p><strong>Not today.</strong> Some public contracts fit the proposed language; that does not verify the corresponding library. The repository has annotation macros, executable trials and hand-written Viper models, not a frontend that checks these three complete types. In particular, proving that an exception is unreachable for one client is not a specification of the inputs on which the API deliberately throws. The examples below target the original declarations at runtime revision <code>1e426a3198a4</code>. Only annotations and ghost definitions are proposed; no replacement for a Cangjie body or an intrinsic.</p>
-          <p><strong>Scope of this study.</strong> The <a href="/plan-complete.html">current proposal</a> specifies the exception-free domain of each member: every modeled throw must be unreachable from the declared entry, including throws inside callees. That profile needs no <code>@Raises</code>. The <code>@Raises</code> examples below explore an alternative that also specifies exceptional exits.</p>
+          <p><strong>Scope of this study.</strong> The <a href="/proposal-complete.html">current proposal</a> specifies the exception-free domain of each member: every modeled throw must be unreachable from the declared entry, including throws inside callees. That profile needs no <code>@Raises</code>. The <code>@Raises</code> examples below explore an alternative that also specifies exceptional exits.</p>
           <h3>What would coverage of the larger domain require?</h3>
           <ol>
             <li><strong>Keep the implementation.</strong> Attach annotations to the compiler’s resolved declarations before proof lowering. Use its types and selected overloads for extensions, operators, implicit option lifting, ranges, byte/rune conversions and callbacks. Erasing annotations must recover the same typed operations and call targets, including in <code>unsafe</code> blocks. An unsupported operation is an uncovered body, not an uninterpreted result.</li>

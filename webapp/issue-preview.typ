@@ -1,4 +1,4 @@
-// Standalone saved history: deliberately independent of plan.typ and issue status.
+// Standalone saved history: deliberately independent of proposal.typ and issue status.
 #import (sys.inputs.at("issue-path")): history
 
 #set page(width: 92mm, height: auto, margin: 4mm, fill: white)

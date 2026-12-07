@@ -88,14 +88,14 @@ class ReviewServerTests(unittest.TestCase):
         cls.workspace = tempfile.TemporaryDirectory(prefix="review-api-tests-")
         cls.root = Path(cls.workspace.name)
         (cls.root / "issues").mkdir()
-        (cls.root / "plan.typ").write_text("Initial document\n", encoding="utf-8")
+        (cls.root / "proposal.typ").write_text("Initial document\n", encoding="utf-8")
         # Default allowlist is loopback only, which covers this test client.
         cls.process, cls.base = start_server(cls.root)
         cls.addClassCleanup(cls.workspace.cleanup)
         cls.addClassCleanup(stop_server, cls.process)
 
     def setUp(self):
-        (self.root / "plan.typ").write_text(
+        (self.root / "proposal.typ").write_text(
             '#let issue-statuses = ("R1.1": "open", "R1.2": "closed")\n'
             '#let global-issues = ()\n', encoding="utf-8")
         (self.root / "issues/R1.1.typ").write_text(
@@ -121,32 +121,32 @@ class ReviewServerTests(unittest.TestCase):
             return response.status, json.loads(response.read())
 
     def test_published_proposal_and_research_are_static_pages(self):
-        for route in ("/plan-complete.html", "/research-contract-reuse.html", "/research-loop-entry.html",
+        for route in ("/proposal-complete.html", "/research-contract-reuse.html", "/research-loop-entry.html",
                       "/research-stdlib.html"):
             with self.subTest(route=route), self.client.open(self.base + route, timeout=5) as response:
                 self.assertEqual(response.headers.get_content_type(), "text/html")
                 self.assertEqual(response.read(), Path(__file__).with_name(route[1:]).read_bytes())
 
     def test_cross_origin_writes_are_rejected(self):
-        status, file = self.request("/api/file?path=plan.typ")
+        status, file = self.request("/api/file?path=proposal.typ")
         self.assertEqual(status, 200)
         for origin in ("https://untrusted.example", "null", self.base + ".untrusted"):
             with self.subTest(origin=origin):
                 status, _ = self.request("/api/file", {**file, "content": "unauthorized change"},
                                          origin=origin)
                 self.assertEqual(status, 403)
-        self.assertNotEqual((self.root / "plan.typ").read_text(), "unauthorized change")
+        self.assertNotEqual((self.root / "proposal.typ").read_text(), "unauthorized change")
 
     def test_stale_save_does_not_overwrite_external_edit(self):
-        status, file = self.request("/api/file?path=plan.typ")
+        status, file = self.request("/api/file?path=proposal.typ")
         self.assertEqual(status, 200)
-        (self.root / "plan.typ").write_text("External revision\n", encoding="utf-8")
+        (self.root / "proposal.typ").write_text("External revision\n", encoding="utf-8")
         status, _ = self.request("/api/file", {**file, "content": "Stale browser revision"})
         self.assertEqual(status, 409)
-        self.assertEqual((self.root / "plan.typ").read_text(), "External revision\n")
+        self.assertEqual((self.root / "proposal.typ").read_text(), "External revision\n")
 
     def test_paths_outside_the_editable_workspace_are_denied(self):
-        for path in ("../plan.typ", "webapp/plan-complete.html", "AGENTS.md", "issues/../../plan.typ"):
+        for path in ("../proposal.typ", "webapp/proposal-complete.html", "AGENTS.md", "issues/../../proposal.typ"):
             with self.subTest(path=path):
                 status, _ = self.request("/api/file?path=" + urllib.parse.quote(path, safe=""))
                 self.assertIn(status, (400, 403, 404))
@@ -220,7 +220,7 @@ class ReviewServerTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("typst"), "Typst is not installed")
     def test_issue_svg_is_real_typst_and_isolated_from_document_and_other_issues(self):
-        (self.root / "plan.typ").write_text('#panic("broken full document")\n', encoding="utf-8")
+        (self.root / "proposal.typ").write_text('#panic("broken full document")\n', encoding="utf-8")
         (self.root / "issues/R1.2.typ").write_text('#let history( = [broken\n', encoding="utf-8")
         assets = self.root / "assets"
         assets.mkdir()
@@ -272,7 +272,7 @@ class ReviewServerTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("typst"), "Typst is not installed")
     def test_closed_global_issue_renders_without_document_collapse_rules(self):
-        (self.root / "plan.typ").write_text(
+        (self.root / "proposal.typ").write_text(
             '#let issue-statuses = ("R1.2": "closed")\n'
             '#let global-issues = ("R1.2",)\n'
             '#panic("document must not be imported")\n', encoding="utf-8")
@@ -293,7 +293,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
         self.addCleanup(workspace.cleanup)
         root = Path(workspace.name)
         (root / "issues").mkdir()
-        (root / "plan.typ").write_text("Private document\n", encoding="utf-8")
+        (root / "proposal.typ").write_text("Private document\n", encoding="utf-8")
         # The loopback test client is deliberately outside this documentation network.
         process, base = start_server(root, "--allow", "192.0.2.0/24")
         self.addCleanup(stop_server, process)
@@ -302,12 +302,12 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/research-r1-11.html", None), ("/research-r1-12.html", None),
                             ("/research-proof-constructs.html", None), ("/research-termination.html", None),
                             ("/research-overflow.html", None),
-                            ("/plan-complete.html", None), ("/research-contract-reuse.html", None),
+                            ("/proposal-complete.html", None), ("/research-contract-reuse.html", None),
                             ("/research-loop-entry.html", None), ("/research-stdlib.html", None),
                             ("/research-classified-cursor.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
-                            ("/api/file?path=plan.typ", None),
-                            ("/api/file", {"path": "plan.typ", "content": "changed", "version": "0" * 64}),
+                            ("/api/file?path=proposal.typ", None),
+                            ("/api/file", {"path": "proposal.typ", "content": "changed", "version": "0" * 64}),
                             ("/api/compile", {})):
             with self.subTest(route=route):
                 request = urllib.request.Request(base + route,
@@ -318,7 +318,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                 with raised.exception as response:
                     self.assertEqual(response.status, 403)
                     self.assertNotIn(b"Private document", response.read())
-        self.assertEqual((root / "plan.typ").read_text(encoding="utf-8"), "Private document\n")
+        self.assertEqual((root / "proposal.typ").read_text(encoding="utf-8"), "Private document\n")
 
 
 class ReverseProxyHostTests(unittest.TestCase):
@@ -327,7 +327,7 @@ class ReverseProxyHostTests(unittest.TestCase):
         self.addCleanup(workspace.cleanup)
         root = Path(workspace.name)
         (root / "issues").mkdir()
-        (root / "plan.typ").write_text("Proxied document\n", encoding="utf-8")
+        (root / "proposal.typ").write_text("Proxied document\n", encoding="utf-8")
         process, base = start_server(root, "--public-host", "review.example.test")
         self.addCleanup(stop_server, process)
         client = urllib.request.build_opener()
@@ -335,7 +335,7 @@ class ReverseProxyHostTests(unittest.TestCase):
         def save(host, content, version):
             # A reverse proxy forwards the browser's Host and Origin unchanged.
             request = urllib.request.Request(base + "/api/file",
-                data=json.dumps({"path": "plan.typ", "content": content, "version": version}).encode(),
+                data=json.dumps({"path": "proposal.typ", "content": content, "version": version}).encode(),
                 headers={"Content-Type": "application/json", "Host": host, "Origin": "http://" + host})
             try:
                 response = client.open(request, timeout=5)
@@ -344,15 +344,15 @@ class ReverseProxyHostTests(unittest.TestCase):
             with response:
                 return response.status, json.loads(response.read())
 
-        with client.open(base + "/api/file?path=plan.typ", timeout=5) as response:
+        with client.open(base + "/api/file?path=proposal.typ", timeout=5) as response:
             version = json.loads(response.read())["version"]
         for host in ("other.example.test", "review.example.test:8080", "review.example.test.evil"):
             with self.subTest(host=host):
                 self.assertEqual(save(host, "rejected", version)[0], 403)
-        self.assertEqual((root / "plan.typ").read_text(encoding="utf-8"), "Proxied document\n")
+        self.assertEqual((root / "proposal.typ").read_text(encoding="utf-8"), "Proxied document\n")
         status, saved = save("review.example.test", "Saved through proxy\n", version)
         self.assertEqual(status, 200, saved)
-        self.assertEqual((root / "plan.typ").read_text(encoding="utf-8"), "Saved through proxy\n")
+        self.assertEqual((root / "proposal.typ").read_text(encoding="utf-8"), "Saved through proxy\n")
 
 
 
@@ -362,7 +362,7 @@ class ReviewStoreCompileTests(unittest.TestCase):
         self.addCleanup(workspace.cleanup)
         self.root = Path(workspace.name)
         (self.root / "issues").mkdir()
-        (self.root / "plan.typ").write_text("Document\n", encoding="utf-8")
+        (self.root / "proposal.typ").write_text("Document\n", encoding="utf-8")
         (self.root / "issues/R1.1.typ").write_text(
             "#let history(options, answer, followup) = [History.]\n", encoding="utf-8")
         self.store = review_server.ReviewStore(self.root)
