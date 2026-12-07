@@ -32,7 +32,7 @@
               <tr><th scope="row"><code>Infinite</code></th><td><code>Some(x), Some(x)</code></td><td>Allowed: each poll yields and leaves an infinite state. Repetition is not exhaustion.</td></tr>
             </tbody>
           </table>
-          <p><code>@Terminates</code> is a separate obligation: one query or poll must return. A lazy filter that searches forever for its next match cannot implement this contract merely because its input is infinite. An ordinary SDK <code>Iterator&lt;T></code> need not support classification at all.</p>
+          <p>The interface’s bare <a href="/plan-complete.html#per-call-termination"><code>@Decreases</code></a> requires one query or poll to return. Implementations inherit that obligation; they need not use the same measure. A lazy filter that searches forever for its next match cannot implement this contract merely because its input is infinite. An ordinary SDK <code>Iterator&lt;T></code> need not support classification at all.</p>
         </section>
         <section id="source">
           <h2>FormalCangjie listing</h2>

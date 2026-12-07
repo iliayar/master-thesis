@@ -35,7 +35,7 @@ function advances(a: Extent, yielded: Bool, b: Extent): Bool
 
 // CJ:25-28 `Iterator.iterator() { this }` -> receiver x, return `i := x`;
 // `refEq(result, this)` -> reference equality `i == x`. No field read or
-// @Requires: no permission precondition. @Terminates -> empty decreases tuple.
+// @Requires: no permission precondition. Bare @Decreases -> empty decreases tuple.
 method sdkIterator(x: Ref) returns (i: Ref)
   ensures i == x
   decreases
@@ -65,7 +65,7 @@ function targetStep(q: State, r: Option[Element], p: State): Bool
 
 // CJ:63-67 `@Given[q: Q] func isInfinite(): Bool`: add ghost input q and
 // runtime output b. @Requires[cursor(q)] consumes the token; @Ensures returns
-// it at q. `result == (extent(q) == Infinite)` tests the ADT tag. @Terminates
+// it at q. `result == (extent(q) == Infinite)` tests the ADT tag. Bare @Decreases
 // supplies the callee's termination contract; an admitted C must prove it.
 method targetIsInfinite(x: Ref, q: State) returns (b: Bool)
   requires targetCursor(x,q)
@@ -91,7 +91,7 @@ method targetNext(x: Ref, q: State) returns (r: Option[Element], p: State)
 // CJ:14-18 `Iterator.next` requires cursor(q), but promises only cursor(p),
 // step and the two done clauses. Generated proof, not another runtime call:
 // start with that base precondition and call targetNext. Reuse its p and
-// drop its advances clause. No @Terminates on the base -> no decreases here.
+// drop its advances clause. No @Decreases on the base -> no decreases here.
 method sdkNextViaClassified(x: Ref, q: State) returns (r: Option[Element], p: State)
   requires targetCursor(x,q)
   ensures targetCursor(x,p) && targetStep(q,r,p)
@@ -127,7 +127,7 @@ function forwardStep(q: State, r: Option[Element], p: State): Bool
 
 // CJ:130-135 `Forward.init(source)` -> return a fresh x with permission to
 // inner. @Given adds q; `@Requires[source.cursor(q)]` supplies targetCursor(c,q).
-// Neither constructor is marked @Terminates; their decreases clauses below
+// Neither constructor is marked @Decreases; their decreases clauses below
 // check a stronger fact about these two straight-line bodies only.
 method makeForward(c: Ref, q: State) returns (x: Ref)
   requires targetCursor(c,q)
@@ -143,7 +143,7 @@ method makeForward(c: Ref, q: State) returns (x: Ref)
 
 // CJ:137-141 `Forward.isInfinite` -> method, not ghost function.
 // `return inner.isInfinite()` dispatches using C's contract, not Forward's.
-// Its @Terminates proof relies on the selected C having a termination proof.
+// Its inherited @Decreases proof relies on the selected C having a termination proof.
 method forwardIsInfinite(x: Ref, q: State) returns (b: Bool)
   requires forwardCursor(x,q)
   ensures forwardCursor(x,q)

@@ -11,7 +11,7 @@
 <body>
   <a class="skip-link" href="#main-content">Skip to findings</a>
   <header class="masthead">
-    <div><p class="eyebrow">THESIS / RESEARCH / FORMALCANGJIE</p><h1>Requiring termination of specific functions</h1><p class="subtitle">Opt-in total correctness on top of the partial-correctness default. Proposal, not accepted design.</p></div>
+    <div><p class="eyebrow">THESIS / RESEARCH / FORMALCANGJIE</p><h1>Requiring termination of specific functions</h1><p class="subtitle">The proposal reuses <code>@Decreases</code> for executable code. Partial correctness remains the default.</p></div>
     <a class="button button-quiet" href="/research.html">All research</a>
   </header>
   <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a><a class="tab active" href="/research.html">Research</a></nav>
@@ -20,7 +20,7 @@
       <header class="research-intro">
         <p class="eyebrow">QUESTION</p>
         <h2>What does FormalCangjie need so a user can require that a function terminates?</h2>
-        <p>The thesis currently says termination is not checked (R1.10). An opt-in requirement keeps that default and adds four pieces: a user-owned marker, agent-supplied measures, a transitive rule for callees, and a termination flag on contracts without checked bodies. Viper's termination checks do most of the work; the rest is source-level policy.</p>
+        <p>The working draft requires termination for lemmas, not executable functions (R1.10). The <a href="/plan-complete.html#per-call-termination">agreed extension</a> uses the same <code>@Decreases</code> annotation on an executable method to require that one call returns. No new annotation is needed.</p>
       </header>
       <nav class="research-contents" aria-label="Contents">
         <ol>
@@ -34,8 +34,8 @@
 
       <section id="ownership">
         <h2>Requirement versus measure</h2>
-        <p><strong>The user owns the requirement; the agent owns the measure.</strong> “Terminates”, optionally with a condition such as “terminates if <code>n &gt;= 0</code>”, is part of the user's contract in the Cangjie comment and protected like a postcondition. The measure (<code>decreases n - i</code>) is a proof annotation, like a loop invariant, and fits the agent's allowed edits.</p>
-        <p>Viper maps this directly: a <a href="https://viper.ethz.ch/tutorial/termination-measures.html">decreases clause</a> on the function, with <a href="https://viper.ethz.ch/tutorial/print.html#conditional-termination"><code>decreases e if c</code></a> for the conditional form. Viper also has two escape hatches the agent must not use: <code>decreases _</code> assumes termination without a check, and <code>decreases *</code> withdraws the promise. Weakening the user's condition is likewise a contract change.</p>
+        <p><strong>The user owns the requirement; the agent may fill in the measure.</strong> A bare <code>@Decreases</code> first translates to Viper’s bare <code>decreases</code>. This is an empty tuple, not a request for Viper to invent a ranking function. If verification fails for lack of a measure, the agent may supply one in FormalCangjie: for example, <code>@Decreases[n]</code> on a recursive method, or <code>@Decreases[n - i]</code> on a loop. A user-supplied measure stays protected.</p>
+        <p>The expressions translate directly to Viper’s <a href="https://viper.ethz.ch/tutorial/termination-measures.html"><code>decreases</code> clause</a>. Viper must prove the decrease. The agent cannot omit the clause, restrict the inputs on which termination is required, or substitute <code>decreases _</code> (assume termination) or <code>decreases *</code> (withdraw the promise).</p>
         <p><a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#total-correctness">Gobra</a> uses the same split: partial correctness by default, a <code>decreases</code> clause on a function to request total correctness, and mandatory termination for pure and ghost functions. Gobra does not separate who may write the clause; FormalCangjie needs that because the clause is both the requirement and the place where the measure goes.</p>
       </section>
 
@@ -61,8 +61,8 @@
       <section id="boundaries">
         <h2>Contracts without checked bodies</h2>
         <ul>
-          <li><strong>Opted-out packages and released libraries.</strong> “Terminates” must be part of the trusted contract; otherwise a terminating function cannot call them. It is a user-authorized assumption, the source counterpart of <code>decreases _</code>, permitted only there (R1.3).</li>
-          <li><strong>Interfaces.</strong> <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra</a> lets an interface method carry <code>decreases</code> (its <code>stream.hasNext</code>), and implementations declare their own. FormalCangjie needs the same: if the interface method requires termination, each implementation's proof must establish it.</li>
+          <li><strong>Opted-out packages and released libraries.</strong> A caller may rely on termination without a checked body only if the user-authorized library contract guarantees it (R1.3). The agent cannot add that guarantee.</li>
+          <li><strong>Interfaces.</strong> A bare <code>@Decreases</code> on an interface method binds every implementation, even if the override omits the annotation. Each implementation must prove the inherited obligation; it can use its own measure. Compare <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra’s <code>stream.hasNext</code></a>.</li>
           <li><strong>Open: recursion through an interface.</strong> A terminating <code>A.run</code> calls <code>i.step()</code>, and the implementation calls <code>A.run</code> again. If an interface call lowers to a bodyless method, its decreases clause is a promise checked only at the implementation, and the cycle through <code>A.run</code> is not in any single call graph. Options: a measure that also decreases across interface calls, or a rule that implementations of an interface used by a terminating function must not call back into it. How Gobra handles this case was not tested.</li>
         </ul>
       </section>
@@ -74,7 +74,7 @@
           <li><strong>Resource limits:</strong> deep recursion can still exhaust the stack.</li>
           <li><strong>Liveness beyond “this call returns.”</strong></li>
         </ul>
-        <p><strong>Cost.</strong> Lemmas, ghost loops, and pure functions already need the same checks, so the additions are the marker syntax, the callee rule, termination flags on trusted and interface contracts, and integer conversion in measures. The thesis sentence “The termination of functions is not checked” would become “not checked unless required by the user”.</p>
+        <p>The extension changes where <code>@Decreases</code> may be used, not how lemma termination is proved. Executable methods without a declared or inherited requirement still need no termination proof unless another proof relies on them returning.</p>
       </section>
     </article>
   </main>

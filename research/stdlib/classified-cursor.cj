@@ -23,7 +23,7 @@ public abstract class Iterator<T> <: Iterable<T> {
     // No heap permission is needed by this body. Frame the caller's cursor(q):
     // result aliases this, so the very same resource applies through either name.
     @Ensures[refEq(result, this)]
-    @Terminates
+    @Decreases
     @Frozen
     public func iterator(): Iterator<T> { this }
 }
@@ -63,7 +63,7 @@ public interface ClassifiedCursor<T> {
     @Given[q: Q]
     @Requires[cursor(q)]
     @Ensures[cursor(q) && result == (extent(q) == Infinite)]
-    @Terminates
+    @Decreases
     func isInfinite(): Bool
 
     @Given[q: Q]
@@ -71,7 +71,7 @@ public interface ClassifiedCursor<T> {
     @Ensures[exists p: Q :: cursor(p) && step(q, result, p)
         && advances(extent(q), result != None, extent(p))
         && (result == None ==> done(p)) && (done(q) ==> result == None)]
-    @Terminates
+    @Decreases
     func next(): Option<T>
 }
 
@@ -100,13 +100,13 @@ public class RandomNumbers <: Iterator<UInt32> & ClassifiedCursor<UInt32> {
     @Given[s: Q]
     @Requires[cursor(s)]
     @Ensures[cursor(s) && result == true]
-    @Terminates
+    @Decreases
     public func isInfinite(): Bool { true }
 
     @Given[s: Q]
     @Requires[cursor(s)]
     @Ensures[cursor(advance(s)) && result == Some(advance(s))]
-    @Terminates
+    @Decreases
     @OverflowWrapping
     public func next(): Option<UInt32> {
         seed = 1664525u32 * seed + 1013904223u32
@@ -137,7 +137,7 @@ public class Forward<T, C> <: Iterator<T> & ClassifiedCursor<T>
     @Given[q: Q]
     @Requires[cursor(q)]
     @Ensures[cursor(q) && result == (extent(q) == Infinite)]
-    @Terminates
+    @Decreases
     public func isInfinite(): Bool { return inner.isInfinite() }
 
     @Given[q: Q]
@@ -145,6 +145,6 @@ public class Forward<T, C> <: Iterator<T> & ClassifiedCursor<T>
     @Ensures[exists p: Q :: cursor(p) && step(q, result, p)
         && advances(extent(q), result != None, extent(p))
         && (result == None ==> done(p)) && (done(q) ==> result == None)]
-    @Terminates
+    @Decreases
     public func next(): Option<T> { return inner.next() }
 }
