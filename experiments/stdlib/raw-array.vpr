@@ -2,29 +2,30 @@
 // equality on Elem is logical equality, not a call to a source operator.
 domain Elem {}
 
-// @Ghost[RawArray<T>] var contents: Seq<T> -> one field per backing allocation.
+// CJ:7 @Ghost[RawArray<T>] var contents: Seq<T> -> one field per backing allocation.
 // This models fully initialized storage only. Ordinary proof code may not
 // assign this authoritative field; approved runtime contracts describe its effects.
 field contents: Seq[Elem]
 
-// Trusted case of RawArray<T>(n, repeat: v), for nonempty allocations and valid T.
+// CJ:9-14 RawArray<T>(n, repeat: v) -> trusted allocation for n > 0 and valid T.
 method allocRepeat(n: Int, v: Elem) returns (a: Ref)
   requires 0 < n && n <= 9223372036854775807
   ensures acc(a.contents) && |a.contents| == n
   ensures forall k: Int :: {a.contents[k]} 0 <= k && k < n ==> a.contents[k] == v
 
 // Trusted contracts for std/core/array_intrinsic.cj; deliberately whole-buffer
-// permissions. @Given[s] becomes an extra input. No native body is verified here.
+// CJ:16-20 @Given[s] -> an extra input; return s[i] and the unchanged field.
 method arrayGetUnchecked(a: Ref, i: Int, s: Seq[Elem]) returns (v: Elem)
   requires acc(a.contents) && a.contents == s && 0 <= i && i < |s|
   ensures acc(a.contents) && a.contents == s && v == s[i]
 
+// CJ:22-26 The set postcondition returns the permission and replaces only s[i].
 method arraySetUnchecked(a: Ref, i: Int, v: Elem, s: Seq[Elem])
   requires acc(a.contents) && a.contents == s && 0 <= i && i < |s|
   ensures acc(a.contents) && a.contents == s[i := v]
 
-// Checked client: one allocation, two handles. No ghost assignment or assumed
-// alias law. The frame on the untouched index follows from sequence update.
+// CJ:30-37 `let alias = a` copies a handle, not a permission or a buffer.
+// The unchanged first result follows from sequence update, not an assumed alias law.
 method example(initial: Elem, x: Elem) returns (first: Elem, second: Elem)
   ensures first == initial && second == x
 {

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RawArray: one buffer, two handles · FormalCangjie</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to example</a>
+  <header class="masthead">
+    <div><p class="eyebrow">FormalCangjie / Worked translation</p><h1>RawArray: one buffer, two handles</h1></div>
+    <a class="button button-quiet" href="/proposal-complete.html#storage">Indexed storage in the proposal</a>
+  </header>
+  <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a> <a class="tab" href="/research.html">Research</a></nav>
+  <main id="main-content" class="research-main" tabindex="-1">
+    <article class="research-article">
+      <header class="research-intro">
+        <h2>After a write through an alias, what does the original handle read?</h2>
+        <p>Allocate two slots filled with <code>initial</code>. Write <code>x</code> to slot 1 through a second handle. Reading both slots through the first handle must return <code>(initial, x)</code>. A sequence stored separately on each handle would miss the write.</p>
+        <nav aria-label="Example contents"><a href="#source">FormalCangjie</a> · <a href="#proof">Viper and the trust boundary</a></nav>
+      </header>
+      <section id="source">
+        <h2>FormalCangjie: attach the sequence to the allocation</h2>
+        <p>The SDK’s <a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/array.cj#L37">repeat initializer</a> uses the compiler-provided <code>RawArray&lt;T&gt;</code>. Its layout need not change: <a href="#cj-7"><code>@Ghost[RawArray&lt;T&gt;] var contents</code></a> attaches one sequence to each backing allocation. Assigning <code>alias = a</code> copies only the handle. Both names refer to the same field and the same permission.</p>
+        <p>The <a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/array_intrinsic.cj#L29-L33">SDK getter and setter</a> are unchecked. Their proposed contracts require a valid index and return the whole-buffer permission. Setting slot 1 changes the sequence to <code>s[1 := x]</code>; slot 0 therefore still contains <code>initial</code>. No client ghost assignment is needed or allowed to stand in for the native write.</p>
+        <pre tabindex="0" aria-label="FormalCangjie contracts and client"><code><!-- source listing --></code></pre>
+      </section>
+      <section id="proof">
+        <h2>Viper: checked client, trusted primitives</h2>
+        <p><code>example</code> is the checked body. The repeat constructor, getter and setter are <a href="/proposal-complete.html#trust">user-approved assumptions</a>, represented by three bodyless Viper methods. The proof checks the client against those contracts, not the native implementations against the contracts.</p>
+        <p>This example covers nonempty, fully initialized storage and whole-buffer ownership. It does not specify empty or uninitialized allocations, permissions for separate slots, or bulk copies. For sliced views and overlapping copies, see the <a href="/research-stdlib.html#core-array">Array study</a>.</p>
+        <pre tabindex="0" aria-label="Hand translation to Viper"><code><!-- proof listing --></code></pre>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

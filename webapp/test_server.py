@@ -72,7 +72,7 @@ class PublicationTests(unittest.TestCase):
             proof = "// CJ:2-3 <script> & CJ:1\n"
             cj.write_text(source)
             vpr.write_text(proof)
-            article = ElementTree.fromstring(review_server._classified_cursor_page(site))
+            article = ElementTree.fromstring(review_server._worked_example_page(site, "/research-classified-cursor.html"))
             code, commentary = article.findall("code")
             self.assertEqual("".join(code.itertext()), source)
             self.assertEqual("".join(commentary.itertext()), proof)
@@ -304,7 +304,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/research-overflow.html", None),
                             ("/proposal-complete.html", None), ("/research-contract-reuse.html", None),
                             ("/research-loop-entry.html", None), ("/research-stdlib.html", None),
-                            ("/research-classified-cursor.html", None),
+                            ("/research-classified-cursor.html", None), ("/research-raw-array.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
                             ("/api/file?path=proposal.typ", None),
                             ("/api/file", {"path": "proposal.typ", "content": "changed", "version": "0" * 64}),

@@ -39,6 +39,10 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/research-stdlib.html": "research-stdlib.html",
           "/research-r1-11.html": "research-r1-11.html",
           "/research-r1-12.html": "research-r1-12.html"}
+WORKED_EXAMPLES = {
+    "/research-classified-cursor.html": ("research/stdlib/classified-cursor.cj", "experiments/stdlib/classified-cursor.vpr"),
+    "/research-raw-array.html": ("experiments/stdlib/raw-array.cj", "experiments/stdlib/raw-array.vpr"),
+}
 
 
 class APIError(Exception):
@@ -60,15 +64,16 @@ def _public_file(path):
         yield stream, info.st_size
 
 
-def _classified_cursor_page(site):
+def _worked_example_page(site, route):
     """Include the two checked-in listings in the HTML, outside the editable workspace."""
     def text(path):
         with _public_file(path) as (stream, _):
             return stream.read().decode("utf-8")
 
-    page = text(site / "research-classified-cursor.html")
-    cj = text(site.parent / "research/stdlib/classified-cursor.cj")
-    vpr = text(site.parent / "experiments/stdlib/classified-cursor.vpr")
+    cj_path, vpr_path = WORKED_EXAMPLES[route]
+    page = text(site / route[1:])
+    cj = text(site.parent / cj_path)
+    vpr = text(site.parent / vpr_path)
     source = "".join(f'<span id="cj-{n}">{escape(line, quote=False)}</span>'
                      for n, line in enumerate(cj.splitlines(keepends=True), 1))
     cited = re.sub(r"\bCJ:([0-9]+)(?:-[0-9]+)?",
@@ -599,8 +604,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     if not preview:
                         raise APIError(404, "Preview expired; compile again.")
                     self.send_file(preview[1] / match.group(2))
-            elif path == "/research-classified-cursor.html":
-                data = _classified_cursor_page(self.server.static_root).encode("utf-8")
+            elif path in WORKED_EXAMPLES:
+                data = _worked_example_page(self.server.static_root, path).encode("utf-8")
                 self.headers_for(200, "text/html; charset=utf-8", len(data))
                 self.end_headers()
                 self.wfile.write(data)
