@@ -1,32 +1,31 @@
 // Proposed FormalCangjie, not a cjc input. External specifications for the
 // compiler-provided RawArray<T> and std.core intrinsics (runtime 1e426a3198a4).
 // This example models only fully initialized buffers; == denotes logical equality.
+package std.core
 
-// T comes from the attached type. Two aliases name the same contents field.
-// The approved native contracts govern its updates, not client-side ghost code.
-@Ghost[RawArray<T>] var contents: Seq<T>
+@Model
+class RawArray<T> {
+    @Ghost var contents: Seq<T>
 
-// Constructor specification in the external RawArray<T> scope, not an SDK body.
-// repeat is a valid, initialized T. This case makes no claim about empty arrays.
-@Requires[n > 0]
-@Ensures[acc(result.contents) && |result.contents| == n]
-@Ensures[forall k: Int :: 0 <= k && k < n ==> result.contents[k] == repeat]
-init(n: Int64, repeat!: T)
+    // Contract for the compiler's repeat initializer, not an implementation.
+    @Requires[n > 0]
+    @Ensures[acc(result.contents) && |result.contents| == n]
+    @Ensures[forall k: Int :: 0 <= k && k < n ==> result.contents[k] == repeat]
+    init(n: Int64, repeat!: T)
+}
 
-@Given[s: Seq<T>]
-@Requires[acc(rawArr.contents) && rawArr.contents == s && 0 <= index && index < |s|]
-@Ensures[acc(rawArr.contents) && rawArr.contents == s && result == s[index]]
+// These are std.core package functions, not methods of RawArray<T>.
+@Requires[acc(rawArr.contents) && 0 <= index && index < |rawArr.contents|]
+@Ensures[acc(rawArr.contents) && rawArr.contents == old(rawArr.contents) && result == rawArr.contents[index]]
 @Intrinsic
 func arrayGetUnchecked<T>(rawArr: RawArray<T>, index: Int64): T
 
-@Given[s: Seq<T>]
-@Requires[acc(rawArr.contents) && rawArr.contents == s && 0 <= index && index < |s|]
-@Ensures[acc(rawArr.contents) && rawArr.contents == s[index := element]]
+@Requires[acc(rawArr.contents) && 0 <= index && index < |rawArr.contents|]
+@Ensures[acc(rawArr.contents) && rawArr.contents == old(rawArr.contents)[index := element]]
 @Intrinsic
 func arraySetUnchecked<T>(rawArr: RawArray<T>, index: Int64, element: T): Unit
 
-// Checked by hand lowering this body to example in raw-array.vpr. The three
-// summaries above are assumptions. s at each intrinsic call is its entry contents.
+// Checked client in std.core. The three native contracts above are assumptions.
 @Ensures[result == (initial, x)]
 func example<T>(initial: T, x: T): (T, T) {
     let a = RawArray<T>(2, repeat: initial)

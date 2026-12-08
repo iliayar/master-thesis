@@ -2,29 +2,29 @@
 // equality on Elem is logical equality, not a call to a source operator.
 domain Elem {}
 
-// CJ:7 @Ghost[RawArray<T>] var contents: Seq<T> -> one field per backing allocation.
-// This models fully initialized storage only. Ordinary proof code may not
-// assign this authoritative field; approved runtime contracts describe its effects.
+// CJ:6-8 Bind @Model to the existing RawArray type; only @Ghost var contents
+// emits a field. Aliases use the same receiver. Only initialized storage is modeled.
+// Only the approved native contracts describe writes to this field.
 field contents: Seq[Elem]
 
-// CJ:9-14 RawArray<T>(n, repeat: v) -> trusted allocation for n > 0 and valid T.
+// CJ:11-14 init(n, repeat!: T) -> the trusted repeat allocation, not every constructor.
 method allocRepeat(n: Int, v: Elem) returns (a: Ref)
   requires 0 < n && n <= 9223372036854775807
   ensures acc(a.contents) && |a.contents| == n
   ensures forall k: Int :: {a.contents[k]} 0 <= k && k < n ==> a.contents[k] == v
 
-// Trusted contracts for std/core/array_intrinsic.cj; deliberately whole-buffer
-// CJ:16-20 @Given[s] -> an extra input; return s[i] and the unchanged field.
-method arrayGetUnchecked(a: Ref, i: Int, s: Seq[Elem]) returns (v: Elem)
-  requires acc(a.contents) && a.contents == s && 0 <= i && i < |s|
-  ensures acc(a.contents) && a.contents == s && v == s[i]
+// CJ:18-21 std.core.arrayGetUnchecked stays a package call. old(a.contents)
+// reads the field at call entry; no caller-supplied sequence is needed.
+method arrayGetUnchecked(a: Ref, i: Int) returns (v: Elem)
+  requires acc(a.contents) && 0 <= i && i < |a.contents|
+  ensures acc(a.contents) && a.contents == old(a.contents) && v == a.contents[i]
 
-// CJ:22-26 The set postcondition returns the permission and replaces only s[i].
-method arraySetUnchecked(a: Ref, i: Int, v: Elem, s: Seq[Elem])
-  requires acc(a.contents) && a.contents == s && 0 <= i && i < |s|
-  ensures acc(a.contents) && a.contents == s[i := v]
+// CJ:23-26 The set postcondition updates only slot i of the entry sequence.
+method arraySetUnchecked(a: Ref, i: Int, v: Elem)
+  requires acc(a.contents) && 0 <= i && i < |a.contents|
+  ensures acc(a.contents) && a.contents == old(a.contents)[i := v]
 
-// CJ:30-37 `let alias = a` copies a handle, not a permission or a buffer.
+// CJ:29-36 `let alias = a` copies a handle, not a permission or a buffer.
 // The unchanged first result follows from sequence update, not an assumed alias law.
 method example(initial: Elem, x: Elem) returns (first: Elem, second: Elem)
   ensures first == initial && second == x
@@ -32,7 +32,7 @@ method example(initial: Elem, x: Elem) returns (first: Elem, second: Elem)
   var a: Ref
   a := allocRepeat(2, initial)
   var alias: Ref := a
-  arraySetUnchecked(alias, 1, x, alias.contents)
-  first := arrayGetUnchecked(a, 0, a.contents)
-  second := arrayGetUnchecked(a, 1, a.contents)
+  arraySetUnchecked(alias, 1, x)
+  first := arrayGetUnchecked(a, 0)
+  second := arrayGetUnchecked(a, 1)
 }
