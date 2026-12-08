@@ -137,6 +137,13 @@ class ReviewServerTests(unittest.TestCase):
                 self.assertEqual(status, 403)
         self.assertNotEqual((self.root / "proposal.typ").read_text(), "unauthorized change")
 
+    def test_chat_is_unconfigured_and_checks_origin(self):
+        self.assertEqual(self.request("/api/chat")[0], 503)
+        self.assertEqual(self.request("/api/chat", {"message": "hello"})[0], 503)
+        for origin in ("https://untrusted.example", "null"):
+            self.assertEqual(self.request("/api/chat", origin=origin)[0], 403)
+            self.assertEqual(self.request("/api/chat", {"message": "hello"}, origin=origin)[0], 403)
+
     def test_stale_save_does_not_overwrite_external_edit(self):
         status, file = self.request("/api/file?path=proposal.typ")
         self.assertEqual(status, 200)
@@ -308,7 +315,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
                             ("/api/file?path=proposal.typ", None),
                             ("/api/file", {"path": "proposal.typ", "content": "changed", "version": "0" * 64}),
-                            ("/api/compile", {})):
+                            ("/api/compile", {}), ("/api/chat", None), ("/api/chat", {"message": "hi"})):
             with self.subTest(route=route):
                 request = urllib.request.Request(base + route,
                     data=None if body is None else json.dumps(body).encode(),
@@ -354,6 +361,113 @@ class ReverseProxyHostTests(unittest.TestCase):
         self.assertEqual(status, 200, saved)
         self.assertEqual((root / "proposal.typ").read_text(encoding="utf-8"), "Saved through proxy\n")
 
+
+
+class ChatTests(unittest.TestCase):
+    def setUp(self):
+        self.workspace = tempfile.TemporaryDirectory(prefix="review-chat-tests-")
+        self.addCleanup(self.workspace.cleanup)
+        self.root = Path(self.workspace.name)
+        self.session = self.root / "session.jsonl"
+        self.session.write_bytes(b"")
+        self.proposal = self.root / "proposal.html"
+        self.proposal.write_text('<section id="motivation"></section>', encoding="utf-8")
+        self.chat = review_server.Chat("wA:pJ", str(self.session), self.proposal)
+        self.agent = {"pane_id": "wA:pJ", "agent": "omp", "agent_status": "idle",
+                      "agent_session": {"agent": "omp", "kind": "path", "value": str(self.session)}}
+
+    def response(self, result, code=0):
+        return subprocess.CompletedProcess([], code, json.dumps({"result": result}), "")
+
+    def info(self):
+        return self.response({"type": "agent_info", "agent": self.agent})
+
+    def entry(self, id_, parent, role, content, stop=None):
+        return {"id": id_, "parentId": parent, "type": "message",
+                "message": {"role": role, "content": content, "stopReason": stop}}
+
+    def write_entries(self, entries, partial=b""):
+        self.session.write_bytes(b"".join(json.dumps(item).encode() + b"\n" for item in entries) + partial)
+
+    def assert_error(self, status, func, *args):
+        with self.assertRaises(review_server.APIError) as raised:
+            func(*args)
+        self.assertEqual(raised.exception.status, status)
+
+    def test_transcript_only_shows_current_branch_and_final_text(self):
+        text = lambda value: [{"type": "text", "text": value}]
+        entries = [
+            self.entry("one", None, "user", text("first")),
+            self.entry("other", "one", "assistant", text("abandoned"), "stop"),
+            self.entry("two", "one", "assistant", [
+                {"type": "thinking", "thinking": "private reasoning"},
+                {"type": "text", "text": "answer <literal>"},
+                {"type": "toolCall", "arguments": {"secret": "credential"}}], "stop"),
+            self.entry("three", "two", "toolResult", text("tool secret")),
+            self.entry("four", "three", "assistant", text("intermediate"), "toolUse"),
+            self.entry("five", "four", "assistant", text("failed"), "error"),
+            self.entry("six", "five", "assistant", text("aborted"), "aborted"),
+            self.entry("seven", "six", "system", text("system secret")),
+            self.entry("eight", "seven", "user", text("latest")),
+        ]
+        self.write_entries(entries, b'{"id":"partial"')
+        with mock.patch.object(review_server.subprocess, "run", return_value=self.info()):
+            self.assertEqual(self.chat.read(), {"status": "idle", "messages": [
+                {"role": "user", "content": "first"},
+                {"role": "assistant", "content": "answer <literal>"},
+                {"role": "user", "content": "latest"}]})
+
+    def test_tail_discards_incomplete_first_record(self):
+        entries = [self.entry("one", None, "user", [{"type": "text", "text": "old"}]),
+                   self.entry("two", "one", "user", [{"type": "text", "text": "new"}])]
+        self.write_entries(entries)
+        with mock.patch.object(review_server, "MAX_CHAT_LOG", len(json.dumps(entries[1]).encode()) + 12), \
+             mock.patch.object(review_server.subprocess, "run", return_value=self.info()):
+            self.assertEqual(self.chat.read()["messages"], [{"role": "user", "content": "new"}])
+
+    def test_rejects_mismatched_agent_session_and_states(self):
+        for key, value in (("pane_id", "wA:pOther"), ("agent", "codex"),
+                           ("agent_session", {"agent": "omp", "kind": "path", "value": "wrong"})):
+            original = self.agent[key]
+            self.agent[key] = value
+            with self.subTest(key=key), mock.patch.object(review_server.subprocess, "run", return_value=self.info()) as run:
+                self.assert_error(409, self.chat.read)
+                self.assert_error(409, self.chat.submit, "hello")
+                self.assertEqual(run.call_count, 2)
+            self.agent[key] = original
+        for status in ("working", "blocked", "unknown"):
+            self.agent["agent_status"] = status
+            with self.subTest(status=status), mock.patch.object(review_server.subprocess, "run", return_value=self.info()) as run:
+                self.assert_error(503 if status == "unknown" else 409, self.chat.submit, "hello")
+                self.assertEqual(run.call_count, 1)
+
+    def test_message_and_topic_validation(self):
+        for message, code in ((None, 400), (" ", 400), ("\ud800", 400), ("\x1bhello", 400),
+                              ("é" * (review_server.MAX_CHAT_MESSAGE // 2 + 1), 413)):
+            with self.subTest(message=repr(message)[:30]):
+                self.assert_error(code, self.chat.submit, message)
+        for topic in ("not-present", "motivation\ninjected", "../motivation", 1, ""):
+            self.assert_error(400, self.chat.submit, "hello", topic)
+
+    def test_submit_checks_acceptance_and_serializes(self):
+        accepted = self.response({"type": "agent_prompted", "agent": self.agent})
+        with mock.patch.object(review_server.subprocess, "run", side_effect=[self.info(), accepted, self.info()]) as run:
+            self.assertEqual(self.chat.submit("-hello 日本語", "motivation"), {"ok": True})
+            self.assertEqual(run.call_args_list[1].args[0], [
+                "herdr", "agent", "prompt", "--", "wA:pJ",
+                "Source: /proposal-complete.html#motivation\n\n-hello 日本語"])
+            self.assert_error(409, self.chat.submit, "duplicate")
+            self.assertEqual(run.call_count, 3)
+        with self.chat.lock:
+            self.assert_error(409, self.chat.submit, "concurrent")
+
+    def test_failed_or_unconfirmed_prompt_is_not_success(self):
+        for response in (self.response({"type": "error"}, 1),
+                         self.response({"type": "unexpected"})):
+            self.chat.pending_size = None
+            with mock.patch.object(review_server.subprocess, "run", side_effect=[self.info(), response, self.info()]):
+                self.assert_error(503, self.chat.submit, "hello")
+                self.assert_error(409, self.chat.submit, "do not retry blindly")
 
 
 class ReviewStoreCompileTests(unittest.TestCase):

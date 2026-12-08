@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conversation · Thesis workspace</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/chat.css">
+  <script src="/chat.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to conversation</a>
+  <header class="masthead">
+    <div><p class="eyebrow">THESIS / CONVERSATION</p><h1>Talk with the agent.</h1><p class="subtitle">This is the ongoing workspace session, shared with the agent in the terminal.</p></div>
+    <a class="button button-quiet" href="/">Back to workspace</a>
+  </header>
+  <main id="main-content" class="chat-main" tabindex="-1">
+    <div class="chat-toolbar"><p id="chat-status" role="status" aria-live="polite">Connecting…</p><button id="chat-refresh" type="button">Refresh conversation</button></div>
+    <section aria-label="Conversation"><div id="chat-messages" class="chat-messages"></div><p id="chat-empty" class="chat-empty" hidden>No messages yet.</p></section>
+    <form id="chat-form" class="chat-composer">
+      <div id="chat-topic" class="chat-topic" hidden><span>Discussing: <a id="chat-topic-link"></a></span><button id="chat-clear-topic" type="button">Clear topic</button></div>
+      <label for="chat-draft">Your message</label>
+      <textarea id="chat-draft" rows="5" required aria-describedby="chat-help"></textarea>
+      <div class="chat-actions"><p id="chat-help">Your draft is kept in this browser when available. Messages are sent only when you choose Send.</p><button id="chat-send" class="button-primary" type="submit">Send</button></div>
+      <p id="chat-send-status" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+</body>
+</html>

@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import hmac
 from html import escape
+from html.parser import HTMLParser
 import ipaddress
 import json
 import mimetypes
@@ -25,8 +26,14 @@ from urllib.parse import parse_qs, urlsplit
 MAX_BODY = 2 * 1024 * 1024
 MAX_SOURCE = 2 * 1024 * 1024
 ISSUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
+MAX_CHAT_MESSAGE = 16 * 1024
+MAX_CHAT_LOG = 8 * 1024 * 1024
+MAX_CHAT_MESSAGES = 100
+CHAT_PANE = re.compile(r"w[A-Za-z0-9_-]+:p[A-Za-z0-9_-]+\Z")
+CHAT_TOPIC = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,127}\Z")
 STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/style.css": "style.css", "/typst-editor.js": "typst-editor.js",
+          "/chat.html": "chat.html", "/chat.js": "chat.js", "/chat.css": "chat.css",
           "/typst-editor.css": "typst-editor.css", "/manifest.webmanifest": "manifest.webmanifest",
           "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png",
           "/proposal-complete.html": "proposal-complete.html",
@@ -434,17 +441,170 @@ class ReviewStore:
             self.compile_lock.release()
 
 
+class _FragmentIDs(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+
+    def handle_starttag(self, tag, attrs):
+        self.ids.update(value for name, value in attrs if name == "id" and value)
+
+
+class Chat:
+    """Access only the configured pane and the recent active session branch."""
+    def __init__(self, pane, session, proposal):
+        self.pane = pane
+        self.session = str(session) if session else None
+        self.proposal = proposal
+        self.lock = threading.Lock()
+        self.pending_size = None
+
+    def _command(self, *args):
+        try:
+            result = subprocess.run(["herdr", "agent", *args], capture_output=True,
+                                    text=True, encoding="utf-8", timeout=10)
+            if result.returncode:
+                raise APIError(503, "The agent request was rejected or the agent is unavailable.")
+            value = json.loads(result.stdout)
+            if not isinstance(value, dict) or not isinstance(value.get("result"), dict):
+                raise ValueError("Invalid Herdr response")
+            return value["result"]
+        except (OSError, UnicodeError, ValueError, subprocess.TimeoutExpired) as error:
+            raise APIError(503, "The agent is unavailable; submission may require checking the pane.") from error
+
+    def _agent(self):
+        if not self.pane or not self.session:
+            raise APIError(503, "Chat is not configured.")
+        result = self._command("get", self.pane)
+        agent = result.get("agent")
+        if result.get("type") != "agent_info" or not isinstance(agent, dict):
+            raise APIError(503, "The configured agent is unavailable.")
+        session = agent.get("agent_session")
+        if (agent.get("pane_id") != self.pane or agent.get("agent") != "omp"
+                or not isinstance(session, dict) or session.get("agent") != "omp"
+                or session.get("kind") != "path" or session.get("value") != self.session):
+            raise APIError(409, "The configured pane no longer contains the expected omp session.")
+        status = agent.get("agent_status")
+        if status not in ("idle", "done", "working", "blocked"):
+            raise APIError(503, "The configured agent is unavailable.")
+        return status
+
+    def _size(self):
+        try:
+            return os.stat(self.session).st_size
+        except OSError as error:
+            raise APIError(503, "The chat session cannot be read.") from error
+
+    def read(self):
+        status = self._agent()
+        try:
+            with open(self.session, "rb") as stream:
+                stream.seek(0, os.SEEK_END)
+                size = stream.tell()
+                start = max(0, size - MAX_CHAT_LOG)
+                stream.seek(start)
+                data = stream.read(MAX_CHAT_LOG)
+        except OSError as error:
+            raise APIError(503, "The chat session cannot be read.") from error
+        if start:
+            data = data.partition(b"\n")[2]
+        # A writer may have left an incomplete final JSONL record.
+        data = data[:data.rfind(b"\n") + 1]
+        entries = {}
+        head = None
+        for line in data.splitlines():
+            try:
+                entry = json.loads(line)
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if not isinstance(entry, dict):
+                continue
+            entry_id = entry.get("id")
+            if isinstance(entry_id, str) and "parentId" in entry:
+                entries[entry_id] = entry
+                head = entry_id
+        messages = []
+        seen = set()
+        while head in entries and head not in seen and len(messages) < MAX_CHAT_MESSAGES:
+            seen.add(head)
+            entry = entries[head]
+            head = entry.get("parentId")
+            if not isinstance(head, (str, type(None))):
+                break
+            message = entry.get("message")
+            if entry.get("type") != "message" or not isinstance(message, dict):
+                continue
+            role = message.get("role")
+            if role not in ("user", "assistant"):
+                continue
+            if role == "assistant" and (message.get("stopReason") != "stop" or message.get("errorMessage")):
+                continue
+            content = message.get("content")
+            if not isinstance(content, list):
+                continue
+            text = "\n".join(part["text"] for part in content if isinstance(part, dict)
+                             and part.get("type") == "text" and isinstance(part.get("text"), str))
+            if text:
+                messages.append({"role": role, "content": text})
+        messages.reverse()
+        return {"messages": messages, "status": status}
+
+    def submit(self, message, topic=None):
+        if not isinstance(message, str) or not message.strip():
+            raise APIError(400, "Message must not be empty.")
+        try:
+            encoded = message.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise APIError(400, "Message must be valid UTF-8.") from error
+        if len(encoded) > MAX_CHAT_MESSAGE:
+            raise APIError(413, "Message exceeds the size limit.")
+        if any((ord(char) < 32 and char not in "\n\t") or 127 <= ord(char) <= 159 for char in message):
+            raise APIError(400, "Message contains unsupported control characters.")
+        if topic is not None:
+            if not isinstance(topic, str) or not CHAT_TOPIC.fullmatch(topic):
+                raise APIError(400, "Invalid proposal topic.")
+            fragments = _FragmentIDs()
+            try:
+                fragments.feed(self.proposal.read_text(encoding="utf-8"))
+            except OSError as error:
+                raise APIError(503, "The proposal cannot be read.") from error
+            if topic not in fragments.ids:
+                raise APIError(400, "Unknown proposal topic.")
+            message = f"Source: /proposal-complete.html#{topic}\n\n{message}"
+        else:
+            message = f"Message from the web app:\n\n{message}"
+        if not self.lock.acquire(blocking=False):
+            raise APIError(409, "Another chat submission is in progress.")
+        try:
+            status = self._agent()
+            size = self._size()
+            if status not in ("idle", "done"):
+                raise APIError(409, "The agent is busy or waiting for input in its pane.")
+            if self.pending_size is not None and size <= self.pending_size:
+                raise APIError(409, "The previous chat submission is still pending.")
+            # A timeout or malformed response may still mean delivery occurred.
+            self.pending_size = size
+            # -- makes browser text literal even when it begins with a dash.
+            result = self._command("prompt", "--", self.pane, message)
+            if result.get("type") != "agent_prompted":
+                raise APIError(503, "The agent did not confirm the submission.")
+            return {"ok": True}
+        finally:
+            self.lock.release()
+
+
 class ReviewServer(ThreadingHTTPServer):
     daemon_threads = False
     block_on_close = True
     allow_reuse_address = True
 
-    def __init__(self, address, store, allowed_networks, public_hosts=()):
+    def __init__(self, address, store, allowed_networks, public_hosts=(), chat_pane=None, chat_session=None):
         self.store = store
         self.allowed_networks = tuple(allowed_networks)
         # (hostname, port) pairs a reverse proxy serves this app under.
         self.public_hosts = frozenset(public_hosts)
         self.static_root = Path(__file__).resolve().parent
+        self.chat = Chat(chat_pane, chat_session, self.static_root / "proposal-complete.html")
         super().__init__(address, ReviewHandler)
 
 
@@ -574,6 +734,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
                     if not isinstance(expanded, bool):
                         raise APIError(400, "Expanded must be a boolean.")
                     result = store.compile(expanded)
+                elif path == "/api/chat":
+                    result = self.server.chat.submit(data.get("message"), data.get("topic"))
                 else:
                     match = re.fullmatch(r"/api/issues/([^/]+)/(answer|preview)", path)
                     if not match:
@@ -592,6 +754,9 @@ class ReviewHandler(BaseHTTPRequestHandler):
                         raise APIError(400, "Provide exactly one path.")
                     with store.lock:
                         result = store.read_file(query["path"][0])
+                elif path == "/api/chat":
+                    self.check_origin()
+                    result = self.server.chat.read()
                 else:
                     raise APIError(404, "Unknown API endpoint.")
                 self.json_response(200, result)
@@ -656,11 +821,18 @@ def main():
     parser.add_argument("--public-host", action="append", default=[], metavar="HOST[:PORT]", type=public_host,
                         help="Name a reverse proxy serves the app under (port defaults to 80); repeatable. "
                              "The proxy must preserve the Host header and restrict clients itself.")
+    parser.add_argument("--chat-pane", help="Exact Herdr pane ID for the existing omp agent")
+    parser.add_argument("--chat-session", help="Exact session JSONL path reported by Herdr")
     args = parser.parse_args()
+    if bool(args.chat_pane) != bool(args.chat_session):
+        parser.error("--chat-pane and --chat-session must be supplied together")
+    if args.chat_pane and not CHAT_PANE.fullmatch(args.chat_pane):
+        parser.error("--chat-pane must be an explicit workspace-qualified pane ID")
     allowed = args.allow or [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("::1/128")]
     store = ReviewStore(args.root)
     try:
-        server = ReviewServer((args.host, args.port), store, allowed, args.public_host)
+        server = ReviewServer((args.host, args.port), store, allowed, args.public_host,
+                              args.chat_pane, args.chat_session)
         print(f"Review app: http://{args.host}:{server.server_port}", flush=True)
         for name, port in args.public_host:
             print(f"Public URL: http://{name}" + ("" if port == 80 else f":{port}"), flush=True)
