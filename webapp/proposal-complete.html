@@ -154,9 +154,11 @@
 requires state(s, q)
 ensures  exists r :: state(s, r) &amp;&amp; on(r) = !on(q)</code></pre>
         <ol>
-          <li><strong>Attach evidence without rewriting the calls.</strong> Suppose the caller holds <code>state(s, before)</code>. Only the annotations below are agent-editable; the two occurrences of <code>s.flip()</code> are original code.
-            <pre><code>@CallProof[given q = before; bind r as afterFirst] s.flip()
-@CallProof[given q = afterFirst; bind r as afterSecond] s.flip()</code></pre>
+          <li><strong>Attach evidence without rewriting the calls.</strong> Suppose the caller holds <code>state(s, before)</code>. Here <code>@CallProof(...)</code> is a standalone proof marker, as in the prototype’s <code>@Assert(...)</code>. FormalCangjie attaches it to the immediately following call statement and rejects a missing or ambiguous target. The agent may edit the marker, not the call.
+            <pre><code>@CallProof(given q = before; bind r as afterFirst)
+s.flip()
+@CallProof(given q = afterFirst; bind r as afterSecond)
+s.flip()</code></pre>
             The caller must establish <code>state(s, before)</code> for the first call. Its postcondition returns <code>state(s, afterFirst)</code>, exactly what the second call needs. The caller chooses the input but only names the output; it cannot set <code>afterFirst</code> to a convenient value.</li>
           <li><strong>Prove the concrete target.</strong> A class implements <code>flip()</code> as <code>bit = !bit</code> with no annotations. It still owes the contract above. If the user left the model open, the agent may choose <code>Q = Bool</code>, define <code>on(q)</code> as <code>q</code>, and define <code>state(s,q)</code> as <code>acc(s.bit) &amp;&amp; s.bit = q</code>. Opening the precondition gives permission to read and write the bit. After the write, choose <code>r = !q</code> as the witness and close the predicate; that returns the permission as well as proving the value change.</li>
           <li><strong>Prove the generic caller.</strong> In <code>twice&lt;C: Switch&gt;(s: C) { s.flip(); s.flip() }</code>, the first call consumes <code>state(s,q)</code> and returns <code>state(s,r)</code>. Pass that resource to the second call. Its successor <code>t</code> satisfies <code>on(t) = !on(r)</code>, so <code>on(t) = on(q)</code>. Return <code>state(s,t)</code>. The caller never opens the predicate: equal observations need not imply <code>t = q</code> for an arbitrary <code>C.Q</code>.</li>
