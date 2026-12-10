@@ -58,6 +58,10 @@ class APIError(Exception):
         self.message = message
 
 
+class _PromptNotSent(APIError):
+    """Herdr rejected the command before submitting input."""
+
+
 @contextlib.contextmanager
 def _public_file(path):
     try:
@@ -463,6 +467,9 @@ class Chat:
         try:
             result = subprocess.run(["herdr", "agent", *args], capture_output=True,
                                     text=True, encoding="utf-8", timeout=10)
+            if (args[0] == "prompt" and result.returncode == 2
+                    and (result.stderr or "").startswith("unknown option:")):
+                raise _PromptNotSent(503, "Herdr rejected the chat command before sending it.")
             if result.returncode:
                 raise APIError(503, "The agent request was rejected or the agent is unavailable.")
             value = json.loads(result.stdout)
@@ -584,8 +591,12 @@ class Chat:
                 raise APIError(409, "The previous chat submission is still pending.")
             # A timeout or malformed response may still mean delivery occurred.
             self.pending_size = size
-            # -- makes browser text literal even when it begins with a dash.
-            result = self._command("prompt", "--", self.pane, message)
+            # The message has a fixed prefix, so it cannot be parsed as an option.
+            try:
+                result = self._command("prompt", self.pane, message)
+            except _PromptNotSent:
+                self.pending_size = None
+                raise
             if result.get("type") != "agent_prompted":
                 raise APIError(503, "The agent did not confirm the submission.")
             return {"ok": True}

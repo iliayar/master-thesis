@@ -454,7 +454,7 @@ class ChatTests(unittest.TestCase):
         with mock.patch.object(review_server.subprocess, "run", side_effect=[self.info(), accepted, self.info()]) as run:
             self.assertEqual(self.chat.submit("-hello 日本語", "motivation"), {"ok": True})
             self.assertEqual(run.call_args_list[1].args[0], [
-                "herdr", "agent", "prompt", "--", "wA:pJ",
+                "herdr", "agent", "prompt", "wA:pJ",
                 "Source: /proposal-complete.html#motivation\n\n-hello 日本語"])
             self.assert_error(409, self.chat.submit, "duplicate")
             self.assertEqual(run.call_count, 3)
@@ -468,6 +468,17 @@ class ChatTests(unittest.TestCase):
             with mock.patch.object(review_server.subprocess, "run", side_effect=[self.info(), response, self.info()]):
                 self.assert_error(503, self.chat.submit, "hello")
                 self.assert_error(409, self.chat.submit, "do not retry blindly")
+
+    def test_cli_parse_rejection_does_not_leave_submission_pending(self):
+        rejected = subprocess.CompletedProcess([], 2, "", "unknown option: message\n")
+        accepted = self.response({"type": "agent_prompted", "agent": self.agent})
+        with mock.patch.object(review_server.subprocess, "run",
+                               side_effect=[self.info(), rejected, self.info(), accepted]) as run:
+            self.assert_error(503, self.chat.submit, "first")
+            self.assertEqual(self.chat.submit("second"), {"ok": True})
+            self.assertEqual(run.call_args_list[3].args[0],
+                             ["herdr", "agent", "prompt", "wA:pJ",
+                              "Message from the web app:\n\nsecond"])
 
 
 class ReviewStoreCompileTests(unittest.TestCase):
