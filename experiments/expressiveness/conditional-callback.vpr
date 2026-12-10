@@ -1,0 +1,76 @@
+// Hand lowering of the proposal's conditional-callback example, for the two
+// concrete receiver types A and B. isA stands for the fixed dispatch tag, not
+// an argument the proof author gets to choose. The context is a Ref for A;
+// null represents the single Unit value for B. No casts occur in foo.
+field v: Int
+field captured: Ref
+
+predicate target(a: Ref, t: Ref) { acc(a.captured) && a.captured == t }
+predicate callPre(a: Ref, c: Ref, isA: Bool) {
+  isA ? (target(a,c) && acc(c.v)) : c == null
+}
+predicate callPost(a: Ref, c: Ref, isA: Bool) {
+  isA ? (target(a,c) && acc(c.v) && c.v == 10) : c == null
+}
+
+method invoke(a: Ref, c: Ref, isA: Bool)
+  requires callPre(a,c,isA)
+  ensures callPost(a,c,isA)
+{
+  unfold callPre(a,c,isA)
+  if (isA) {
+    unfold target(a,c)
+    a.captured.v := 10
+    fold target(a,c)
+  }
+  fold callPost(a,c,isA)
+}
+
+method foo(x: Ref, a: Ref, c: Ref, isA: Bool, lend: Bool)
+  requires acc(x.v)
+  requires x.v < 10 && !lend ==> callPre(a,c,isA)
+  requires x.v < 10 && lend ==> ((acc(x.v) --* callPre(a,c,isA)) && (callPost(a,c,isA) --* acc(x.v)))
+  ensures acc(x.v)
+  ensures old(x.v) >= 10 ==> x.v == 0
+  ensures old(x.v) < 10 && !lend ==> x.v == old(x.v) && callPost(a,c,isA)
+{
+  if (x.v >= 10) {
+    x.v := 0
+  } else {
+    if (lend) { apply acc(x.v) --* callPre(a,c,isA) }
+    invoke(a,c,isA)
+    if (lend) { apply callPost(a,c,isA) --* acc(x.v) }
+  }
+}
+
+method prepare(a: Ref, t: Ref)
+  requires target(a,t)
+  ensures (acc(t.v) --* callPre(a,t,true)) && (callPost(a,t,true) --* acc(t.v))
+  decreases
+{
+  package acc(t.v) --* callPre(a,t,true) { fold callPre(a,t,true) }
+  package callPost(a,t,true) --* acc(t.v) { unfold callPost(a,t,true) }
+}
+
+method clientA(x: Ref)
+  requires acc(x.v)
+  ensures acc(x.v)
+  ensures old(x.v) >= 10 ==> x.v == 0
+{
+  var a: Ref
+  a := new(captured)
+  a.captured := x
+  fold target(a,x)
+  if (x.v < 10) { prepare(a,x) }
+  foo(x,a,x,true,true)
+}
+
+method clientB(x: Ref)
+  requires acc(x.v)
+  ensures acc(x.v) && x.v == (old(x.v) >= 10 ? 0 : old(x.v))
+{
+  var b: Ref
+  b := new()
+  if (x.v < 10) { fold callPre(b,null,false) }
+  foo(x,b,null,false,false)
+}

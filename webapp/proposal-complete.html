@@ -121,6 +121,97 @@
         <h3 id="callbacks"><mark class="discussion-label">To discuss</mark> Add — callback contracts</h3>
         <p>State the required and returned permissions, result and change to captured or global state. Check the actual function against this contract when it is supplied. Establish the precondition at <strong>each</strong> call. Keeping a closure does not duplicate its permissions; it must retain the resources it needs or receive them when called. Restore any invariant the callback may use before invoking it.</p>
             <p><strong>Without an effect contract:</strong> the same return value can hide one callback invocation or two. <strong>With:</strong> a callback specified by <code>{state(k)} f(x) {state(k+1)}</code> makes the difference observable. Pass its returned resources to the next invocation; do not assume purity or duplicate a captured permission.</p>
+        <h3 id="conditional-callback"><mark class="discussion-label">To discuss</mark> Worked example — lend a field only on the callback branch</h3>
+        <p><code>Callable</code> knows nothing about <code>X</code>. Each implementation defines what a call needs and what it returns. The implementation’s ghost <code>Context</code> indexes both predicates; it is not a runtime argument. The listings use proposed FormalCangjie notation.</p>
+        <pre><code>class X { public var v: Int64 = 0 }
+
+interface Callable {
+    @Ghost type Context
+    @Predicate func pre(c: Context)
+    @Predicate func post(c: Context)
+
+    @Given[c: Context]
+    @Requires[pre(c)]
+    @Ensures[post(c)]
+    func call(): Unit
+}</code></pre>
+        <p><code>foo</code> needs <code>acc(x.v)</code> before testing its guard. If the callback runs, the caller either keeps that permission separate (<code>lend = false</code>) or supplies two one-use conversions (<code>lend = true</code>). In <code>P --* Q</code>, applying the conversion consumes both it and <code>P</code> to produce <code>Q</code>. Unlike Boolean implication, this can transfer ownership.</p>
+        <pre><code>@Given[c: a.Context, lend: Bool]
+@Requires[acc(x.v)]
+@Requires[(x.v &lt; 10 &amp;&amp; !lend) ==&gt; a.pre(c)]
+@Requires[(x.v &lt; 10 &amp;&amp; lend) ==&gt; ((acc(x.v) --* a.pre(c)) &amp;&amp;
+                                  (a.post(c) --* acc(x.v)))]
+@Ensures[acc(x.v)]
+@Ensures[old(x.v) &gt;= 10 ==&gt; x.v = 0]
+@Ensures[(old(x.v) &lt; 10 &amp;&amp; !lend) ==&gt; x.v = old(x.v) &amp;&amp; a.post(c)]
+func foo(x: X, a: Callable) {
+    if (x.v &gt;= 10) {
+        x.v = 0
+    } else {
+        @Proof(if (lend) { apply (acc(x.v) --* a.pre(c)) })
+        @CallProof[given c = c](a.call())
+        @Proof(if (lend) { apply (a.post(c) --* acc(x.v)) })
+    }
+}</code></pre>
+        <p><strong>A writes the captured field.</strong> The constructor returns evidence of which reference it stored, not permission to that object’s <code>v</code>. The inherited contract supplies <code>c</code> to <code>call</code>. The checked lemma <code>prepare</code> can use A’s private representation; <code>foo</code> cannot.</p>
+        <pre><code>class A &lt;: Callable {
+    private let captured: X
+    @Ghost type Context = X
+    @Predicate func target(t: X) { acc(this.captured) &amp;&amp; this.captured = t }
+    @Predicate func pre(t: X)    { target(t) &amp;&amp; acc(t.v) }
+    @Predicate func post(t: X)   { target(t) &amp;&amp; acc(t.v) &amp;&amp; t.v = 10 }
+
+    @Ensures[target(x)]
+    public init(x: X) {
+        this.captured = x
+        @Proof(fold target(x))
+    }
+    public func call(): Unit {
+        @Proof(unfold pre(c); unfold target(c))
+        captured.v = 10
+        @Proof(fold target(c); fold post(c))
+    }
+
+    @Lemma @Decreases
+    @Requires[target(t)]
+    @Ensures[(acc(t.v) --* pre(t)) &amp;&amp; (post(t) --* acc(t.v))]
+    public func prepare(t: X): Unit {
+        @Proof(package (acc(t.v) --* pre(t)) { fold pre(t) })
+        @Proof(package (post(t) --* acc(t.v)) { unfold post(t) })
+    }
+}
+
+@Requires[acc(x.v)]
+@Ensures[acc(x.v)]
+func clientA(x: X) {
+    let a = A(x)
+    @Proof(if (x.v &lt; 10) { a.prepare(x) })
+    @CallProof[given c = x, lend = true](foo(x, a))
+}</code></pre>
+        <p>The first package captures <code>target(t)</code> and checks the fold with a hypothetical <code>acc(t.v)</code>. It does not take the actual field permission from <code>clientA</code>. The second package needs no captured permission: unfolding the supplied postcondition yields the field. This contract returns <code>acc(x.v)</code>, not all the resources needed to invoke A again.</p>
+        <p><strong>B does nothing.</strong> Its predicates have empty footprints. No wand is needed, and the caller can prove the exact final value using only the contract of <code>foo</code>.</p>
+        <pre><code>class B &lt;: Callable {
+    @Ghost type Context = Unit
+    @Predicate func pre(c: Unit)  { true }
+    @Predicate func post(c: Unit) { true }
+
+    public func call(): Unit {
+        @Proof(unfold pre(c); fold post(c))
+    }
+}
+
+@Requires[acc(x.v)]
+@Ensures[acc(x.v) &amp;&amp; (old(x.v) &gt;= 10 ==&gt; x.v = 0) &amp;&amp;
+                    (old(x.v) &lt; 10 ==&gt; x.v = old(x.v))]
+func clientB(x: X) {
+    let b = B()
+    @Proof(if (x.v &lt; 10) { fold b.pre(()) })
+    @CallProof[given c = (), lend = false](foo(x, b))
+}</code></pre>
+        <p>At entry value 10 or higher, neither client needs callback resources and both finish at 0. Below 10, A’s actual body leaves 10; the generic contract deliberately promises only the returned field permission in lending mode. An arbitrary callback need not write 10.</p>
+        <p><strong>Language decision proposed by this example.</strong> Keep <code>@Given</code>, <code>@CallProof</code>, abstract predicates, checked lemmas, <code>acc</code>, <code>old</code> and ordinary conditional contracts. Add the <a href="https://viper.ethz.ch/tutorial/magic-wands.html">separating implication</a> <code>--*</code> and one erased statement form <code>@Proof(...)</code>, with resource operations <code>package</code>/<code>apply</code>, explicit <code>fold</code>/<code>unfold</code>, checked lemma calls and proof-only conditionals. Packaging must prove the consequent with the antecedent supplied and charge any captured resources to the current context. Only an owned wand can be applied; neither operation permits an unchecked assumption. Ghost branches may manipulate proof resources, never runtime state or control flow.</p>
+        <p><strong>One typing rule is also missing.</strong> Existing examples use <code>C.Context</code> for a type parameter. Here <code>a: Callable</code> is an interface <em>value</em>. Let <code>a.Context</code> name the model type of that stable receiver. Resolve <code>a.pre</code>, <code>a.post</code> and the call against the same implementation; upcasting an A or B preserves the respective <code>X</code> or <code>Unit</code> context. An unrelated receiver’s context cannot be substituted without proof the types agree. No callback-specific <code>X</code> parameter, agent-supplied axiom, or <code>@Obtain</code> is needed.</p>
+        <p><strong>Proof boundary.</strong> The hand translation in <code>experiments/expressiveness/conditional-callback.vpr</code> checks both concrete call bodies, the two packages, the generic branch proof and both callers. It represents the two known receiver types with a fixed dispatch tag; it does not establish a general translation for receiver-dependent types.</p>
         <h3 id="abstract-state"><span class="discussion-label">Discussed</span> Add — abstract state in method contracts</h3>
         <p>An interface or abstract base class may declare an associated ghost type <code>Q</code>, abstract observations of <code>Q</code>, and predicates indexed by <code>Q</code>. An abstract base class must expose its abstract state in each open method's contract. Each implementation fixes its type and definitions once and proves the shared laws; it cannot redefine a law with a body. For a type parameter <code>C</code>, <code>C.Q</code> and <code>C.f</code> refer to the same implementation’s model. A wrapper may reuse that model while defining its own ownership predicate. A constructor establishes the state its contract promises; copying a reference grants no permission. A caller may use only the model facts exposed by its contract.</p>
             <p><strong>Without abstract state:</strong> a result type alone cannot say what a second call observes. <strong>With:</strong> <code>{state(q)} step() {exists r :: state(r) &amp;&amp; transition(q,result,r)}</code> relates both calls without naming a concrete representation. A factory may transfer this permission to its result instead of returning it on the receiver.</p>
