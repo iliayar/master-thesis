@@ -124,7 +124,21 @@ method callAtView(f: Unary, n: Int) returns (r: Int)
   ensures r &gt;= n
 { r := callUnary(f,n) }</code></pre>
         <p><code>callUnary</code> dispatches to the checked body: identity returns <code>n</code>, <code>AtLeast(a)</code> returns the larger of <code>a</code> and <code>n</code>, and <code>PositiveOnly</code> requires <code>n &gt; 0</code>. The wrapper must verify for arbitrary <code>f</code> and <code>n</code> satisfying its precondition. Merely putting a target in <code>fitsAt</code> is not evidence that it fits. The body of <code>applyAt</code> can now use this wrapper’s contract instead of inspecting the target. For a heap-dependent contract, pass its required and returned resources as well; a Boolean tag test cannot grant permission.</p>
-        <p><strong>Curried results.</strong> Read <code>A -&gt; B -&gt; C</code> as <code>A -&gt; (B -&gt; C)</code>. Give each arrow its own contract. For <code>makeFloor(a)(b)</code>, the outer invocation returns a closure carrying <code>a</code>; its postcondition establishes that this particular result meets the inner contract. The inner invocation promises a result at least as large as both <code>a</code> and <code>b</code>. The proof does not need to quantify over Viper methods:</p>
+        <p id="curried-contract"><strong>Proposed syntax for a function returning a function.</strong> In <code>@Closure[...]</code>, write <code>returns [...]</code> to put a contract on the returned function value. The brackets contain the same clauses as <code>@Closure</code> and may nest again. For <code>(A) -&gt; (B) -&gt; C</code>, the outer <code>args(a)</code> binds the argument of type <code>A</code>; the inner <code>args(b)</code> binds the argument of type <code>B</code>. For example:</p>
+        <pre><code>@Ensures[result &gt;= x &amp;&amp; result &gt;= y]
+func useFloor(x: Int64, y: Int64, @Closure[
+    args(a);
+    returns [
+        args(b);
+        ensures result &gt;= a &amp;&amp; result &gt;= b
+    ]
+] make: (Int64) -&gt; (Int64) -&gt; Int64): Int64 {
+    let floor = make(x)
+    floor(y)
+}</code></pre>
+        <p>Each block’s <code>requires</code> applies when that arrow is invoked. Its <code>ensures</code> describes that invocation’s <code>result</code>: the closure in the outer block, the integer in the inner one. Outer arguments remain in scope by value, so the obligation at <code>make(x)</code> is to return a closure satisfying the inner contract with <code>a = x</code>. No particular <code>b</code> is chosen yet. An inline implementation can be checked against this expected contract without repeating the annotation:</p>
+        <pre><code>useFloor(7, 3, { a =&gt; { b: Int64 =&gt; if (a &gt; b) { a } else { b } } })</code></pre>
+        <p>The finite Viper example illustrates the same two calls:</p>
         <pre><code>var f: Unary
 f := callFactory(MakeFloor(),a)   // establishes fitsFloor(f,a)
 r := callFloorView(f,a,b)         // requires fitsFloor(f,a); ensures r &gt;= a &amp;&amp; r &gt;= b</code></pre>
