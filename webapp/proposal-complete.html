@@ -71,102 +71,7 @@
             <p><strong>Logical equality:</strong> <code>first&lt;T>(x,y) { x }</code> guarantees <code>@Ensures[result = x]</code> for every <code>T</code>. Inside an assertion, <code>=</code> compares values and never assigns; for a class it means the same reference. Adding <code>T &lt;: Equatable&lt;T&gt;</code> does not change the postcondition. Its negation is <code>!(result = x)</code>.</p>
             <p><strong>Overloaded equality:</strong> <code>x == y</code> and <code>x != y</code> select the same operators in assertions as in executable Cangjie. For example, with <code>T &lt;: Equatable&lt;T&gt;</code>, <code>@Ensures[result == x]</code> says the result compares equal to <code>x</code>, not that it is the same value. Executable code invokes the operator, as when <code>Option&lt;T&gt;</code> compares two <code>Some</code> payloads. An assertion instead uses the selected operator’s pure specification, provided its precondition holds and the operator is verified against it. If no such specification is available, reject the assertion; do not fall back to logical equality. Likewise, <code>x != y</code> uses its own operator contract, not an assumed negation of <code>x == y</code>.</p>
         <h3 id="function-values"><mark class="discussion-label">To discuss</mark> Add — function values</h3>
-        <p>Admit named functions, bound methods and closures as values; a function type alone gives no contract for effects.</p>
-            <p><strong>Without function values:</strong> a method name alone cannot distinguish two bound receivers. <strong>With:</strong> a function value carries its target and environment; calling a bound method passes its captured receiver.</p>
-        <p><strong>Proposed translation:</strong> treat <code>f: (T) -&gt; R</code> as a <a href="#conditional-callback">callable</a> in the verifier, not as a new class in the executable program. Its verification interface has <code>call(arg: T): R</code>, an associated ghost <code>Context</code>, and contracts indexed by context, argument and, on return, result. For a parameterless function returning <code>Unit</code>, the generic caller becomes:</p>
-        <pre><code>@Given[c: f.Context]
-@Requires[f.pre(c)]
-@Ensures[f.post(c)]
-func invokeOnce(f: () -&gt; Unit) {
-    @CallProof[given c = c](f())
-}</code></pre>
-        <p>The typed source determines the target and captures: a top-level function needs no captured receiver, a bound method retains the receiver evaluated when it was bound, and a lambda retains the bindings it actually captures, with Cangjie’s sharing and copying rules. Copying a function value does not duplicate permissions. A lambda that writes <code>x.v</code> needs permission at invocation just like <code>A.call()</code>; an empty lambda needs none, despite having the same type. The translator can generate the representation and dispatch obligations. A stronger promise required of a callback must be specified and proved for each admitted target; it cannot be inferred from <code>() -&gt; Unit</code>.</p>
-        <p id="closure-contract"><strong>Lambda contract.</strong> Attach <code>@Closure[clauses](lambda)</code> to the expression, not to an invocation. The clauses describe each call; creating or copying the closure does not transfer the permissions named in its precondition. Names in the clauses resolve to the lambda’s parameters and captured bindings. For example:</p>
-        <pre><code>let setTen: () -&gt; Unit = @Closure[
-    requires acc(x.v); ensures acc(x.v) &amp;&amp; x.v = 10
-]({ =&gt; x.v = 10 })</code></pre>
-        <p id="signature-contracts"><strong>Proposed declaration form.</strong> Put one <code>@ClosureContracts[path: [clauses]; …]</code> above the function. Each path names one function type in its ordinary Cangjie signature. Start with a parameter name, or with the keyword <code>return</code> for the declaration’s result type. From an arrow, <code>.args[i]</code> selects an input type and <code>.ret</code> selects its output type. From a tuple or generic type, <code>[i]</code> selects a component or type argument, not a runtime element. Indices start at zero. No macro appears inside the signature, and the declaration need not be wrapped in parentheses. Keep <code>@Closure</code> for a lambda expression.</p>
-        <pre><code>@ClosureContracts[f: [args(n); requires n &gt;= 0; ensures result &gt;= n]]
-@Requires[x &gt;= 0]
-@Ensures[result &gt;= x]
-func applyAt(x: Int64, f: (Int64) -&gt; Int64): Int64 {
-    f(x)
-}</code></pre>
-        <p>At <code>applyAt(0, { k =&gt; k })</code>, check the inline lambda against the parameter contract without restating it. For a separately specified function value, prove that the expected precondition suffices for the actual call and that its guarantees, with any retained resources, establish the expected postcondition. A callback requiring <code>n &gt; 0</code> fails at zero. Returning <code>k - 1</code> also fails: at zero it returns −1. Inside <code>applyAt</code>, prove the callback precondition for each invocation; do not assume the callback ran when it was merely passed. Permission assertions can restrict heap access in the same clauses.</p>
-        <h4 id="function-lowering">Viper: verify an unknown callback by its contract</h4>
-        <p><code>applyAt</code> must verify before any of its clients exist. Its parameter denotes an opaque function value; the library knows the required <code>@Closure</code> contract, not the code or the captures. The following is the library side of the translation. <code>fitsAt(f)</code> records conformance to this particular contract, not mere membership in the function type.</p>
-        <pre><code>domain FnIntInt {}
-function fitsAt(f: FnIntInt): Bool
-
-method callAt(f: FnIntInt, n: Int) returns (r: Int)
-  requires fitsAt(f) &amp;&amp; n &gt;= 0
-  ensures r &gt;= n
-
-method applyAt(x: Int, f: FnIntInt) returns (r: Int)
-  requires x &gt;= 0 &amp;&amp; fitsAt(f)
-  ensures r &gt;= x
-{ r := callAt(f,x) }</code></pre>
-        <p><strong>Who proves conformance?</strong> The module supplying a new lambda must prove its body meets the requested contract for arbitrary permitted arguments and captured environments satisfying the stated invariants. For the identity lambda this means proving <code>n &gt;= 0 ⊢ n &gt;= n</code>. A function that requires positive input cannot be substituted: zero is allowed here. A module forwarding an unknown closure must already have the matching guarantee for that value. Invocation permissions are separate and must be supplied at each call.</p>
-        <p><strong>What Viper does not check by itself:</strong> <code>callAt</code> has no body in the library proof. The translator and module checker must tie every introduction of <code>fitsAt(f)</code> to a verified implementation of that exact closure and contract, or to the same guarantee imported from a verified module. A bare function signature, unchecked module declaration or agent-written assumption cannot introduce the fact. Adding a new conforming lambda need not change the library proof.</p>
-        <p><strong>Finite example only.</strong> The hand-written experiment below illustrates one way to discharge these obligations when all targets in an example are known. Its constructor list is not the public type and is not required for separate verification.</p>
-        <pre><code>adt Unary {
-  Identity()
-  AtLeast(bound: Int)
-  PositiveOnly()
-}
-function fitsAt(f: Unary): Bool
-  decreases
-{ f.isIdentity || f.isAtLeast }
-
-method callAtView(f: Unary, n: Int) returns (r: Int)
-  requires fitsAt(f) &amp;&amp; n &gt;= 0
-  ensures r &gt;= n
-{ r := callUnary(f,n) }</code></pre>
-        <p><code>callUnary</code> dispatches to the checked body: identity returns <code>n</code>, <code>AtLeast(a)</code> returns the larger of <code>a</code> and <code>n</code>, and <code>PositiveOnly</code> requires <code>n &gt; 0</code>. The wrapper must verify for arbitrary <code>f</code> and <code>n</code> satisfying its precondition. Merely putting a target in <code>fitsAt</code> is not evidence that it fits. The body of <code>applyAt</code> can now use this wrapper’s contract instead of inspecting the target. For a heap-dependent contract, pass its required and returned resources as well; a Boolean tag test cannot grant permission.</p>
-        <p id="curried-contract"><strong>A function returning a function.</strong> Use two entries: <code>make</code> names the outer arrow, and <code>make.ret</code> names the returned arrow. Argument binders from the outer contract remain in scope along its return path, independent of the order of the entries. In each entry, <code>result</code> belongs to the selected invocation.</p>
-        <pre><code>@ClosureContracts[
-    make:     [args(a)];
-    make.ret: [args(b); ensures result &gt;= a &amp;&amp; result &gt;= b]
-]
-@Ensures[result &gt;= x &amp;&amp; result &gt;= y]
-func useFloor(x: Int64, y: Int64, make: (Int64) -&gt; (Int64) -&gt; Int64): Int64 {
-    let floor = make(x)
-    floor(y)
-}</code></pre>
-        <p>Each block’s <code>requires</code> applies when that arrow is invoked. Its <code>ensures</code> describes that invocation’s <code>result</code>: the closure in the outer block, the integer in the inner one. Outer arguments remain in scope by value, so the obligation at <code>make(x)</code> is to return a closure satisfying the inner contract with <code>a = x</code>. No particular <code>b</code> is chosen yet. An inline implementation can be checked against this expected contract without repeating the annotation:</p>
-        <pre><code>useFloor(7, 3, { a =&gt; { b: Int64 =&gt; if (a &gt; b) { a } else { b } } })</code></pre>
-        <p>The finite Viper example illustrates the same two calls:</p>
-        <pre><code>var f: Unary
-f := callFactory(MakeFloor(),a)   // establishes fitsFloor(f,a)
-r := callFloorView(f,a,b)         // requires fitsFloor(f,a); ensures r &gt;= a &amp;&amp; r &gt;= b</code></pre>
-        <p>Do not flatten these calls into a two-argument call: <code>f</code> can be kept, called twice or never called. An outer call may have effects of its own. Facts about future calls travel with the returned value; permissions needed only for a later invocation must still be supplied then, not duplicated on return. An inner contract may refer to a captured outer argument; <code>old</code> at the inner call refers to that invocation’s entry.</p>
-        <p id="callback-argument-contract"><strong>A function taking a function.</strong> The path <code>h.args[0]</code> names the callback accepted as the first argument of <code>h</code>. Its <code>result</code> belongs to that callback, not to <code>h</code>. The supplier must prove that its callback satisfies this contract; the consumer may rely on it.</p>
-        <pre><code>@ClosureContracts[
-    h:         [ensures result &gt;= 7];
-    h.args[0]: [args(a); requires a &gt;= 0; ensures result &gt;= a]
-]
-@Ensures[result &gt;= 7]
-func useConsumer(h: ((Int64) -&gt; Int64) -&gt; Int64): Int64 {
-    h({ n =&gt; n })
-}</code></pre>
-        <p>At <code>h({ n =&gt; n })</code>, the caller proves that identity meets the contract on <code>f</code>. Conversely, an implementation of <code>h</code> must work for <em>every</em> callback with that contract. For example, <code>useConsumer({ f =&gt; f(7) })</code> works: 7 meets the inner precondition and the inner postcondition establishes the outer result. Calling <code>f(-1)</code> is not justified, even though the particular identity lambda accepts it. Returning 7 without calling <code>f</code> is allowed: the outer contract specifies a result, not a call count.</p>
-        <p id="composite-closure-contract"><strong>Tuples and generic arguments.</strong> In <code>pair[1][0]</code>, the first index selects the second tuple component and the second index selects the type argument of <code>Option</code>. Only the function type at the end of the path receives the contract.</p>
-        <pre><code>@ClosureContracts[pair[1][0]: [args(n); ensures result &gt;= n]]
-@Ensures[result &gt;= pair[0]]
-func applyOptional(pair: (Int64, Option&lt;(Int64) -&gt; Int64&gt;)): Int64 {
-    let (x, opt) = pair
-    match (opt) {
-        case Some(f) =&gt; f(x)
-        case None =&gt; x
-    }
-}</code></pre>
-        <p>Constructing <code>Some(f)</code> at this type requires proof that <code>f</code> meets the contract. Matching <code>Some</code> recovers that guarantee for the extracted function; <code>None</code> has no such obligation. A function returning this pair would use <code>return[1][0]</code>. For a function returning a closure directly, <code>return</code> alone suffices:</p>
-        <pre><code>@ClosureContracts[return: [args(b); ensures result &gt;= a &amp;&amp; result &gt;= b]]
-func makeFloor(a: Int64): (Int64) -&gt; Int64 {
-    { b: Int64 =&gt; if (a &gt; b) { a } else { b } }
-}</code></pre>
-        <p><strong>Generic rule.</strong> The element contract is part of the verification type, not a claim about a particular runtime index. An operation accepting such an element requires a conforming value; one returning it must establish conformance. For a mutable container, every write, including through aliases, must preserve the guarantee. Annotating a type cannot strengthen an unrestricted writable alias or grant the heap permissions needed to invoke a closure.</p>
-        <p><strong>Proof boundary.</strong> <code>experiments/expressiveness/closure-contracts.vpr</code> contains the complete hand lowering, including the effectful closure, parameter refinement, factory, consumer and sequence client. It models these targets and contract shapes, not a general closure translator.</p>
+        <p>Admit named functions, bound methods and closures as values. A bound method retains the receiver evaluated at binding; a lambda follows Cangjie’s capture rules. The function type gives the input and result types, not the effects. Specify those with <a href="#signature-contracts">closure contracts</a>.</p>
         <h3 id="throwing"><mark class="discussion-label">To discuss</mark> Change — throwing branches</h3>
         <p><strong>Without:</strong> forbidding <code>throw</code> rejects even unreachable branches; erasing it hides failures. <strong>With:</strong> retain the branch. For example, under <code>@Requires[x &gt;= 0]</code>, a throw guarded by <code>x &lt; 0</code> generates <code>x &gt;= 0 &amp;&amp; x &lt; 0 ⊢ false</code>.</p>
             <p>The public precondition declares the intended safe inputs. At each explicit <code>throw</code>, the entry facts and path condition must imply <code>false</code>; at each potentially failing operation or call, they must imply its safety precondition. Only <strong>after</strong> a call may its postcondition be used. The rule applies to callbacks and dynamic targets when invoked. A handler, <code>unsafe</code> block or agent-added assumption cannot discharge the obligation. No exceptional postcondition is needed in this profile.</p>
@@ -212,9 +117,38 @@ func makeFloor(a: Int64): (Int64) -&gt; Int64 {
         <p><strong>Across packages.</strong> If a library proved <code>C.get</code>, import its checked public contract and the ghost declarations that contract uses, for the matching library version, target and assumptions. All clients see the same field or predicate; they may not replace its meaning or strengthen the postcondition by writing another model. A different contract must itself be proved. A bodyless signature is not that proof: without matching verification evidence, only an <a href="#trust">explicitly approved assumption</a> may be used. The agent cannot create one.</p>
         <p id="storage"><strong>Example — indexed storage, not a builtin.</strong> The <code>RawArray&lt;T&gt;</code> model declares <code>@Ghost var contents: Seq&lt;T&gt;</code> and the repeat initializer. Two aliases of a backing allocation name the same <code>contents</code>; copying a view grants no permission. A view can map its index through an offset. Bounds, initialization, permissions and the effects of overlapping bulk operations belong in the <a href="/research-stdlib.html#core-array">type’s contracts</a>, not in a language-wide <code>loc</code> operation.</p>
         <p>For native storage, only the <a href="#trust">user-approved intrinsic contracts</a> establish changes to <code>contents</code> at actual calls. A client cannot assign to this field in proof code, even with full permission: changing the model would not change the native memory. <a href="/research-raw-array.html">Worked RawArray example: write through one handle, read through the other.</a></p>
-        <h3 id="callbacks"><mark class="discussion-label">To discuss</mark> Add — callback contracts</h3>
-        <p>State the required and returned permissions, result and change to captured or global state. Check the actual function against this contract when it is supplied. Establish the precondition at <strong>each</strong> call. Keeping a closure does not duplicate its permissions; it must retain the resources it needs or receive them when called. Restore any invariant the callback may use before invoking it.</p>
-            <p><strong>Without an effect contract:</strong> the same return value can hide one callback invocation or two. <strong>With:</strong> a callback specified by <code>{state(k)} f(x) {state(k+1)}</code> makes the difference observable. Pass its returned resources to the next invocation; do not assume purity or duplicate a captured permission.</p>
+        <h3 id="callbacks"><mark class="discussion-label">To discuss</mark> Closure contracts</h3>
+        <p id="closure-contract"><code>@Closure</code> specifies a lambda expression. <code>@ClosureContracts</code> specifies function types in a declaration without changing its signature. Both use the same clauses. <var>assertion</var> is the <a href="#language-trial">ordinary FormalCangjie assertion</a> used in <code>@Requires</code>, <code>@Ensures</code> and <code>@Assert</code>, including permissions and predicates; there is no separate closure assertion language.</p>
+        <pre id="signature-contracts"><code>@Closure[clauses](lambda-expression)
+
+@ClosureContracts[path: [clauses]; …]
+func name(parameters): type { body }
+
+clauses ::= clause (";" clause)*
+clause  ::= args(identifier, …) | requires assertion | ensures assertion
+path    ::= parameter-name | return | path.ret | path.args[index] | path[index]</code></pre>
+        <p id="callback-argument-contract"><strong>Paths select types, not values.</strong> Start at a parameter or the declaration’s <code>return</code> type. On a function, <code>.args[i]</code> selects the type of its <i>i</i>th argument (counting from zero); <code>.ret</code> selects its return type. By contrast, the <code>args(…)</code> clause <em>names</em> arguments of the selected function for use in assertions. Their types come from the signature.</p>
+        <p id="composite-closure-contract">On a tuple or generic type, <code>[i]</code> selects a component or type argument, not a runtime element. Each complete path must resolve to one function type; duplicate or invalid entries are errors. Storing a callback at a contracted element type requires conformance; extracting it recovers that guarantee. Writes through aliases must preserve it.</p>
+        <p id="curried-contract"><strong>Scope follows the call.</strong> Each <code>requires</code> must hold when that function is called. In its <code>ensures</code>, <code>result</code> is that call’s return value and <code>old</code> refers to its entry. Along a <code>.ret</code> path, names bound by the outer <code>args</code> retain their values from that particular invocation, regardless of entry order. Creating or copying a closure does not grant the permissions needed to call it.</p>
+        <h4>Worked use: a returned closure keeps its bound</h4>
+        <pre><code>@ClosureContracts[return: [args(b); ensures result &gt;= a &amp;&amp; result &gt;= b]]
+func makeFloor(a: Int64): (Int64) -&gt; Int64 {
+    { b: Int64 =&gt; if (a &gt; b) { a } else { b } }
+}
+
+@ClosureContracts[
+    make:     [args(a)];
+    make.ret: [args(b); ensures result &gt;= a &amp;&amp; result &gt;= b]
+]
+@Ensures[result &gt;= x &amp;&amp; result &gt;= y]
+func useFloor(x: Int64, y: Int64, make: (Int64) -&gt; (Int64) -&gt; Int64): Int64 {
+    let floor = make(x)
+    let z = floor(y)
+    @Assert(z &gt;= x &amp;&amp; z &gt;= y)
+    z
+}</code></pre>
+        <p>At <code>useFloor(x, y, makeFloor)</code>, the supplier proves the required contract for every legal argument. The returned lambda is checked against its expected contract without repeating <code>@Closure</code>. Inside <code>useFloor</code>, <code>make(x)</code> gives <code>floor</code> the inner contract with <code>a = x</code>; calling it with <code>b = y</code> proves the assertion. This specifies behavior, not how the closure stores its captures.</p>
+        <p id="function-lowering"><strong>Verification boundary.</strong> Verify calls to an unknown target against its <a href="#conditional-callback">callable interface</a>, without enumerating lambdas. The provider must prove that the actual closure conforms, or forward a matching guarantee from a verified module; a bodyless Viper method is not that proof. At each call, establish the precondition, including permissions and any invariant the callback needs; use the postcondition only on return. <code>experiments/expressiveness/closure-contracts.vpr</code> checks a hand translation for a finite set of targets, not a general translator.</p>
         <h3 id="conditional-callback"><span class="discussion-label">Discussed</span> Worked example — lend a field only on the callback branch</h3>
         <p><code>Callable</code> knows nothing about <code>X</code>. Each implementation defines what a call needs and what it returns. The implementation’s ghost <code>Context</code> indexes both predicates; it is not a runtime argument. The listings use proposed FormalCangjie notation.</p>
         <pre><code>class X { public var v: Int64 = 0 }
