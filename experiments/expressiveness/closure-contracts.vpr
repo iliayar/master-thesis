@@ -45,6 +45,7 @@ adt Unary {
 method callUnary(f: Unary, n: Int) returns (r: Int)
   requires f.isPositiveOnly ==> n > 0
   ensures r == (f.isAtLeast ? (n >= f.bound ? n : f.bound) : n)
+  decreases
 {
   if (f.isAtLeast && n < f.bound) { r := f.bound } else { r := n }
 }
@@ -74,12 +75,32 @@ function fitsFloor(f: Unary, a: Int): Bool
 
 method callFactory(g: Factory, a: Int) returns (f: Unary)
   ensures fitsFloor(f,a) && fitsAt(f)
+  decreases
 { f := AtLeast(a) }
+
+// Pure view of the returned target: the receiver supplies the captured bound.
+function floorValue(f: Unary, b: Int): Int
+  requires f.isAtLeast
+  ensures result >= f.bound && result >= b
+  decreases
+{ b >= f.bound ? b : f.bound }
 
 method callFloorView(f: Unary, a: Int, b: Int) returns (r: Int)
   requires fitsFloor(f,a)
   ensures r >= a && r >= b
+  ensures r == floorValue(f,b)
+  decreases
 { r := callUnary(f,b) }
+
+method useFloor(x: Int, y: Int, make: Factory) returns (z: Int)
+  ensures z >= x && z >= y
+  decreases
+{
+  var floor: Unary
+  floor := callFactory(make,x)
+  z := callFloorView(floor,x,y)
+  assert z == floorValue(floor,y)
+}
 
 // (Int -> Int) -> Int. Its value captures an input and receives a function
 // value whose contract must fit applyAt. The client can also store a closure.
