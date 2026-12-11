@@ -81,6 +81,19 @@ func invokeOnce(f: () -&gt; Unit) {
     @CallProof[given c = c](f())
 }</code></pre>
         <p>The typed source determines the target and captures: a top-level function needs no captured receiver, a bound method retains the receiver evaluated when it was bound, and a lambda retains the bindings it actually captures, with Cangjie’s sharing and copying rules. Copying a function value does not duplicate permissions. A lambda that writes <code>x.v</code> needs permission at invocation just like <code>A.call()</code>; an empty lambda needs none, despite having the same type. The translator can generate the representation and dispatch obligations. A stronger promise required of a callback must be specified and proved for each admitted target; it cannot be inferred from <code>() -&gt; Unit</code>.</p>
+        <p id="closure-contract"><strong>Lambda contract.</strong> Attach <code>@Closure[clauses](lambda)</code> to the expression, not to an invocation. The clauses describe each call; creating or copying the closure does not transfer the permissions named in its precondition. Names in the clauses resolve to the lambda’s parameters and captured bindings. For example:</p>
+        <pre><code>let setTen: () -&gt; Unit = @Closure[
+    requires acc(x.v); ensures acc(x.v) &amp;&amp; x.v = 10
+]({ =&gt; x.v = 10 })</code></pre>
+        <p><strong>Proposed parameter form.</strong> On a function-valued parameter, the same annotation states the contract the enclosing function <em>requires of its argument</em>. Use <code>args(n)</code> to name a callback argument by position; its type comes from the function type. It need not have the same name in the supplied lambda. Here <code>result</code> in <code>@Closure</code> means the callback’s result; in <code>@Ensures</code> it means the enclosing function’s result.</p>
+        <pre><code>@Requires[x &gt;= 0]
+@Ensures[result &gt;= x]
+func applyAt(x: Int64, @Closure[
+    args(n); requires n &gt;= 0; ensures result &gt;= n
+] f: (Int64) -&gt; Int64): Int64 {
+    f(x)
+}</code></pre>
+        <p>At <code>applyAt(0, { k =&gt; k })</code>, check the inline lambda against the parameter contract without restating it. For a separately specified function value, prove that the expected precondition suffices for the actual call and that its guarantees, with any retained resources, establish the expected postcondition. A callback requiring <code>n &gt; 0</code> fails at zero. Returning <code>k - 1</code> also fails: at zero it returns −1. Inside <code>applyAt</code>, prove the callback precondition for each invocation; do not assume the callback ran when it was merely passed. Permission assertions can restrict heap access in the same clauses.</p>
         <h3 id="throwing"><mark class="discussion-label">To discuss</mark> Change — throwing branches</h3>
         <p><strong>Without:</strong> forbidding <code>throw</code> rejects even unreachable branches; erasing it hides failures. <strong>With:</strong> retain the branch. For example, under <code>@Requires[x &gt;= 0]</code>, a throw guarded by <code>x &lt; 0</code> generates <code>x &gt;= 0 &amp;&amp; x &lt; 0 ⊢ false</code>.</p>
             <p>The public precondition declares the intended safe inputs. At each explicit <code>throw</code>, the entry facts and path condition must imply <code>false</code>; at each potentially failing operation or call, they must imply its safety precondition. Only <strong>after</strong> a call may its postcondition be used. The rule applies to callbacks and dynamic targets when invoked. A handler, <code>unsafe</code> block or agent-added assumption cannot discharge the obligation. No exceptional postcondition is needed in this profile.</p>
