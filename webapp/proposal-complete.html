@@ -94,8 +94,22 @@ func applyAt(x: Int64, @Closure[
     f(x)
 }</code></pre>
         <p>At <code>applyAt(0, { k =&gt; k })</code>, check the inline lambda against the parameter contract without restating it. For a separately specified function value, prove that the expected precondition suffices for the actual call and that its guarantees, with any retained resources, establish the expected postcondition. A callback requiring <code>n &gt; 0</code> fails at zero. Returning <code>k - 1</code> also fails: at zero it returns −1. Inside <code>applyAt</code>, prove the callback precondition for each invocation; do not assume the callback ran when it was merely passed. Permission assertions can restrict heap access in the same clauses.</p>
-        <h4 id="function-lowering">Viper: one value type per function signature, one contract per use</h4>
-        <p>For a finite set of resolved targets, represent a function value by a Viper ADT: its constructor identifies the code, its fields store the captured values. Invocation lowers to a <code>method</code>, not a pure Viper <code>function</code>: a source closure may write to the heap. For <code>setTen</code>, the value <code>SetTen(x)</code> carries only the reference. Its precondition predicate unfolds to <code>acc(x.v)</code>; its body writes 10 and folds its postcondition with the permission and the new value. The compiler fixes the constructor at closure creation. Unknown targets must provide checked conformance evidence or remain unverified.</p>
+        <h4 id="function-lowering">Viper: verify an unknown callback by its contract</h4>
+        <p><code>applyAt</code> must verify before any of its clients exist. Its parameter denotes an opaque function value; the library knows the required <code>@Closure</code> contract, not the code or the captures. The following is the library side of the translation. <code>fitsAt(f)</code> records conformance to this particular contract, not mere membership in the function type.</p>
+        <pre><code>domain FnIntInt {}
+function fitsAt(f: FnIntInt): Bool
+
+method callAt(f: FnIntInt, n: Int) returns (r: Int)
+  requires fitsAt(f) &amp;&amp; n &gt;= 0
+  ensures r &gt;= n
+
+method applyAt(x: Int, f: FnIntInt) returns (r: Int)
+  requires x &gt;= 0 &amp;&amp; fitsAt(f)
+  ensures r &gt;= x
+{ r := callAt(f,x) }</code></pre>
+        <p><strong>Who proves conformance?</strong> The module supplying a new lambda must prove its body meets the requested contract for arbitrary permitted arguments and captured environments satisfying the stated invariants. For the identity lambda this means proving <code>n &gt;= 0 ⊢ n &gt;= n</code>. A function that requires positive input cannot be substituted: zero is allowed here. A module forwarding an unknown closure must already have the matching guarantee for that value. Invocation permissions are separate and must be supplied at each call.</p>
+        <p><strong>What Viper does not check by itself:</strong> <code>callAt</code> has no body in the library proof. The translator and module checker must tie every introduction of <code>fitsAt(f)</code> to a verified implementation of that exact closure and contract, or to the same guarantee imported from a verified module. A bare function signature, unchecked module declaration or agent-written assumption cannot introduce the fact. Adding a new conforming lambda need not change the library proof.</p>
+        <p><strong>Finite example only.</strong> The hand-written experiment below illustrates one way to discharge these obligations when all targets in an example are known. Its constructor list is not the public type and is not required for separate verification.</p>
         <pre><code>adt Unary {
   Identity()
   AtLeast(bound: Int)
