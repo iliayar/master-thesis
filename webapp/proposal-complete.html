@@ -85,13 +85,12 @@ func invokeOnce(f: () -&gt; Unit) {
         <pre><code>let setTen: () -&gt; Unit = @Closure[
     requires acc(x.v); ensures acc(x.v) &amp;&amp; x.v = 10
 ]({ =&gt; x.v = 10 })</code></pre>
-        <p><strong>Proposed type form: annotate the type occurrence itself.</strong> As with <code>@CallProof</code> on a call, the position in the source identifies the target. In Cangjie source write <code>/*@Closure[clauses]*/ (function type)</code>. The parentheses delimit exactly one type; <code>args(n)</code> names a formal argument of that arrow. The compiler ignores the comment; the verifier must read it from the original source and bind it to that type. Cangjie 1.2.1 rejected an ordinary <code>@Closure[…](type)</code> macro invocation after a parameter colon and inside a generic type argument. The expression macro for a lambda literal remains usable.</p>
-        <pre><code>@Requires[x &gt;= 0]
-@Ensures[result &gt;= x]
-func applyAt(x: Int64, f: /*@Closure[args(n); requires n &gt;= 0; ensures result &gt;= n]*/
-    ((Int64) -&gt; Int64)): Int64 {
+        <p><strong>Proposed type form: annotate the type occurrence itself.</strong> Write <code>@Closure[clauses](function type)</code> in a declaration passed as <em>parenthesized token input</em> to a macro, for example <code>@Ensures[post](func …)</code>. No proof comment or separate selector is needed. Cangjie 1.2.1 rejected an inner type macro in the bare form <code>@Wrap func …</code>, both after a parameter colon and inside <code>Option&lt;…&gt;</code>. With <code>@Wrap(func …)</code>, the inner macro returned its type tokens and the outer macro received the resulting declaration. An outer macro inspecting only those expanded tokens cannot recover the erased contract.</p>
+        <pre><code>@Requires[x &gt;= 0](@Ensures[result &gt;= x](
+func applyAt(x: Int64, f: @Closure[args(n); requires n &gt;= 0; ensures result &gt;= n](
+    (Int64) -&gt; Int64)): Int64 {
     f(x)
-}</code></pre>
+}))</code></pre>
         <p>At <code>applyAt(0, { k =&gt; k })</code>, check the inline lambda against the parameter contract without restating it. For a separately specified function value, prove that the expected precondition suffices for the actual call and that its guarantees, with any retained resources, establish the expected postcondition. A callback requiring <code>n &gt; 0</code> fails at zero. Returning <code>k - 1</code> also fails: at zero it returns −1. Inside <code>applyAt</code>, prove the callback precondition for each invocation; do not assume the callback ran when it was merely passed. Permission assertions can restrict heap access in the same clauses.</p>
         <h4 id="function-lowering">Viper: verify an unknown callback by its contract</h4>
         <p><code>applyAt</code> must verify before any of its clients exist. Its parameter denotes an opaque function value; the library knows the required <code>@Closure</code> contract, not the code or the captures. The following is the library side of the translation. <code>fitsAt(f)</code> records conformance to this particular contract, not mere membership in the function type.</p>
@@ -124,14 +123,14 @@ method callAtView(f: Unary, n: Int) returns (r: Int)
 { r := callUnary(f,n) }</code></pre>
         <p><code>callUnary</code> dispatches to the checked body: identity returns <code>n</code>, <code>AtLeast(a)</code> returns the larger of <code>a</code> and <code>n</code>, and <code>PositiveOnly</code> requires <code>n &gt; 0</code>. The wrapper must verify for arbitrary <code>f</code> and <code>n</code> satisfying its precondition. Merely putting a target in <code>fitsAt</code> is not evidence that it fits. The body of <code>applyAt</code> can now use this wrapper’s contract instead of inspecting the target. For a heap-dependent contract, pass its required and returned resources as well; a Boolean tag test cannot grant permission.</p>
         <p id="curried-contract"><strong>A function returning a function.</strong> Annotate the outer arrow to bind <code>a</code>, then annotate its result type where it is written. The inner contract can refer to the argument of that particular outer invocation.</p>
-        <pre><code>@Ensures[result &gt;= x &amp;&amp; result &gt;= y]
+        <pre><code>@Ensures[result &gt;= x &amp;&amp; result &gt;= y](
 func useFloor(x: Int64, y: Int64, make:
-    /*@Closure[args(a)]*/ ((Int64) -&gt;
-        /*@Closure[args(b); ensures result &gt;= a &amp;&amp; result &gt;= b]*/ ((Int64) -&gt; Int64))
+    @Closure[args(a)]((Int64) -&gt;
+        @Closure[args(b); ensures result &gt;= a &amp;&amp; result &gt;= b]((Int64) -&gt; Int64))
 ): Int64 {
     let floor = make(x)
     floor(y)
-}</code></pre>
+})</code></pre>
         <p>Each block’s <code>requires</code> applies when that arrow is invoked. Its <code>ensures</code> describes that invocation’s <code>result</code>: the closure in the outer block, the integer in the inner one. Outer arguments remain in scope by value, so the obligation at <code>make(x)</code> is to return a closure satisfying the inner contract with <code>a = x</code>. No particular <code>b</code> is chosen yet. An inline implementation can be checked against this expected contract without repeating the annotation:</p>
         <pre><code>useFloor(7, 3, { a =&gt; { b: Int64 =&gt; if (a &gt; b) { a } else { b } } })</code></pre>
         <p>The finite Viper example illustrates the same two calls:</p>
@@ -140,25 +139,25 @@ f := callFactory(MakeFloor(),a)   // establishes fitsFloor(f,a)
 r := callFloorView(f,a,b)         // requires fitsFloor(f,a); ensures r &gt;= a &amp;&amp; r &gt;= b</code></pre>
         <p>Do not flatten these calls into a two-argument call: <code>f</code> can be kept, called twice or never called. An outer call may have effects of its own. Facts about future calls travel with the returned value; permissions needed only for a later invocation must still be supplied then, not duplicated on return. An inner contract may refer to a captured outer argument; <code>old</code> at the inner call refers to that invocation’s entry.</p>
         <p id="callback-argument-contract"><strong>A function taking a function.</strong> Put the inner contract directly on the function type in argument position. Its <code>result</code> belongs to the callback, not the consumer. The supplier must prove that its callback satisfies this contract; the consumer may rely on it.</p>
-        <pre><code>@Ensures[result &gt;= 7]
-func useConsumer(h: /*@Closure[ensures result &gt;= 7]*/ (
-    (/*@Closure[args(a); requires a &gt;= 0; ensures result &gt;= a]*/ ((Int64) -&gt; Int64))
+        <pre><code>@Ensures[result &gt;= 7](
+func useConsumer(h: @Closure[ensures result &gt;= 7](
+    (@Closure[args(a); requires a &gt;= 0; ensures result &gt;= a]((Int64) -&gt; Int64))
     -&gt; Int64
 )): Int64 {
     h({ n =&gt; n })
-}</code></pre>
+})</code></pre>
         <p>At <code>h({ n =&gt; n })</code>, the caller proves that identity meets the contract on <code>f</code>. Conversely, an implementation of <code>h</code> must work for <em>every</em> callback with that contract. For example, <code>useConsumer({ f =&gt; f(7) })</code> works: 7 meets the inner precondition and the inner postcondition establishes the outer result. Calling <code>f(-1)</code> is not justified, even though the particular identity lambda accepts it. Returning 7 without calling <code>f</code> is allowed: the outer contract specifies a result, not a call count.</p>
         <p id="composite-closure-contract"><strong>Tuples and generic arguments.</strong> Annotate just the arrow that needs a contract. The tuple and <code>Option</code> need no annotation: the type already says which component and which generic argument contains the function.</p>
-        <pre><code>@Ensures[result &gt;= pair[0]]
+        <pre><code>@Ensures[result &gt;= pair[0]](
 func applyOptional(pair: (Int64, Option&lt;
-    /*@Closure[args(n); ensures result &gt;= n]*/ ((Int64) -&gt; Int64)
+    @Closure[args(n); ensures result &gt;= n]((Int64) -&gt; Int64)
 &gt;)): Int64 {
     let (x, opt) = pair
     match (opt) {
         case Some(f) =&gt; f(x)
         case None =&gt; x
     }
-}</code></pre>
+})</code></pre>
         <p>Constructing <code>Some(f)</code> at this type requires proof that <code>f</code> meets the contract. Matching <code>Some</code> recovers that guarantee for the extracted function; <code>None</code> has no such obligation. In either case the function above returns at least <code>x</code>. Returning this pair uses exactly the same annotated type in result position.</p>
         <p><strong>Generic rule.</strong> The element contract is part of the verification type, not a claim about a particular runtime index. An operation accepting such an element requires a conforming value; one returning it must establish conformance. For a mutable container, every write, including through aliases, must preserve the guarantee. Annotating a type cannot strengthen an unrestricted writable alias or grant the heap permissions needed to invoke a closure.</p>
         <p><strong>Proof boundary.</strong> <code>experiments/expressiveness/closure-contracts.vpr</code> contains the complete hand lowering, including the effectful closure, parameter refinement, factory, consumer and sequence client. It models these targets and contract shapes, not a general closure translator.</p>
@@ -307,7 +306,7 @@ func clientB(x: X) {
         </section>
         <section id="typed-source">
         <h2>Translation from Cangjie to FormalCangjie</h2>
-        <p>Preserve executable behavior, types and ownership of annotations. <mark class="discussion-label">To discuss</mark> <strong>Add — attachment check.</strong> Resolve each annotation to its declaration, loop, call expression, type occurrence or return point and type-check it before erasure. For a closure type comment, retain its original source span and resolve the immediately following parenthesized type to a function type. Reject malformed, detached or unconsumed annotations; compare user-owned contracts before erasing them. A call annotation must identify one occurrence, not just a method name or an enclosing statement with several calls. Erasing proof annotations must recover the original typed executable code: the receiver, arguments, resolved calls, conversions and evaluation order stay fixed, as do enum construction, pattern bindings and control flow, including implicit operations. A no-op macro can test executable behavior; compiling it does not verify its contract.</p>
+        <p>Preserve executable behavior, types and ownership of annotations. <mark class="discussion-label">To discuss</mark> <strong>Add — attachment check.</strong> Resolve each annotation to its declaration, loop, call expression, type occurrence or return point and type-check it before erasure. For a closure type macro, retain its original clauses and source span before expansion and match its type argument to the resulting typed occurrence. Reject malformed, detached or unconsumed annotations; compare user-owned contracts before erasing them. A call annotation must identify one occurrence, not just a method name or an enclosing statement with several calls. Erasing proof annotations must recover the original typed executable code: the receiver, arguments, resolved calls, conversions and evaluation order stay fixed, as do enum construction, pattern bindings and control flow, including implicit operations. A no-op macro can test executable behavior; compiling it does not verify its contract.</p>
         <p><strong>Without:</strong> a name cannot distinguish two overloads. <strong>With:</strong> attach <code>(resolved declaration ID, typed contract)</code> before erasure; reject an unbound name or lost annotation.</p>
         </section>
         <section id="viper">
