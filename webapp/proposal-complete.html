@@ -143,7 +143,18 @@ func useFloor(x: Int64, y: Int64, @Closure[
 f := callFactory(MakeFloor(),a)   // establishes fitsFloor(f,a)
 r := callFloorView(f,a,b)         // requires fitsFloor(f,a); ensures r &gt;= a &amp;&amp; r &gt;= b</code></pre>
         <p>Do not flatten these calls into a two-argument call: <code>f</code> can be kept, called twice or never called. An outer call may have effects of its own. Facts about future calls travel with the returned value; permissions needed only for a later invocation must still be supplied then, not duplicated on return. An inner contract may refer to a captured outer argument; <code>old</code> at the inner call refers to that invocation’s entry.</p>
-        <p><strong>Other composite types.</strong> Translate the components recursively. A consumer of type <code>(A -&gt; B) -&gt; C</code> receives a closure value and requires evidence that it meets the parameter’s callback contract. A sequence of such values uses the translated element type (e.g. <code>Seq[Unary]</code>); a tuple or option stores the closure alongside its other data. Keep evidence for any promised element contract when storing the value. Loading or copying an element does not transfer invocation permissions. A two-argument <code>(A, B) -&gt; C</code> still has one invocation and one contract.</p>
+        <p id="callback-argument-contract"><strong>Proposed syntax for a function taking a function.</strong> In <code>((A) -&gt; B) -&gt; C</code> the inner arrow is an argument, not a result. Write <code>args(f: [...])</code> to attach a contract to that argument. The brackets contain the same clauses as <code>returns [...]</code>; no nested macro call is needed. The runtime type supplies the argument and result types at both levels.</p>
+        <pre><code>@Ensures[result &gt;= 7]
+func useConsumer(@Closure[
+    args(f: [
+        args(a); requires a &gt;= 0; ensures result &gt;= a
+    ]);
+    ensures result &gt;= 7
+] h: ((Int64) -&gt; Int64) -&gt; Int64): Int64 {
+    h({ n =&gt; n })
+}</code></pre>
+        <p>At <code>h({ n =&gt; n })</code>, the caller proves that identity meets the contract on <code>f</code>. Conversely, an implementation of <code>h</code> must work for <em>every</em> callback with that contract. For example, <code>useConsumer({ f =&gt; f(7) })</code> works: 7 meets the inner precondition and the inner postcondition establishes the outer result. Calling <code>f(-1)</code> is not justified, even though the particular identity lambda accepts it. Returning 7 without calling <code>f</code> is allowed: the outer contract specifies a result, not a call count.</p>
+        <p><strong>Other composite types.</strong> Translate the components recursively. A sequence of function values uses the translated element type; a tuple or option stores the closure alongside its other data. Keep evidence for any promised element contract when storing the value. Loading or copying an element does not transfer invocation permissions. A two-argument <code>(A, B) -&gt; C</code> still has one invocation and one contract.</p>
         <p><strong>Proof boundary.</strong> <code>experiments/expressiveness/closure-contracts.vpr</code> contains the complete hand lowering, including the effectful closure, parameter refinement, factory, consumer and sequence client. It models these targets and contract shapes, not a general closure translator.</p>
         <h3 id="throwing"><mark class="discussion-label">To discuss</mark> Change — throwing branches</h3>
         <p><strong>Without:</strong> forbidding <code>throw</code> rejects even unreachable branches; erasing it hides failures. <strong>With:</strong> retain the branch. For example, under <code>@Requires[x &gt;= 0]</code>, a throw guarded by <code>x &lt; 0</code> generates <code>x &gt;= 0 &amp;&amp; x &lt; 0 ⊢ false</code>.</p>
