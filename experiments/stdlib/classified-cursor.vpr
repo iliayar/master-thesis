@@ -21,7 +21,7 @@ function validExtent(e: Extent): Bool
   decreases
 { e.isFinite ==> 0 <= e.bound }
 
-// CJ:38-46 `@Ghost func advances` has a body -> a defined Viper function.
+// CJ:38-46 `@Pure func advances` has a body -> a defined Viper function.
 // `case Finite(n)` tests a.isFinite and binds n to a.bound; likewise m to
 // b.bound. `!yielded || m < n` becomes implication. The Infinite/Finite
 // mismatch has no accepting branch. The nonrecursive body needs no measure.
@@ -49,16 +49,16 @@ domain State {}
 // CJ:51 `@Predicate func cursor(q: Q)` -> abstract resource predicate:
 // pass the receiver x explicitly. A call to x.cursor(q) owns targetCursor(x,q).
 predicate targetCursor(x: Ref, q: State)
-// CJ:56-61 `@Ghost static func extent(q: Q): Extent` -> value function
+// CJ:56-61 `@Pure static func extent(q: Q): Extent` -> value function
 // with no receiver; import its @Ensures as validExtent(result).
 function targetExtent(q: State): Extent
   ensures validExtent(result)
   decreases
-// CJ:53 `@Ghost static func done(q: Q): Bool` -> a Bool-valued function,
+// CJ:53 `@Pure static func done(q: Q): Bool` -> a Bool-valued function,
 // not a predicate permission. Its truth can guard a logical implication.
 function targetDone(q: State): Bool
   decreases
-// CJ:54 `@Ghost static func step(q,r,p): Bool` -> targetStep with the
+// CJ:54 `@Pure static func step(q,r,p): Bool` -> targetStep with the
 // same three arguments, substituting State for Q and Option[Element] for Option<T>.
 function targetStep(q: State, r: Option[Element], p: State): Bool
   decreases
@@ -239,7 +239,7 @@ function randomExtent(q: Int): Extent
   ensures validExtent(result)
   decreases
 { Infinite() }
-// CJ:87 `@Ghost static func done(s: Q): Bool { false }` -> a defined
+// CJ:87 `@Pure static func done(s: Q): Bool { false }` -> a defined
 // function returning logical false; calling it neither needs nor yields access.
 function randomDone(q: Int): Bool
   decreases

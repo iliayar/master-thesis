@@ -7,8 +7,8 @@ public interface Iterable<E> {
 public abstract class Iterator<T> <: Iterable<T> {
     @Ghost type Q
     @Predicate func cursor(q: Q)
-    @Ghost static func done(q: Q): Bool
-    @Ghost static func step(q: Q, r: Option<T>, p: Q): Bool
+    @Pure static func done(q: Q): Bool
+    @Pure static func step(q: Q, r: Option<T>, p: Q): Bool
 
     // The base-typed call needs the same token; it makes no progress promise.
     @Given[q: Q]
@@ -35,7 +35,7 @@ enum Extent {
 
 // One shared definition, not an overridable member. extent's contract below
 // rules out negative input bounds. None need not decrease a finite bound.
-@Ghost
+@Pure
 func advances(a: Extent, yielded: Bool, b: Extent): Bool {
     match (a) {
         case Infinite => yielded && b == Infinite
@@ -50,10 +50,10 @@ public interface ClassifiedCursor<T> {
     @Ghost type Q
     @Predicate func cursor(q: Q)
 
-    @Ghost static func done(q: Q): Bool
-    @Ghost static func step(q: Q, r: Option<T>, p: Q): Bool
+    @Pure static func done(q: Q): Bool
+    @Pure static func step(q: Q, r: Option<T>, p: Q): Bool
 
-    @Ghost
+    @Pure
     @Ensures[match (result) {
         case Infinite => true
         case Finite(n) => 0 <= n
@@ -83,12 +83,12 @@ public class RandomNumbers <: Iterator<UInt32> & ClassifiedCursor<UInt32> {
     @Ghost type Q = UInt32
     @Predicate func cursor(s: Q) { acc(this.seed) && this.seed == s }
 
-    @Ghost static func extent(s: Q): Extent { Infinite }
-    @Ghost static func done(s: Q): Bool { false }
-    @Ghost static func advance(s: Q): UInt32 {
+    @Pure static func extent(s: Q): Extent { Infinite }
+    @Pure static func done(s: Q): Bool { false }
+    @Pure static func advance(s: Q): UInt32 {
         UInt32((1664525 * Int(s) + 1013904223) % 4294967296)
     }
-    @Ghost static func step(s: Q, r: Option<UInt32>, p: Q): Bool {
+    @Pure static func step(s: Q, r: Option<UInt32>, p: Q): Bool {
         p == advance(s) && r == Some(p)
     }
 
@@ -120,9 +120,9 @@ public class Forward<T, C> <: Iterator<T> & ClassifiedCursor<T>
 
     // C is bound to the same implementation model throughout this instance.
     @Ghost type Q = C.Q
-    @Ghost static func extent(q: Q): Extent { C.extent(q) }
-    @Ghost static func done(q: Q): Bool { C.done(q) }
-    @Ghost static func step(q: Q, r: Option<T>, p: Q): Bool {
+    @Pure static func extent(q: Q): Extent { C.extent(q) }
+    @Pure static func done(q: Q): Bool { C.done(q) }
+    @Pure static func step(q: Q, r: Option<T>, p: Q): Bool {
         C.step(q, r, p)
     }
     @Predicate func cursor(q: Q) { acc(this.inner) && this.inner.cursor(q) }
