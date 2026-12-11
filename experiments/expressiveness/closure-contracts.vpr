@@ -1,0 +1,101 @@
+// Hand lowering, finite target set. Constructors are emitted for resolved source
+// targets; a proof annotation cannot choose the tag or change a capture.
+// The only operations on source Int64 values here are copying and comparison;
+// the bodies below prove their contracts even for unbounded mathematical Int.
+field v: Int
+
+// () -> Unit: the ADT value carries the captured reference, not its permission.
+adt Action {
+  Skip()
+  SetTen(cell: Ref)
+}
+predicate actionPre(f: Action) { f.isSetTen ==> acc(f.cell.v) }
+predicate actionPost(f: Action) { f.isSetTen ==> acc(f.cell.v) && f.cell.v == 10 }
+
+method callAction(f: Action)
+  requires actionPre(f)
+  ensures actionPost(f)
+{
+  unfold actionPre(f)
+  if (f.isSetTen) { f.cell.v := 10 }
+  fold actionPost(f)
+}
+
+method invokeOnce(f: Action)
+  requires actionPre(f)
+  ensures actionPost(f)
+{ callAction(f) }
+
+method clientSetTen(x: Ref)
+  requires acc(x.v)
+  ensures acc(x.v) && x.v == 10
+{
+  var f: Action := SetTen(x)
+  fold actionPre(f)
+  invokeOnce(f)
+  unfold actionPost(f)
+}
+
+// Int -> Int. PositiveOnly has the right signature but a stronger precondition.
+adt Unary {
+  Identity()
+  AtLeast(bound: Int)
+  PositiveOnly()
+}
+method callUnary(f: Unary, n: Int) returns (r: Int)
+  requires f.isPositiveOnly ==> n > 0
+  ensures r == (f.isAtLeast ? (n >= f.bound ? n : f.bound) : n)
+{
+  if (f.isAtLeast && n < f.bound) { r := f.bound } else { r := n }
+}
+
+// Eligibility is attached to THIS parameter contract, not to the function type.
+// Here it is a pure fact: these targets need no invocation permissions. This
+// wrapper checks substitutability for all admitted targets and all legal n.
+function fitsAt(f: Unary): Bool
+  decreases
+{ f.isIdentity || f.isAtLeast }
+
+method callAtView(f: Unary, n: Int) returns (r: Int)
+  requires fitsAt(f) && n >= 0
+  ensures r >= n
+{ r := callUnary(f,n) }
+
+method applyAt(x: Int, f: Unary) returns (r: Int)
+  requires x >= 0 && fitsAt(f)
+  ensures r >= x
+{ r := callAtView(f,x) }
+
+// Int -> (Int -> Int). Creating AtLeast captures a; it does not call it.
+adt Factory { MakeFloor() }
+function fitsFloor(f: Unary, a: Int): Bool
+  decreases
+{ f.isAtLeast && f.bound == a }
+
+method callFactory(g: Factory, a: Int) returns (f: Unary)
+  ensures fitsFloor(f,a) && fitsAt(f)
+{ f := AtLeast(a) }
+
+method callFloorView(f: Unary, a: Int, b: Int) returns (r: Int)
+  requires fitsFloor(f,a)
+  ensures r >= a && r >= b
+{ r := callUnary(f,b) }
+
+// (Int -> Int) -> Int. Its value captures an input and receives a function
+// value whose contract must fit applyAt. The client can also store a closure.
+adt Consumer { RunAt(input: Int) }
+method callConsumer(h: Consumer, f: Unary) returns (r: Int)
+  requires h.input >= 0 && fitsAt(f)
+  ensures r >= h.input
+{ r := applyAt(h.input,f) }
+
+method clientCurried(a: Int, b: Int) returns (r: Int, s: Int)
+  requires b >= 0
+  ensures r >= a && r >= b && s >= b
+{
+  var f: Unary
+  f := callFactory(MakeFloor(),a)
+  var saved: Seq[Unary] := Seq(f)
+  r := callFloorView(saved[0],a,b)
+  s := callConsumer(RunAt(b),f)
+}

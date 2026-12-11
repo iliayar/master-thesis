@@ -94,6 +94,29 @@ func applyAt(x: Int64, @Closure[
     f(x)
 }</code></pre>
         <p>At <code>applyAt(0, { k =&gt; k })</code>, check the inline lambda against the parameter contract without restating it. For a separately specified function value, prove that the expected precondition suffices for the actual call and that its guarantees, with any retained resources, establish the expected postcondition. A callback requiring <code>n &gt; 0</code> fails at zero. Returning <code>k - 1</code> also fails: at zero it returns −1. Inside <code>applyAt</code>, prove the callback precondition for each invocation; do not assume the callback ran when it was merely passed. Permission assertions can restrict heap access in the same clauses.</p>
+        <h4 id="function-lowering">Viper: one value type per function signature, one contract per use</h4>
+        <p>For a finite set of resolved targets, represent a function value by a Viper ADT: its constructor identifies the code, its fields store the captured values. Invocation lowers to a <code>method</code>, not a pure Viper <code>function</code>: a source closure may write to the heap. For <code>setTen</code>, the value <code>SetTen(x)</code> carries only the reference. Its precondition predicate unfolds to <code>acc(x.v)</code>; its body writes 10 and folds its postcondition with the permission and the new value. The compiler fixes the constructor at closure creation. Unknown targets must provide checked conformance evidence or remain unverified.</p>
+        <pre><code>adt Unary {
+  Identity()
+  AtLeast(bound: Int)
+  PositiveOnly()
+}
+function fitsAt(f: Unary): Bool
+  decreases
+{ f.isIdentity || f.isAtLeast }
+
+method callAtView(f: Unary, n: Int) returns (r: Int)
+  requires fitsAt(f) &amp;&amp; n &gt;= 0
+  ensures r &gt;= n
+{ r := callUnary(f,n) }</code></pre>
+        <p><code>callUnary</code> dispatches to the checked body: identity returns <code>n</code>, <code>AtLeast(a)</code> returns the larger of <code>a</code> and <code>n</code>, and <code>PositiveOnly</code> requires <code>n &gt; 0</code>. The wrapper must verify for arbitrary <code>f</code> and <code>n</code> satisfying its precondition. Merely putting a target in <code>fitsAt</code> is not evidence that it fits. The body of <code>applyAt</code> can now use this wrapper’s contract instead of inspecting the target. For a heap-dependent contract, pass its required and returned resources as well; a Boolean tag test cannot grant permission.</p>
+        <p><strong>Curried results.</strong> Read <code>A -&gt; B -&gt; C</code> as <code>A -&gt; (B -&gt; C)</code>. Give each arrow its own contract. For <code>makeFloor(a)(b)</code>, the outer invocation returns a closure carrying <code>a</code>; its postcondition establishes that this particular result meets the inner contract. The inner invocation promises a result at least as large as both <code>a</code> and <code>b</code>. The proof does not need to quantify over Viper methods:</p>
+        <pre><code>var f: Unary
+f := callFactory(MakeFloor(),a)   // establishes fitsFloor(f,a)
+r := callFloorView(f,a,b)         // requires fitsFloor(f,a); ensures r &gt;= a &amp;&amp; r &gt;= b</code></pre>
+        <p>Do not flatten these calls into a two-argument call: <code>f</code> can be kept, called twice or never called. An outer call may have effects of its own. Facts about future calls travel with the returned value; permissions needed only for a later invocation must still be supplied then, not duplicated on return. An inner contract may refer to a captured outer argument; <code>old</code> at the inner call refers to that invocation’s entry.</p>
+        <p><strong>Other composite types.</strong> Translate the components recursively. A consumer of type <code>(A -&gt; B) -&gt; C</code> receives a closure value and requires evidence that it meets the parameter’s callback contract. A sequence of such values uses the translated element type (e.g. <code>Seq[Unary]</code>); a tuple or option stores the closure alongside its other data. Keep evidence for any promised element contract when storing the value. Loading or copying an element does not transfer invocation permissions. A two-argument <code>(A, B) -&gt; C</code> still has one invocation and one contract.</p>
+        <p><strong>Proof boundary.</strong> <code>experiments/expressiveness/closure-contracts.vpr</code> contains the complete hand lowering, including the effectful closure, parameter refinement, factory, consumer and sequence client. It models these targets and contract shapes, not a general closure translator.</p>
         <h3 id="throwing"><mark class="discussion-label">To discuss</mark> Change — throwing branches</h3>
         <p><strong>Without:</strong> forbidding <code>throw</code> rejects even unreachable branches; erasing it hides failures. <strong>With:</strong> retain the branch. For example, under <code>@Requires[x &gt;= 0]</code>, a throw guarded by <code>x &lt; 0</code> generates <code>x &gt;= 0 &amp;&amp; x &lt; 0 ⊢ false</code>.</p>
             <p>The public precondition declares the intended safe inputs. At each explicit <code>throw</code>, the entry facts and path condition must imply <code>false</code>; at each potentially failing operation or call, they must imply its safety precondition. Only <strong>after</strong> a call may its postcondition be used. The rule applies to callbacks and dynamic targets when invoked. A handler, <code>unsafe</code> block or agent-added assumption cannot discharge the obligation. No exceptional postcondition is needed in this profile.</p>
