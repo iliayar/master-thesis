@@ -26,6 +26,7 @@
                 or <a href="#core-array">Array views and copies</a>.</li>
               <li><a href="#functions">What may a callback do?</a> Compare the call contract with the
                 <a href="#iterators">Iterator / Iterable cursor protocol</a>.</li>
+              <li><a href="#callback-protocols">Can one library proof cover different stateful callbacks?</a> Predicate parameters, abstract state and specialization.</li>
               <li>Look up a member’s observable behavior: <a href="#option">Option</a>,
                 <a href="#list">LinkedList / Node</a>, or <a href="#string">String</a>.</li>
             </ul>
@@ -203,6 +204,85 @@ Env(f, a)             // resource for f's captures; not a claim that f implement
           <h3>Why this boundary?</h3>
           <p><a href="https://www.cs.ubc.ca/~alexsumm/lib/exe/fetch.php?media=bilymathejawolffmuellersummers21.pdf">Modular Specification and Verification of Closures in Rust</a> shows why closure contracts need captured state and a description of actual calls, and demonstrates a first-order encoding. <a href="https://doc.creusot.rs/creusot_std/std/ops/trait.FnMutExt.html">Creusot’s mutable closure contract</a> explicitly relates pre-call state, arguments, post-call state and result. <a href="https://arxiv.org/abs/2210.09857">Compositional Reasoning for Side-effectful Iterators and Iterator Adapters</a> separates one step from accumulated effects; <a href="https://doc.creusot.rs/creusot_std/std/iter/trait.IteratorSpec.html">Creusot’s iterator interface</a> composes observations using <code>produces</code> and checks completion separately. Borrow these specification ideas, not Rust’s ownership guarantees. <a href="https://gitcode.com/Cangjie/cangjie_docs/blob/25eaa892874ab1d0cd77c1748b632f31230a818f/docs/dev-guide/source_en/function/closure.md">Cangjie’s closure rules</a> allow a captured reference to mutate its object’s fields.</p>
           <p>Inlining a lambda works at one known call site but cannot justify a separately checked library for future callers. Requiring all callbacks to be mathematical functions works for pure filters but excludes ordinary actions and folds. Use checked call contracts instead: direct calls and stable queries are the simple cases; expose state transitions when effects are part of the API. At the Viper boundary a contract can be checked as a method with an explicit closure environment. An abstract call is admissible only when its target conforms or is a named trust assumption. Cache clients against the call contract, capture/ownership conventions and cursor protocol they used, not a particular closure body they never inspected.</p>
+        </section>
+        <section id="callback-protocols">
+          <h2>Can one library proof cover different stateful callbacks?</h2>
+          <p><strong>Yes, if the contract describes what the library does with the callback, and the caller supplies the meaning of the resources.</strong> For <code>Option.map</code> the library just passes a precondition in and a postcondition out. For <code>Array.any</code> it must also know what permits the <em>next</em> call. Neither proof needs to know whether the closure owns a counter, a log, or nothing.</p>
+          <p><strong>Recommendation for discussion:</strong> allow typed resource predicates as erased contract parameters. Group related predicates in one named interface, passed through <code>@Given</code>. This is useful outside closures too. Do not assign a canonical state type to every arrow or introduce unrestricted quantification over assertions. The <a href="/proposal-complete.html#conforms">existing <code>conforms</code> rule</a> checks one selected contract; it does not bind the unknown predicates in a library specification.</p>
+
+          <h3 id="callback-once">One call: pass resources through</h3>
+          <p>The counting example in <code>experiments/stdlib/closures/option.cj</code> names a <code>Counter</code> and asks the caller for the output before the call. Neither is needed by the <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/option.cj#L61-L66">shipped match</a>. Let <code>d</code> name a pair of predicates <code>pre(T)</code> and <code>post(T,R)</code>. Both may own permissions. The same <code>d</code> occurs in the library contract and in the evidence about the supplied closure.</p>
+          <pre><code>// Contract sketch, not new executable parameters.
+interface Once&lt;T, R&gt; {
+    @Predicate func pre(x: T)
+    @Predicate func post(x: T, y: R)
+}
+
+@Given[d: Once&lt;T, R&gt;]
+@Requires[match (this) {
+    case None =&gt; true
+    case Some(x) =&gt;
+        conforms(transform, [args(u); Requires[d.pre(u)];
+                              Ensures[d.post(u, result)]]) &amp;&amp;
+        d.pre(x)
+}]
+@Ensures[match (this) {
+    case None =&gt; result = None
+    case Some(x) =&gt; match (result) {
+        case Some(y) =&gt; d.post(x, y)
+        case None =&gt; false
+    }
+}]
+public func map&lt;R&gt;(transform: (T) -&gt; R): Option&lt;R&gt;</code></pre>
+          <p>On <code>Some(x)</code> the proof transfers one instance of <code>d.pre(x)</code>, receives <code>d.post(x,y)</code> for the actual result, and wraps <code>y</code>. On <code>None</code> it needs neither invocation permissions nor even a conformance proof. That is why the sketch guards <code>conforms</code> instead of using unconditional declaration shorthand. Pattern matching selects one resource; a quantified permission over every possible argument is unnecessary. For a termination guarantee, also require <code>Decreases</code> on the invoked branch and check the library body for termination.</p>
+          <p>For example, the caller could select <code>Counting(c,n)</code> for a callback that increments a counter and reports whether it just reached three:</p>
+          <pre><code>pre(x)     = acc(c.calls) &amp;&amp; c.calls = n &amp;&amp; 0 &lt;= n &amp;&amp; n &lt; Int64.Max
+post(x, y) = acc(c.calls) &amp;&amp; c.calls = n + 1 &amp;&amp; y = (n + 1 = 3)
+
+@CallProof[given d = Counting(c, 2)](o.map(f))</code></pre>
+          <p><code>Counting(c, 2)</code> denotes a predicate binding, not a call to a ghost procedure. It fixes a reference and an immutable entry value, not the current contents of a mutable field. The supplier proves the contract for the <em>actual</em> <code>f</code> and every allowed argument. A different closure can use <code>Logging(t,L)</code>: own a log equal to <code>L</code> before, return it with <code>x</code> appended and <code>y = x</code> after. Neither choice changes <code>map</code>. A weak binding can prove only a weak client claim; a false precondition cannot be supplied on the calling branch.</p>
+
+          <h3 id="callback-many">Repeated calls: who proves the next precondition?</h3>
+          <p>Calling twice with the same <code>Counting(c,2)</code> fails: the first call returns <code>c.calls = 3</code>, not <code>2</code>. Even a transition <code>state(q) → state(p) &amp;&amp; step(q,x,y,p)</code> does not by itself show that the next input is allowed at <code>p</code>. A counter may now be at its limit. Do not assume that every postcondition re-establishes the precondition.</p>
+          <p>For <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/array.cj#L633-L641"><code>Array.any</code></a>, let <code>X</code> be the stable input sequence. The caller supplies one predicate <code>I(i,hit)</code> describing the resources after testing <code>i</code> elements, with no earlier success. The only possible success is the last test. The library needs this rule for each legal call, not ownership of all the instances at once:</p>
+          <pre><code>entry: I(0, false)
+call:  { I(i, false) &amp;&amp; 0 &lt;= i &lt; |X| &amp;&amp; x = X[i] }
+       b := f(x)
+       { I(i + 1, b) }
+exit:  exists k :: I(k, result) &amp;&amp; 0 &lt;= k &lt;= |X| &amp;&amp;
+                   (if result then k &gt; 0 else k = |X|)</code></pre>
+          <p>A false result gives exactly the next iteration’s resource. True exits immediately. The library returns the erased witness <code>k</code>; the client opens its own predicate to derive what happened. An uninformative <code>I</code> alone does not prove a specific trace. Here the library retains read permission to the backing storage across calls. A callback that can overwrite the next slot through an alias needs a different, live-input contract. An empty array still requires the initial invariant in this version; guard it separately if clients must be able to omit it.</p>
+          <p>For <code>Array.map</code> use <code>I(i,ys)</code> instead: <code>ys</code> is the output prefix. From <code>I(i,ys)</code> at <code>X[i]</code> require the callback to return <code>I(i+1,ys ++ [result])</code>. The library separately proves that the initialized result contains that prefix. No predicted output array, pure re-evaluation of the callback, or mutable ghost counter is needed. A domain-specific state machine is still useful <em>inside</em> the caller’s proof of this step.</p>
+
+          <h3 id="callback-later">Stored calls: keep the choice, not two copies of the resource</h3>
+          <p>For <a href="/proposal-complete.html#conforms"><code>Iterator.inspect</code></a>, save the chosen binding and conformance of the actual stored action in the cursor predicate. The client can keep the action’s resource until demand. For an action indexed by the history <code>h</code> of yielded elements, a poll starts with the cursor and <code>I(h)</code>. On <code>Some(x)</code>, the action must take <code>I(h)</code> to <code>I(h ++ [x])</code>; on <code>None</code> the wrapper returns <code>I(h)</code> untouched, even though the source cursor itself may have changed.</p>
+          <p>The client cannot wait to learn <code>x</code> before supplying permissions to <code>next()</code>. The action must be ready for every value the source can yield from this state, or the cursor contract must narrow those possibilities. This is one resource with a rule for each possible input. If instead construction transfers the resource to the wrapper, dropping the wrapper does not automatically give it back. A base-typed alias must use the same cursor resource and binding. A different binding needs a proved conversion. Per-call termination still does not imply progress through an infinite rejecting filter.</p>
+
+          <h3 id="callback-comparison">Which abstraction is worth adding?</h3>
+          <dl>
+            <dt>One associated state type per closure</dt>
+            <dd>Good when the API really exposes a persistent protocol, like a cursor. But a library using a callback once should not require an initial state on a skipped branch. The same closure may be used under a precise counting contract here and an ownership-only one elsewhere. Attach the model to the chosen contract, not uniquely to the function value.</dd>
+            <dt>Predicate parameters grouped in a ghost interface</dt>
+            <dd>Use named, typed predicates over ordinary values. A caller binds the names and fixes any environment values; the library can require and return instances but cannot open their definitions. This is enough for the three patterns above. At source level, <code>@Given[P, Q]</code> with suitable predicate types and a single <code>@Given[d: Once&lt;T,R&gt;]</code> with two abstract predicate members express the same choice here. The latter keeps the same names, environment and laws together across storage. A bare predicate parameter is the one-member case.</dd>
+            <dt>Unrestricted predicate values or per-client specialization</dt>
+            <dd>These examples do not require computing new predicates at runtime, passing predicates that accept other predicates, or testing arbitrary assertions for equality. Specialization avoids a new binding rule, but a new callback contract can require checking the traversal body again. It remains a useful baseline for measuring proof maintenance, not evidence of independent library verification.</dd>
+          </dl>
+          <p><strong>What is new?</strong> The missing rule is how to bind an erased interface to checked predicate definitions without adding a runtime implementation to the SDK. Allow a named predicate with fixed value arguments or forward an existing binding. Check each definition for well-formedness and sufficient permissions for its own reads. Retain the identity of the binding when it escapes in a cursor. Transferring a predicate instance moves its resources; copying its name does not. Public requirements and permitted model declarations remain user-owned. The agent can propose bindings and prove conversions, not invent laws, assume conformance or change the executable target.</p>
+
+          <h3 id="callback-evidence">What the first-order check establishes</h3>
+          <p><code>experiments/stdlib/callback-protocols.vpr</code> has two modes. With representations hidden, <code>Callback</code> and <code>View</code> are opaque types. <code>beforeCall</code>, <code>afterCall</code> and <code>prefix</code> are <a href="https://viper.ethz.ch/tutorial/predicates.html">abstract Viper predicates</a> indexed by the view, not Boolean functions. The call methods are premises with explicit conformance requirements. The library can pass a resource through or advance it by the stated rule; it cannot unfold it. The linked version supplies the bodies, dispatches on the actual callback rather than the view, and checks both providers against those same signatures.</p>
+          <p>The provider proves the search rule by opening <code>I(i,false)</code>, selecting a one-call view at the current count or log prefix, invoking the same callback, and closing <code>I(i+1,b)</code>. No bridge between these predicates is assumed. The counting instance records <code>calls = i</code>, <code>i ≤ 3</code> and <code>hit = (i = 3)</code>. The logging instance owns the prior log followed by <code>X[..i]</code> and records which tests were false.</p>
+          <p>On <code>[false, true, false, false]</code>, the counting callback starting at zero stops on call three. The logging callback stops on call two and records exactly <code>[false, true]</code>. Both return true. A result-only specification would miss the difference. The model also checks both bindings on <code>Some</code> and a <code>None</code> client with no resources. Removing the invocation resource, reusing a consumed precondition, continuing after a hit, or naming the wrong captured receiver must fail.</p>
+          <p><strong>Limits.</strong> This hand model uses Boolean arguments and results, a mathematical sequence log and whole-array indices. It isolates the callback proof, not the SDK range, storage or allocation implementation. The <code>Array.map</code> and delayed protocols above are design sketches. The linked check has two targets; it is not a proof of an open-world linker. Reuse for a new target requires matching the exact verified signatures, capture and model bindings, checking its body or a verified refinement, and checking termination cycles across dispatch. A bodyless method alone cannot discharge those obligations. Reuse the library proof only while its abstract dependencies remain valid.</p>
+
+          <h3 id="callback-sources">Precedents and limits of the comparison</h3>
+          <ul>
+            <li><a href="https://ethz.ch/content/dam/ethz/special-interest/infk/chair-program-method/pm/documents/Education/Theses/Stefano_Milizia_MS_Report.pdf">Milizia, <cite>Verification of closures for Go programs</cite></a>, §§3.1.2, 5.6.2 and 5.7.2. The closest match: a ghost interface supplies before/after predicates for a single call, or an invariant indexed by previous inputs for a map. Its map predicts results with a pure function of input history; indexing by actual outputs avoids requiring such a predictor. §4.5 shows why calls through different specifications can hide recursion.</li>
+            <li><a href="https://arxiv.org/pdf/2105.13840#page=9">Wolf et al., Gobra, §3 and Appendix B</a>. Predicate values become mathematical data passed to an abstract Viper predicate. A partially applied predicate carries a chunk’s initial contents through a wait group. This supports a general resource-binding mechanism independent of closures, not a native higher-order Viper feature.</li>
+            <li><a href="https://github.com/verifast/verifast/blob/master/examples/map.c">VeriFast’s <code>fmap</code></a> gives the callback a predicate family indexed by function pointer, with remaining inputs and accumulated outputs. Its explicit <code>data</code> parameter matters: two Cangjie closures can have identical code but different captures. <a href="https://iris-project.org/tutorial-pdfs/lecture6-foldr.pdf#page=5">Iris’s <code>foldr</code>, slides 5–8</a> lets the client choose both element resources and an accumulator invariant. Borrow the indexing, not the requirement for a higher-order proof engine.</li>
+            <li><a href="https://cs.nyu.edu/wies/publ/cav25_raven.pdf#page=3">Gupta, Patel and Wies, Raven, §2</a>. A lock is parameterized by a module providing an abstract resource predicate. Interface laws must be proved when instantiated. Static modules alone do not identify a particular runtime closure or its captures.</li>
+            <li><a href="https://arxiv.org/pdf/2210.09857#page=4">Bílá et al., <cite>Compositional Reasoning for Side-effectful Iterators and Iterator Adapters</cite></a>, §§3–5, and <a href="https://doc.creusot.rs/creusot_std/std/ops/trait.FnMutExt.html">Creusot’s <code>FnMutExt</code></a> distinguish a single transition from accumulated effects. Cangjie needs explicit ownership and interference checks where the Rust examples rely on borrowing.</li>
+          </ul>
         </section>
         <section id="option">
           <h2>Option: a complete value contract</h2>

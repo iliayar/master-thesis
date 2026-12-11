@@ -1,0 +1,167 @@
+// Hand model of the callback control flow of Option.map and Array.any, Bool -> Bool.
+// Run Silicon on this file for the linked case. For the opaque library, first run:
+// sed '/^\/\/ Clients/,$d; /^\/\/ Providers/,/^\/\/ Library/{ /^field/d; s/^adt \([^ ]*\) .*/domain \1 {}/; /^{/,/^}/d; }' callback-protocols.vpr > opaque.vpr
+// This hides the representations and bodies, not the signatures or contracts.
+adt Maybe { None() Some(value: Bool) }
+field cells: Seq[Bool]
+
+// Providers. Only f selects the code and the actual captured reference.
+field calls: Int
+field events: Seq[Bool]
+adt Callback { Count(captured: Ref) Record(sink: Ref) }
+adt View { Counting(counter: Ref, base: Int) Logging(log: Ref, prior: Seq[Bool]) }
+
+function fitsOnce(f: Callback, d: View): Bool
+  decreases
+{
+  f.isCount ? d.isCounting && f.captured == d.counter : d.isLogging && f.sink == d.log
+}
+
+predicate beforeCall(d: View, x: Bool)
+{
+  d.isCounting ? acc(d.counter.calls) && d.counter.calls == d.base &&
+    0 <= d.base && d.base < 9223372036854775807 :
+    acc(d.log.events) && d.log.events == d.prior
+}
+
+predicate afterCall(d: View, x: Bool, y: Bool)
+{
+  d.isCounting ? acc(d.counter.calls) && d.counter.calls == d.base + 1 && y == (d.base + 1 == 3) :
+    acc(d.log.events) && d.log.events == d.prior ++ Seq(x) && y == x
+}
+
+method invoke(f: Callback, d: View, x: Bool) returns (y: Bool)
+  requires fitsOnce(f,d) && beforeCall(d,x)
+  ensures afterCall(d,x,y)
+  decreases
+{
+  unfold beforeCall(d,x)
+  if (f.isCount) {
+    assert f.captured.calls + 1 <= 9223372036854775807
+    f.captured.calls := f.captured.calls + 1
+    y := f.captured.calls == 3
+  } else {
+    f.sink.events := f.sink.events ++ Seq(x)
+    y := x
+  }
+  fold afterCall(d,x,y)
+}
+
+// A different contract for the same two targets. Count starts from zero;
+// Record can already have an arbitrary history before this traversal.
+function fitsSearch(f: Callback, d: View): Bool
+  decreases
+{
+  fitsOnce(f,d) && (d.isCounting ==> d.base == 0)
+}
+
+predicate prefix(d: View, xs: Seq[Bool], i: Int, hit: Bool)
+{
+  0 <= i && i <= |xs| &&
+  (d.isCounting ? acc(d.counter.calls) && d.counter.calls == i && i <= 3 && hit == (i == 3) :
+    acc(d.log.events) && d.log.events == d.prior ++ xs[..i] &&
+    (hit ==> i > 0 && xs[i-1]) &&
+    (forall j: Int :: {xs[j]} 0 <= j && j < i && (!hit || j+1 < i) ==> !xs[j]))
+}
+
+method testNext(f: Callback, d: View, xs: Seq[Bool], i: Int, x: Bool) returns (hit: Bool)
+  requires fitsSearch(f,d) && 0 <= i && i < |xs| && x == xs[i]
+  requires prefix(d,xs,i,false)
+  ensures prefix(d,xs,i+1,hit)
+  decreases
+{
+  unfold prefix(d,xs,i,false)
+  var current: View
+  if (d.isCounting) { current := Counting(d.counter,i) }
+  else { current := Logging(d.log,d.prior ++ xs[..i]) }
+  fold beforeCall(current,x)
+  hit := invoke(f,current,x)
+  unfold afterCall(current,x,hit)
+  assert xs[..i+1] == xs[..i] ++ Seq(x)
+  fold prefix(d,xs,i+1,hit)
+}
+
+// Library. No reference to a capture, constructor, answer function or model body.
+method mapOption(o: Maybe, f: Callback, d: View) returns (r: Maybe)
+  requires o.isSome ==> fitsOnce(f,d) && beforeCall(d,o.value)
+  ensures o.isNone ==> r.isNone
+  ensures o.isSome ==> r.isSome && afterCall(d,o.value,r.value)
+  decreases
+{
+  if (o.isSome) {
+    var y: Bool
+    y := invoke(f,d,o.value)
+    r := Some(y)
+  } else { r := None() }
+}
+
+// Stable whole array, mathematical index; k is an erased output witness.
+method any(raw: Ref, xs: Seq[Bool], f: Callback, d: View) returns (hit: Bool, k: Int)
+  requires acc(raw.cells,1/2) && raw.cells == xs
+  requires fitsSearch(f,d) && prefix(d,xs,0,false)
+  ensures acc(raw.cells,1/2) && raw.cells == xs
+  ensures 0 <= k && k <= |xs| && (hit ? k > 0 : k == |xs|)
+  ensures prefix(d,xs,k,hit)
+  decreases
+{
+  k := 0
+  hit := false
+  while (!hit && k < |xs|)
+    invariant acc(raw.cells,1/2) && raw.cells == xs
+    invariant 0 <= k && k <= |xs| && (hit ==> k > 0)
+    invariant prefix(d,xs,k,hit)
+    decreases |xs| - k
+  {
+    hit := testNext(f,d,xs,k,raw.cells[k])
+    k := k + 1
+  }
+}
+
+method noResources(f: Callback, d: View)
+  decreases
+{
+  var r: Maybe
+  r := mapOption(None(),f,d)
+  assert r.isNone
+}
+
+// Clients. The same array stops at different indices under the two views.
+method compare()
+  decreases
+{
+  var c: Ref
+  var t: Ref
+  var a: Ref
+  c := new(calls)
+  t := new(events)
+  a := new(cells)
+  c.calls := 0
+  t.events := Seq[Bool]()
+  var xs: Seq[Bool] := Seq(false,true,false,false)
+  a.cells := xs
+  var d: View := Counting(c,0)
+  var e: View := Logging(t,Seq[Bool]())
+  var b: Bool
+  var k: Int
+  fold prefix(d,xs,0,false)
+  b,k := any(a,xs,Count(c),d)
+  unfold prefix(d,xs,k,b)
+  assert b && k == 3 && c.calls == 3
+  fold prefix(e,xs,0,false)
+  b,k := any(a,xs,Record(t),e)
+  unfold prefix(e,xs,k,b)
+  assert xs[1]
+  assert b && k == 2 && t.events == Seq(false,true)
+
+  var r: Maybe
+  d := Counting(c,3)
+  fold beforeCall(d,true)
+  r := mapOption(Some(true),Count(c),d)
+  unfold afterCall(d,true,r.value)
+  assert r == Some(false) && c.calls == 4
+  e := Logging(t,Seq(false,true))
+  fold beforeCall(e,false)
+  r := mapOption(Some(false),Record(t),e)
+  unfold afterCall(e,false,r.value)
+  assert r == Some(false) && t.events == Seq(false,true,false)
+}
