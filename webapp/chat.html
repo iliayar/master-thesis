@@ -6,6 +6,8 @@
   <title>Conversation · Thesis workspace</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/chat.css">
+  <script src="/marked.min.js" defer></script>
+  <script src="/purify.min.js" defer></script>
   <script src="/chat.js" defer></script>
 </head>
 <body>
@@ -16,7 +18,7 @@
   </header>
   <main id="main-content" class="chat-main" tabindex="-1">
     <div class="chat-toolbar"><p id="chat-status" role="status" aria-live="polite">Connecting…</p><button id="chat-refresh" type="button">Refresh conversation</button></div>
-    <section aria-label="Conversation"><div id="chat-messages" class="chat-messages"></div><p id="chat-empty" class="chat-empty" hidden>No messages yet.</p></section>
+    <section aria-label="Conversation"><div id="chat-messages" class="chat-messages"></div><p id="chat-empty" class="chat-empty" hidden>No messages yet.</p><p id="chat-working" class="chat-working" role="status" aria-live="polite" hidden>Agent is working…</p></section>
     <form id="chat-form" class="chat-composer">
       <div id="chat-topic" class="chat-topic" hidden><span>Discussing: <a id="chat-topic-link"></a></span><button id="chat-clear-topic" type="button">Clear topic</button></div>
       <label for="chat-draft">Your message</label>

@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f5f2eb">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="stylesheet" href="/style.css">
+  <script src="/research-search.js" defer></script>
   <title>Research by problem · Thesis</title>
 </head>
 <body>
@@ -20,6 +21,12 @@
   </nav>
   <main id="main-content" class="research-main" tabindex="-1">
     <article class="research-article">
+      <div class="research-search">
+        <label for="research-query">Search all research</label>
+        <input id="research-query" type="search" placeholder="Search titles and text" autocomplete="off">
+        <p id="research-search-status" role="status"></p>
+        <ol id="research-search-results"></ol>
+      </div>
       <section id="contract-reuse">
         <p class="eyebrow">R1.2 · COMPLETE PROPOSAL · RESEARCH</p>
         <h2><a href="/research-contract-reuse.html">When can an unchanged caller keep its proof?</a></h2>

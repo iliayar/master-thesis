@@ -28,6 +28,7 @@
   const messages = document.querySelector('#chat-messages');
   const empty = document.querySelector('#chat-empty');
   const status = document.querySelector('#chat-status');
+  const working = document.querySelector('#chat-working');
   const sendStatus = document.querySelector('#chat-send-status');
   const send = document.querySelector('#chat-send');
   const topicBox = document.querySelector('#chat-topic');
@@ -81,7 +82,12 @@
           author.textContent = message.role === 'user' ? 'You' : 'Agent';
           const content = document.createElement('div');
           content.className = 'chat-content';
-          content.textContent = message.content;
+          content.innerHTML = DOMPurify.sanitize(marked.parse(message.content), {
+            ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'a', 'code', 'pre', 'blockquote',
+              'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr',
+              'table', 'thead', 'tbody', 'tr', 'th', 'td'],
+            ALLOWED_ATTR: ['href', 'title', 'class', 'start', 'align']
+          });
           item.append(author, content);
           fragment.append(item);
         }
@@ -91,7 +97,9 @@
         window.scrollTo(0, atBottom ? document.documentElement.scrollHeight : scrollTop);
       }
       status.textContent = `Session: ${data.status}`;
+      working.hidden = data.status !== 'working';
     } catch (error) {
+      working.hidden = true;
       status.textContent = `Could not refresh conversation: ${error.message}`;
     } finally { loading = false; }
   }

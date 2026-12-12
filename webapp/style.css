@@ -201,6 +201,11 @@ pre { font-family: var(--mono); font-size: .77rem; line-height: 1.8; white-space
 
 .research-main { max-width: 900px; }
 .research-article { max-width: 74ch; margin: 0 auto; }
+.research-search label { display: block; font-weight: 650; margin-bottom: 8px; }
+.research-search input { width: 100%; }
+.research-search #research-search-status { color: var(--muted); margin: 8px 0; }
+.research-search #research-search-results { padding-left: 24px; }
+.research-search #research-search-results p { margin: 4px 0 16px; }
 .research-intro { margin-bottom: 28px; }
 .research-article section { border-top: 1px solid var(--line); padding-top: 32px; margin-top: 36px; scroll-margin-top: 90px; }
 .research-article h2 { font-size: clamp(1.65rem, 4vw, 2.1rem); }

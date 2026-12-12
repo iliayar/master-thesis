@@ -5,8 +5,20 @@
 .chat-messages { display: grid; gap: 12px; }
 .chat-message { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .chat-user { background: var(--green-soft); }
-.chat-message h2 { margin: 0 0 8px; color: var(--green); font: 700 .75rem/1.4 var(--sans); text-transform: uppercase; letter-spacing: .06em; }
-.chat-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message > h2 { margin: 0 0 8px; color: var(--green); font: 700 .75rem/1.4 var(--sans); text-transform: uppercase; letter-spacing: .06em; }
+.chat-content { overflow-wrap: anywhere; }
+.chat-content > :first-child { margin-top: 0; }
+.chat-content > :last-child { margin-bottom: 0; }
+.chat-content h1, .chat-content h2, .chat-content h3, .chat-content h4 { margin: 1em 0 .4em; font-family: var(--sans); font-weight: 650; letter-spacing: normal; }
+.chat-content h1 { font-size: 1.4rem; }
+.chat-content h2 { font-size: 1.25rem; }
+.chat-content h3, .chat-content h4 { font-size: 1.05rem; }
+.chat-content pre { padding: 12px; overflow-x: auto; white-space: pre; overflow-wrap: normal; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
+.chat-content code { font-family: var(--mono); font-size: .9em; }
+.chat-content blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--line); }
+.chat-content table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.chat-content th, .chat-content td { padding: .4em .6em; border: 1px solid var(--line); text-align: left; }
+.chat-working { margin: 12px 0 0; color: var(--green); font-weight: 600; }
 .chat-empty { color: var(--muted); }
 .chat-composer { display: grid; gap: 10px; margin-top: 24px; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
 .chat-composer label { font-weight: 600; }
