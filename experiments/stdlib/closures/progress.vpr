@@ -1,0 +1,83 @@
+// Append to classified-cursor.vpr. Specialize core/iterator.cj:37–67 to
+// an upstream ClassifiedCursor and a pure, always-rejecting closure. Unlike
+// the existing filter trial, no numeric range or concrete upstream is assumed.
+// This is an extra conditional termination theorem, not a stronger contract
+// silently imposed on Iterator.next. Use Option tags, not overloaded ==.
+adt Test { Reject() }
+field upstream: Ref
+field test: Test
+predicate view(i: Ref, q: State) {
+  acc(i.upstream) && acc(i.test) && i.test.isReject && targetCursor(i.upstream,q)
+}
+function accepts(f: Test, x: Element): Bool
+  decreases
+{ false }
+method invoke(f: Test, x: Element) returns (b: Bool)
+  ensures b == accepts(f,x)
+  decreases
+{ b := false }
+
+method construct(src: Ref, pred: Test, q: State) returns (i: Ref)
+  requires targetCursor(src,q) && pred.isReject
+  ensures view(i,q)
+  decreases
+{
+  i := new(upstream,test)
+  i.upstream := src
+  i.test := pred
+  fold view(i,q)
+}
+
+// Derived view of ONE upstream call. Isolate exactly which progress fact
+// this consumer needs without changing the contract of other cursor clients.
+method finitePoll(src: Ref, q: State) returns (r: Option[Element], p: State)
+  requires targetCursor(src,q) && targetExtent(q).isFinite
+  ensures targetCursor(src,p) && targetExtent(p).isFinite
+  ensures r.isSome ==> targetExtent(p).bound < targetExtent(q).bound
+  ensures r.isNone ==> targetDone(p)
+  decreases
+{ r,p := targetNext(src,q) }
+
+method demand(i: Ref, q: State) returns (r: Option[Element], p: State)
+  requires view(i,q) && targetExtent(q).isFinite
+  ensures view(i,p) && r.isNone && targetDone(p)
+  decreases
+{
+  unfold view(i,q)
+  var src: Ref := i.upstream
+  var f: Test := i.test
+  var stopped: Bool := false
+  p := q
+  // This head is before the effectful source guard. Each call creates a
+  // fresh witness; only the backend's loop state p carries it to the next head.
+  while (!stopped)
+    invariant targetCursor(src,p) && targetExtent(p).isFinite
+    invariant stopped ==> r.isNone && targetDone(p)
+    decreases stopped ? 0 : targetExtent(p).bound + 1
+  {
+    var poll: Option[Element]
+    var after: State
+    poll,after := finitePoll(src,p)
+    p := after
+    if (poll.isSome) {
+      var keep: Bool
+      keep := invoke(f,poll.value)
+      if (keep) { r := Some(poll.value); stopped := true }
+    } else { r := None(); stopped := true }
+  }
+  fold view(i,p)
+}
+
+// On an infinite source the very same loop edge is ALWAYS enabled again:
+// a poll terminates, produces Some, and the callback terminates with false.
+// This single-step theorem needs no axiom about a diverging Viper method.
+method infiniteEdge(s: Ref, q: State, f: Test) returns (p: State, keep: Bool)
+  requires targetCursor(s,q) && targetExtent(q).isInfinite && f.isReject
+  ensures targetCursor(s,p) && targetExtent(p).isInfinite && !keep
+  decreases
+{
+  var poll: Option[Element]
+  poll,p := targetNext(s,q)
+  assert poll.isSome
+  keep := invoke(f,poll.value)
+}

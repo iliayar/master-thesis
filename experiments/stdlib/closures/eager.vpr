@@ -1,0 +1,110 @@
+// Hand lowering of eager.cj, T = Bool, Linux x86_64, checked Int64 by default.
+// cangjie_runtime 1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef, stdlib/libs/std/core.
+// (raw,start,n) is a copied Array view. The Ref identifies the allocation, not
+// the view. Only fully initialized storage is modeled, including the empty case.
+field contents: Seq[Bool]
+field calls: Int
+
+// Sole storage premise: array_intrinsic.cj:29-30. Not a proof of native code.
+method arrayGetUnchecked(raw: Ref, index: Int) returns (x: Bool)
+  requires acc(raw.contents, 1/2) && 0 <= index && index < |raw.contents| && |raw.contents| <= 9223372036854775807
+  ensures acc(raw.contents, 1/2) && raw.contents == old(raw.contents) && x == raw.contents[index]
+  decreases
+
+// array.cj:376-380. @OverflowWrapping: show the mathematical result is in
+// range, so reducing mod 2^64 and decoding signed leaves it unchanged.
+method getUnchecked(raw: Ref, start: Int, n: Int, index: Int) returns (x: Bool)
+  requires acc(raw.contents, 1/2) && 0 <= start && start + n <= |raw.contents| && |raw.contents| <= 9223372036854775807
+  requires 0 <= index && index < n
+  ensures acc(raw.contents, 1/2) && raw.contents == old(raw.contents) && x == raw.contents[start + index]
+  decreases
+{
+  assert 0 <= start + index && start + index <= 9223372036854775807
+  x := arrayGetUnchecked(raw, start + index)
+}
+
+// Closed provider set: the lambda in observe. Copying Count copies a reference,
+// not the right to increment it. No access to raw is passed into the call.
+adt Test { Count(probe: Ref) }
+method count(f: Test, x: Bool) returns (hit: Bool)
+  requires acc(f.probe.calls) && 0 <= f.probe.calls && f.probe.calls < 9223372036854775807
+  ensures acc(f.probe.calls) && f.probe.calls == old(f.probe.calls) + 1 && hit == x
+  decreases
+{
+  assert -9223372036854775808 <= f.probe.calls + 1 && f.probe.calls + 1 <= 9223372036854775807
+  f.probe.calls := f.probe.calls + 1
+  hit := x
+}
+
+// Conformance for every legal k and argument at this contracted occurrence.
+// p, cells, answers and k are erased; k comes from THIS invocation, not the
+// enclosing any call. The actual capture and the answer model must fit.
+method invoke(f: Test, x: Bool, p: Ref, start: Int, n: Int, cells: Seq[Bool], answers: Seq[Bool], k: Int) returns (hit: Bool)
+  requires f.probe == p && answers == cells
+  requires 0 <= start && start + n <= |cells| && |cells| <= 9223372036854775807
+  requires acc(p.calls) && p.calls == k && 0 <= k && k < n && x == cells[start + k]
+  ensures acc(p.calls) && p.calls == old(p.calls) + 1 && hit == answers[start + k]
+  decreases
+{
+  hit := count(f, x)
+}
+
+// array.cj:633-641. Inline the unit-step, half-open Int64 range protocol
+// (range.cj:24-52,60-83,93-110; countable.cj:38-41). The cursor is private.
+// Inline the Int64 overloads from comparable.cj:315-338. Assume terminating,
+// effect-free signed comparisons for its @Intrinsic Int64Greater, Int64GreaterOrEqual,
+// Int64Equal and Int64NotEqual (14-27), not Equatable's default != or equality on T.
+method any(raw: Ref, start: Int, n: Int, f: Test, p: Ref, cells: Seq[Bool], answers: Seq[Bool]) returns (found: Bool)
+  requires f.probe == p && answers == cells
+  requires acc(raw.contents, 1/2) && raw.contents == cells && |cells| <= 9223372036854775807 && |answers| == |cells|
+  requires 0 <= start && 0 <= n && start + n <= |cells| && acc(p.calls) && p.calls == 0
+  ensures acc(raw.contents, 1/2) && raw.contents == cells && acc(p.calls) && 0 <= p.calls && p.calls <= n
+  ensures !found ==> p.calls == n
+  ensures found ==> 0 < p.calls && answers[start + p.calls - 1]
+  ensures forall j: Int :: {answers[j]} start <= j && j < start + p.calls && (!found || j + 1 < start + p.calls) ==> !answers[j]
+  decreases
+{
+  var step: Int := 1
+  if (step == 0) { assert false }
+  // last = end.next(-step), even for n = 0. Both wrapping additions in
+  // Int64.next and the wrapping negation are representable on these paths.
+  assert -9223372036854775808 <= -step && -step <= 9223372036854775807
+  assert -9223372036854775808 <= n + (-step) && n + (-step) <= 9223372036854775807
+  var last: Int := n + (-step)
+  var more: Bool := !(0 >= n)
+  var cur: Int := 0
+  found := false
+  while (!found && more)
+    invariant acc(raw.contents, 1/2) && raw.contents == cells
+    invariant acc(p.calls) && p.calls == cur && 0 <= cur && cur <= n
+    invariant more == (cur < n)
+    // Body-entry prefix, checked separately on exhaustion and early return.
+    invariant forall j: Int :: {answers[j]} start <= j && j < start + cur && (!found || j + 1 < start + cur) ==> !answers[j]
+    invariant found ==> 0 < cur && answers[start + cur - 1]
+    decreases n - cur
+  {
+    // next() advances before handing i to the body, even on the last hit.
+    var i: Int := cur
+    more := i != last
+    assert 0 <= cur + step && cur + step <= 9223372036854775807
+    cur := cur + step
+    var x: Bool
+    x := getUnchecked(raw, start, n, i)
+    found := invoke(f, x, p, start, n, cells, answers, i)
+  }
+  // found skips the next test; otherwise next() returns None without advancing.
+  assert found || cur == n
+}
+
+method observe(raw: Ref, start: Int, n: Int, p: Ref) returns (found: Bool)
+  requires acc(raw.contents, 1/2) && |raw.contents| <= 9223372036854775807 && 0 <= start && 0 <= n && start + n <= |raw.contents|
+  requires acc(p.calls) && p.calls == 0
+  ensures acc(raw.contents, 1/2) && raw.contents == old(raw.contents) && acc(p.calls) && 0 <= p.calls && p.calls <= n
+  ensures !found ==> p.calls == n
+  ensures found ==> 0 < p.calls && raw.contents[start + p.calls - 1]
+  ensures forall j: Int :: {raw.contents[j]} start <= j && j < start + p.calls && (!found || j + 1 < start + p.calls) ==> !raw.contents[j]
+  decreases
+{
+  var f: Test := Count(p)
+  found := any(raw, start, n, f, p, raw.contents, raw.contents)
+}

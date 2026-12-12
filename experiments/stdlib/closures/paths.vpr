@@ -1,0 +1,168 @@
+// One run with the actual providers and one with their representations and
+// bodies hidden. The latter is a consumer proof, NOT provider conformance.
+function i64(n: Int): Bool
+  decreases
+{ -9223372036854775808 <= n && n <= 9223372036854775807 }
+
+// BEGIN REPRESENTATIONS
+adt Factory { MakeFloor() }
+adt Runner { AtSeven() }
+adt Arrow { Floor(bound: Int) Identity() Zero() }
+// END REPRESENTATIONS
+
+// Pure evidence is duplicable here: no mutable captures. These two views
+// are intentionally different. In particular identity is not a factory result.
+function atLeast(f: Arrow): Bool
+  decreases
+{ f.isIdentity || (f.isFloor && i64(f.bound)) }
+function made(f: Arrow, a: Int): Bool
+  decreases
+{ f.isFloor && f.bound == a && i64(a) }
+
+function value(f: Arrow, x: Int): Int
+  requires i64(x)
+  ensures i64(result)
+  decreases
+{ f.isFloor && i64(f.bound) && f.bound > x ? f.bound : (f.isZero ? 0 : x) }
+
+method make(g: Factory, a: Int) returns (f: Arrow)
+  requires i64(a)
+  ensures made(f,a)
+  decreases 0
+{ f := Floor(a) }
+
+// The runtime target and its pure denotation must agree. x is a source
+// Int64. Unrepresentable environments are excluded by the construction proof.
+method execute(f: Arrow, x: Int) returns (r: Int)
+  requires i64(x) && (f.isFloor ==> i64(f.bound))
+  ensures i64(r) && r == value(f,x)
+  decreases
+{
+  if (f.isFloor && f.bound > x) { r := f.bound }
+  else { if (f.isZero) { r := 0 } else { r := x } }
+}
+
+// Check the source's stronger identity contract too, before its coercion
+// to the nested argument of run. Hidden from the consumer proof.
+method identityBody(x: Int) returns (r: Int)
+  requires i64(x)
+  ensures r == x
+  decreases
+{ r := execute(Identity(),x) }
+
+method floorCall(f: Arrow, a: Int, x: Int) returns (r: Int)
+  requires made(f,a) && i64(x)
+  ensures i64(r) && r >= a && r >= x && r == value(f,x)
+  decreases
+{ r := execute(f,x) }
+
+method weakCall(f: Arrow, x: Int) returns (r: Int)
+  requires atLeast(f) && i64(x)
+  ensures i64(r) && r >= x && r == value(f,x)
+  decreases
+{ r := execute(f,x) }
+
+method run(k: Runner, f: Arrow) returns (r: Int)
+  requires atLeast(f)
+  ensures i64(r) && r >= 7
+  decreases
+{ r := weakCall(f,7) }
+
+method identity() returns (f: Arrow)
+  ensures atLeast(f)
+  decreases
+{ f := Identity() }
+
+// END PROVIDERS
+method useFloor(x: Int, y: Int, g: Factory) returns (z: Int)
+  requires i64(x) && i64(y)
+  ensures i64(z) && z >= x && z >= y
+  decreases
+{
+  var f: Arrow
+  f := make(g,x)
+  z := floorCall(f,x,y)
+  assert z >= x && z >= y
+}
+
+method interleave(hi: Int, lo: Int, g: Factory) returns (w: Int)
+  requires i64(hi) && i64(lo)
+  ensures i64(w) && w >= hi
+  decreases
+{
+  var first: Arrow
+  var second: Arrow
+  var v: Int
+  first := make(g,hi)
+  second := make(g,lo)
+  v := floorCall(second,lo,lo)
+  w := floorCall(first,hi,v)
+  assert w >= hi && w >= v && v >= lo
+}
+
+method through(k: Runner) returns (r: Int)
+  ensures i64(r) && r >= 7
+  decreases
+{
+  var id: Arrow
+  id := identity()
+  r := run(k,id)
+}
+
+// Single initialized raw buffer, offset 0. Pair is a value; the buffer
+// is not. Project the checked Array access to its raw read/write, using
+// the existing raw-array.vpr storage model (no library implementation proof).
+adt Pair { Entry(fn: Arrow, arg: Int) }
+field contents: Seq[Pair]
+predicate ownsSlot(xs: Ref) {
+  acc(xs.contents) && |xs.contents| == 1 &&
+  atLeast(xs.contents[0].fn) && i64(xs.contents[0].arg)
+}
+method replace(xs: Ref, incoming: Arrow) returns (r: Int)
+  requires ownsSlot(xs) && atLeast(incoming)
+  ensures ownsSlot(xs) && i64(r) && r >= 7
+  decreases
+{
+  var alias: Ref := xs
+  unfold ownsSlot(xs)
+  if (0 >= |alias.contents|) { assert false }
+  alias.contents := alias.contents[0 := Entry(incoming,7)]
+  fold ownsSlot(alias)
+  unfold ownsSlot(xs)
+  if (0 >= |xs.contents|) { assert false }
+  var pair: Pair := xs.contents[0]
+  fold ownsSlot(xs)
+  r := weakCall(pair.fn,pair.arg)
+}
+
+// Pure method call borrows and restores the very same read share and value.
+// Only its function view is allowed in assertions, without any transfer.
+field threshold: Int
+function above(box: Ref, x: Int): Bool
+  requires acc(box.threshold,1/2)
+  decreases
+{ x > box.threshold }
+
+method callAbove(box: Ref, x: Int, t: Int) returns (r: Bool)
+  requires acc(box.threshold,1/2) && box.threshold == t
+  ensures acc(box.threshold,1/2) && box.threshold == old(box.threshold)
+  ensures r == above(box,x) && r == (x > t)
+  decreases
+{ r := x > box.threshold }
+
+method reread() returns (r: Bool)
+  ensures r
+  decreases
+{
+  var box: Ref
+  box := new(threshold)
+  box.threshold := 0
+  var alias: Ref := box
+  var before: Bool
+  var after: Bool
+  before := callAbove(box,1,box.threshold)
+  alias.threshold := 1
+  after := callAbove(box,1,box.threshold)
+  assert before && !after
+  r := before && !after
+}

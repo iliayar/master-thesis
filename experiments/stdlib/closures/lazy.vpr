@@ -1,0 +1,228 @@
+// Hand lowering of lazy.cj, not a proof of arbitrary SDK iterators. The closed
+// targets are PairSource and InspectIterator over PairSource. T is opaque;
+// only the position and call count perform executable Int64 arithmetic.
+domain Element {}
+adt Option[T] { None() Some(value: T) }
+adt Action { Record(capture: Ref) }
+
+field calls: Int
+field last: Option[Element]
+field first: Element
+field second: Element
+field pos: Int
+field it: Ref
+field action: Action
+field wrapper: Bool // fixed runtime class tag, not a ghost choice at dispatch
+
+function step(a: Element, b: Element, q: Int, r: Option[Element], p: Int): Bool
+  decreases
+{
+  (q == 0 && p == 1 && r == Some(a)) ||
+  (q == 1 && p == 2 && r == Some(b)) ||
+  (q == 2 && p == 2 && r == None())
+}
+
+predicate observed(w: Option[Ref], a: Element, b: Element, q: Int) {
+  w.isSome ==> acc(w.value.calls) && acc(w.value.last) && w.value.calls == q &&
+    ((q == 0 && w.value.last == None()) || (q == 1 && w.value.last == Some(a)) ||
+     (q == 2 && w.value.last == Some(b)))
+}
+
+// Lower conforms(this.action, [...]) for the one checked target Record.
+// The capture must be the same t; observed supplies the log permissions
+// separately. invoke proves the action contract using lambdaBody.
+function fits(f: Action, t: Ref): Bool
+  decreases
+{ f.isRecord && f.capture == t }
+
+predicate pair(i: Ref, a: Element, b: Element, q: Int) {
+  acc(i.first) && i.first == a && acc(i.second) && i.second == b &&
+  acc(i.pos) && i.pos == q && 0 <= q && q <= 2
+}
+
+predicate inspecting(i: Ref, a: Element, b: Element, q: Int, t: Ref) {
+  acc(i.action) && fits(i.action,t) && acc(i.it) && cursor(i.it,a,b,q,None())
+}
+
+predicate cursor(i: Ref, a: Element, b: Element, q: Int, w: Option[Ref]) {
+  acc(i.wrapper) && i.wrapper == w.isSome &&
+  (i.wrapper ? inspecting(i,a,b,q,w.value) : pair(i,a,b,q))
+}
+
+method lambdaBody(c: Ref, x: Element, n: Int)
+  requires acc(c.calls) && acc(c.last) && c.calls == n && 0 <= n && n < 9223372036854775807
+  ensures acc(c.calls) && acc(c.last) && c.calls == n+1 && c.last == Some(x)
+  decreases
+{
+  assert -9223372036854775808 <= c.calls+1 && c.calls+1 <= 9223372036854775807
+  c.calls := c.calls+1
+  c.last := Some(x)
+}
+
+// Verify the arrow contract with the ACTUAL captured receiver, not t.
+method invoke(f: Action, x: Element, t: Ref, n: Int)
+  requires fits(f,t)
+  requires acc(t.calls) && acc(t.last) && t.calls == n && 0 <= n && n < 9223372036854775807
+  ensures acc(t.calls) && acc(t.last) && t.calls == n+1 && t.last == Some(x)
+  decreases
+{ lambdaBody(f.capture,x,n) }
+
+method iteratorInit(i: Ref)
+  decreases
+{}
+
+method iterator(i: Ref) returns (alias: Ref)
+  ensures alias == i
+  decreases
+{ alias := i }
+
+method pairInit(a: Element, b: Element) returns (s: Ref)
+  ensures cursor(s,a,b,0,None())
+  decreases
+{
+  s := new(wrapper,pos,first,second)
+  s.wrapper := false
+  iteratorInit(s)
+  s.pos := 0
+  s.first := a
+  s.second := b
+  fold pair(s,a,b,0)
+  fold cursor(s,a,b,0,None())
+}
+
+method pairNext(s: Ref, a: Element, b: Element, q: Int) returns (r: Option[Element], p: Int)
+  requires pair(s,a,b,q)
+  ensures pair(s,a,b,p) && step(a,b,q,r,p)
+  decreases
+{
+  unfold pair(s,a,b,q)
+  if (s.pos == 0) {
+    assert -9223372036854775808 <= s.pos+1 && s.pos+1 <= 9223372036854775807
+    s.pos := s.pos+1
+    r := Some(s.first)
+  } else {
+    if (s.pos == 1) {
+      assert -9223372036854775808 <= s.pos+1 && s.pos+1 <= 9223372036854775807
+      s.pos := s.pos+1
+      r := Some(s.second)
+    } else { r := None() }
+  }
+  p := s.pos
+  fold pair(s,a,b,p)
+}
+
+// Same inherited contract as baseNext, specialized at watch = None. Unfolding
+// proves this upstream receiver has the PairSource tag. No recursive promise
+// of termination for arbitrary Iterator.next implementations is needed.
+method bareNext(s: Ref, a: Element, b: Element, q: Int) returns (r: Option[Element], p: Int)
+  requires cursor(s,a,b,q,None()) && observed(None(),a,b,q)
+  ensures cursor(s,a,b,p,None()) && observed(None(),a,b,p) && step(a,b,q,r,p)
+  decreases
+{
+  unfold cursor(s,a,b,q,None())
+  assert !s.wrapper
+  unfold observed(None(),a,b,q)
+  r,p := pairNext(s,a,b,q)
+  fold observed(None(),a,b,p)
+  fold cursor(s,a,b,p,None())
+}
+
+method inspectInit(s: Ref, f: Action, a: Element, b: Element, q: Int, t: Ref) returns (i: Ref)
+  requires cursor(s,a,b,q,None()) && fits(f,t)
+  ensures cursor(i,a,b,q,Some(t))
+  decreases
+{
+  i := new(wrapper,it,action)
+  i.wrapper := true
+  iteratorInit(i)
+  i.it := s
+  i.action := f
+  fold inspecting(i,a,b,q,t)
+  fold cursor(i,a,b,q,Some(t))
+}
+
+method inspect(s: Ref, f: Action, a: Element, b: Element, q: Int, t: Ref) returns (i: Ref)
+  requires cursor(s,a,b,q,None()) && fits(f,t)
+  ensures cursor(i,a,b,q,Some(t))
+  decreases
+{ i := inspectInit(s,f,a,b,q,t) }
+
+method inspectNext(i: Ref, a: Element, b: Element, q: Int, t: Ref) returns (r: Option[Element], p: Int)
+  requires inspecting(i,a,b,q,t) && observed(Some(t),a,b,q)
+  ensures inspecting(i,a,b,p,t) && observed(Some(t),a,b,p) && step(a,b,q,r,p)
+  decreases
+{
+  unfold inspecting(i,a,b,q,t)
+  fold observed(None(),a,b,q)
+  var incoming: Option[Element]
+  incoming,p := bareNext(i.it,a,b,q)
+  if (incoming.isSome) {
+    var value: Element := incoming.value
+    unfold observed(Some(t),a,b,q)
+    invoke(i.action,value,t,q)
+    fold observed(Some(t),a,b,p)
+    r := Some(value)
+  } else {
+    r := None()
+  }
+  fold inspecting(i,a,b,p,t)
+}
+
+// Both concrete next bodies must meet this one public contract; the client
+// gets no private fields, stronger target postconditions or implementation tag.
+method baseNext(i: Ref, a: Element, b: Element, q: Int, w: Option[Ref]) returns (r: Option[Element], p: Int)
+  requires cursor(i,a,b,q,w) && observed(w,a,b,q)
+  ensures cursor(i,a,b,p,w) && observed(w,a,b,p) && step(a,b,q,r,p)
+  decreases
+{
+  unfold cursor(i,a,b,q,w)
+  if (i.wrapper) {
+    r,p := inspectNext(i,a,b,q,w.value)
+    fold cursor(i,a,b,p,w)
+  } else {
+    fold cursor(i,a,b,q,w)
+    r,p := bareNext(i,a,b,q)
+  }
+}
+
+// Native println observations become assertions, not assumed IO effects.
+method demo(a: Element, b: Element)
+  decreases
+{
+  var t: Ref
+  t := new(calls,last)
+  t.calls := 0
+  t.last := None()
+  var source: Ref
+  source := pairInit(a,b)
+  var record: Action := Record(t)
+  var view: Ref
+  view := inspect(source,record,a,b,0,t)
+  var alias: Ref
+  alias := iterator(view)
+  assert alias == view && t.calls == 0 && t.last == None()
+  var one: Option[Element]
+  var p1: Int
+  fold observed(Some(t),a,b,0)
+  one,p1 := baseNext(view,a,b,0,Some(t))
+  unfold observed(Some(t),a,b,p1)
+  assert one == Some(a) && t.calls == 1 && t.last == Some(a)
+  var two: Option[Element]
+  var p2: Int
+  fold observed(Some(t),a,b,p1)
+  two,p2 := baseNext(alias,a,b,p1,Some(t))
+  unfold observed(Some(t),a,b,p2)
+  assert two == Some(b) && t.calls == 2 && t.last == Some(b)
+  var end: Option[Element]
+  var p3: Int
+  fold observed(Some(t),a,b,p2)
+  end,p3 := baseNext(view,a,b,p2,Some(t))
+  unfold observed(Some(t),a,b,p3)
+  assert end == None() && t.calls == 2 && t.last == Some(b)
+  var again: Option[Element]
+  var p4: Int
+  fold observed(Some(t),a,b,p3)
+  again,p4 := baseNext(alias,a,b,p3,Some(t))
+  unfold observed(Some(t),a,b,p4)
+  assert again == None() && t.calls == 2 && t.last == Some(b)
+}

@@ -188,6 +188,28 @@ func client(c: Counter) {
         <p><code>conforms(f, [Implements[I]])</code> records the checked implementation for a readable function value and its actual captures. Forwarding that evidence does not require or grant <code>call</code>’s precondition. The supplier proves conformance for an input; the factory proves it for a returned value. Check the required resources separately at every invocation.</p>
         <p>For <code>Iterator.inspect</code>, <code>return[0]</code> selects the element type, not the private action. With a user-declared <code>Action&lt;T&gt;</code> interface, keep <code>acc(this.action) &amp;&amp; conforms(this.action, [Implements[Action&lt;T&gt;]])</code> in the wrapper’s cursor predicate. The constructor stores the evidence; <code>next()</code> recovers it. Only the <code>Some(x)</code> branch invokes the action. Its state must be available on that path. Replacing the action requires fresh evidence for the replacement, even through an alias.</p>
         <p id="function-lowering"><strong>Viper lowering.</strong> Use the ordinary <a href="#dispatch">interface dispatch</a> checks on the explicit classes. The library sees only the declared contract. The verified implementation must justify it for every permitted input and capture environment; a bodyless method is not that proof. Use a Viper <code>method</code> for effectful calls and a checked <code>function</code> for pure expressions. <code>experiments/expressiveness/closure-contracts.vpr</code> includes a hand translation of <code>twice</code>, not an automatic closure converter. See also the <a href="/research-stdlib.html#callback-protocols">comparison with predicate parameters</a>.</p>
+        <details>
+          <summary id="callback-path-requirements">Earlier syntax trial: inline clauses (not part of the interface design)</summary>
+          <p>The macro and path trial in <code>experiments/stdlib/closures</code> uses this earlier spelling to test erasure and nested paths. Cangjie rejects nested <code>@</code> tokens inside macro attributes. In the named interface design the ordinary annotations go directly on <code>call</code>, outside that attribute.</p>
+        <pre><code>@ClosureContracts[return: [args(b); Pure; Ensures[result &gt;= a &amp;&amp; result &gt;= b]]]
+@Decreases
+func makeFloor(a: Int64): (Int64) -&gt; Int64 {
+    { b: Int64 =&gt; if (a &gt; b) { a } else { b } }
+}
+
+@ClosureContracts[
+    make:     [args(a); Decreases];
+    make.ret: [args(b); Pure; Ensures[result &gt;= a &amp;&amp; result &gt;= b]]
+]
+@Ensures[result &gt;= x &amp;&amp; result &gt;= y]
+@Decreases
+func useFloor(x: Int64, y: Int64, make: (Int64) -&gt; (Int64) -&gt; Int64): Int64 {
+    let floor = make(x)
+    let z = floor(y)
+    @Assert(z &gt;= x &amp;&amp; z &gt;= y)
+    z
+}</code></pre>
+        </details>
         <h3 id="conditional-callback"><span class="discussion-label">Discussed</span> Worked example — lend a field only on the callback branch</h3>
         <p><code>Callable</code> knows nothing about <code>X</code>. Each implementation defines what a call needs and what it returns. The implementation’s ghost <code>Context</code> indexes both predicates; it is not a runtime argument. The listings use proposed FormalCangjie notation.</p>
         <pre><code>class X { public var v: Int64 = 0 }

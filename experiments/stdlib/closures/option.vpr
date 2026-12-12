@@ -1,0 +1,155 @@
+// Hand lowering of option.cj, T = R = Int64. Payloads are only copied or
+// compared. The only executable arithmetic is incrementing an Int64 field.
+field calls: Int
+adt Option { Some(payload: Int) None() }
+adt Transform { Count(bound: Ref) }
+adt Test { Positive(captured: Ref) }
+
+method count(self: Ref, x: Int) returns (r: Int)
+  requires acc(self.calls) && -9223372036854775808 <= self.calls && self.calls < 9223372036854775807
+  ensures acc(self.calls) && self.calls == old(self.calls) + 1 && r == x
+  decreases
+{
+  assert -9223372036854775808 <= self.calls + 1 && self.calls + 1 <= 9223372036854775807
+  self.calls := self.calls + 1
+  r := x
+}
+
+method positive(c: Ref, x: Int) returns (r: Bool)
+  requires acc(c.calls) && -9223372036854775808 <= c.calls && c.calls < 9223372036854775807
+  ensures acc(c.calls) && c.calls == old(c.calls) + 1 && r == (x > 0)
+  decreases
+{
+  assert -9223372036854775808 <= c.calls + 1 && c.calls + 1 <= 9223372036854775807
+  c.calls := c.calls + 1
+  r := x > 0
+}
+
+// Closed-world eligibility checks at binding to each slot. owner is erased
+// evidence, not the receiver to execute on. These relations grant no access.
+function fitsTransform(f: Transform, owner: Ref, input: Int, output: Int): Bool
+  decreases
+{ f.bound == owner && input == output }
+
+function fitsTest(p: Test, owner: Ref, input: Int, keep: Bool): Bool
+  decreases
+{ p.captured == owner && keep == (input > 0) }
+
+// Each adapter proves conformance for every legal argument and snapshot n,
+// dispatching through the stored reference, not through the proposed owner.
+method invokeTransform(f: Transform, x: Int, owner: Ref, input: Int, output: Int, n: Int) returns (r: Int)
+  requires fitsTransform(f, owner, input, output)
+  requires x == input && acc(owner.calls) && owner.calls == n && -9223372036854775808 <= n && n < 9223372036854775807
+  ensures acc(owner.calls) && owner.calls == n + 1 && r == output
+  decreases
+{ r := count(f.bound, x) }
+
+method invokeTest(p: Test, x: Int, owner: Ref, input: Int, keep: Bool, n: Int) returns (r: Bool)
+  requires fitsTest(p, owner, input, keep)
+  requires x == input && acc(owner.calls) && owner.calls == n && -9223372036854775808 <= n && n < 9223372036854775807
+  ensures acc(owner.calls) && owner.calls == n + 1 && r == keep
+  decreases
+{ r := positive(p.captured, x) }
+
+// std.core.Option.map, lines 61-66. Neither reading n nor borrowing the
+// counter is required on None. Any permission retained by the caller frames.
+method mapOption(o: Option, f: Transform, owner: Ref, input: Int, output: Int) returns (r: Option)
+  requires fitsTransform(f, owner, input, output)
+  requires o.isSome ==> o == Some(input) && acc(owner.calls) && -9223372036854775808 <= owner.calls && owner.calls < 9223372036854775807
+  ensures o.isNone ==> r.isNone
+  ensures o.isSome ==> acc(owner.calls) && owner.calls == old(owner.calls) + 1 && r == Some(output)
+  decreases
+{
+  if (o.isSome) {
+    var v: Int := o.payload
+    var y: Int
+    y := invokeTransform(f, v, owner, input, output, owner.calls)
+    r := Some(y)
+  } else {
+    r := None()
+  }
+}
+
+// Lines 68-74. `?? return None` exits before the call; `return v` injects Some.
+method filterOption(o: Option, p: Test, owner: Ref, input: Int, keep: Bool) returns (r: Option)
+  requires fitsTest(p, owner, input, keep)
+  requires o.isSome ==> o == Some(input) && acc(owner.calls) && -9223372036854775808 <= owner.calls && owner.calls < 9223372036854775807
+  ensures o.isNone ==> r.isNone
+  ensures o.isSome ==> acc(owner.calls) && owner.calls == old(owner.calls) + 1
+  ensures keep ==> r == o
+  ensures !keep ==> r.isNone
+  decreases
+{
+  if (o.isNone) {
+    r := None()
+  } else {
+    var v: Int := o.payload
+    var accept: Bool
+    accept := invokeTest(p, v, owner, input, keep, owner.calls)
+    if (accept) { r := Some(v) } else { r := None() }
+  }
+}
+
+// Lines 18-24 (only the zero-argument overload) and 45-51.
+method getOrThrow(o: Option) returns (r: Int)
+  requires !o.isNone
+  ensures o == Some(r)
+  decreases
+{
+  if (o.isSome) { r := o.payload } else { assert false }
+}
+
+method optionIsNone(o: Option) returns (r: Bool)
+  ensures r == o.isNone
+  decreases
+{
+  if (o.isNone) { r := true } else { r := false }
+}
+
+// The string literal is used only in the unreachable exception constructor.
+method check(ok: Bool)
+  requires ok
+  decreases
+{ if (!ok) { assert false } }
+
+method exerciseOption()
+  decreases
+{
+  var absent: Option := None()
+  var present: Option := Some(7)
+  var c: Ref
+  c := new(calls)
+  c.calls := 0
+  var skipped: Option
+  var mapped: Option
+  var empty: Bool
+  var value: Int
+  skipped := mapOption(absent, Count(c), c, 7, 7)
+  empty := optionIsNone(skipped)
+  check(empty && c.calls == 0)
+  mapped := mapOption(present, Count(c), c, 7, 7)
+  value := getOrThrow(mapped)
+  check(value == 7 && c.calls == 1)
+
+  var p: Test := Positive(c)
+  var zero: Option := Some(0)
+  var filtered: Option
+  filtered := filterOption(absent, p, c, 7, true)
+  empty := optionIsNone(filtered)
+  check(empty && c.calls == 1)
+  filtered := filterOption(zero, p, c, 0, false)
+  empty := optionIsNone(filtered)
+  check(empty && c.calls == 2)
+  filtered := filterOption(present, p, c, 7, true)
+  value := getOrThrow(filtered)
+  check(value == 7 && c.calls == 3)
+}
+
+// Proof-only client without even read access to the captured counter.
+method skipWithoutAccess(c: Ref)
+  decreases
+{
+  var r: Option
+  r := mapOption(None(), Count(c), c, 7, 7)
+  assert r.isNone
+}
