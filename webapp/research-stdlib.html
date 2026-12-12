@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Functions, iterators and standard-library contracts · FormalCangjie</title>
+    <title>Callbacks and standard-library contracts · FormalCangjie</title>
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
@@ -16,16 +16,15 @@
       <article class="research-article">
         <header class="research-intro">
           <p class="eyebrow">Design research · standard library</p>
-          <h1>Functions, iterators and standard-library contracts</h1>
-          <p>Specify the calls a function value may make observable and the position an iterator may advance. The same rules explain a conditional <code>Option.map</code>, an eager list filter and a lazy rune filter; they do not make those operations interchangeable.</p>
+          <h1>Callbacks and standard-library contracts</h1>
+          <p>What can callers prove about the shipped Option, Array, LinkedList and String implementations? For the contracts of <code>Iterable</code>, <code>Iterator</code> and their adapters, see the <a href="/research-iterators.html">iterator study</a>.</p>
           <p>Contract sketches for the public surfaces in Cangjie runtime revision <code>1e426a3198a4</code>. Not executable annotations or machine-checked library proofs. The original thesis proposal is unchanged.</p>
           <nav aria-label="In this note">
             <ul>
               <li><a href="#unchanged">Can annotations cover the shipped types?</a> Follow an original declaration:
                 <a href="#core-option">Option extraction</a>, <a href="#core-string">String byte lookup and slicing</a>,
                 or <a href="#core-array">Array views and copies</a>.</li>
-              <li><a href="#functions">What may a callback do?</a> Compare the call contract with the
-                <a href="#iterators">Iterator / Iterable cursor protocol</a>.</li>
+              <li><a href="#functions">What may a callback do?</a> Conditional, eager and lazy calls.</li>
               <li><a href="#callback-protocols">Can one library proof cover different stateful callbacks?</a> Predicate parameters, abstract state and specialization.</li>
               <li>Look up a member’s observable behavior: <a href="#option">Option</a>,
                 <a href="#list">LinkedList / Node</a>, or <a href="#string">String</a>.</li>
@@ -173,8 +172,7 @@ func intrinsicBuiltInCopyTo&lt;T>(src: RawArray&lt;T>, dst: RawArray&lt;T>, srcS
         </section>
         <section id="functions">
           <h2>Callback contracts: which calls change the caller’s state?</h2>
-          <p><strong>Use checked contracts for function values and ordinary method contracts for stateful objects.</strong> An iterator is one example of a stateful object, not a verifier primitive. Its library contract names its state with <code>@Predicate</code>; passing that state to another object uses the same permission rules as any other call. Calling an unknown function requires evidence that its implementation meets the declared contract.</p>
-          <h3>Function values: check the implementation once, the precondition at each call</h3>
+          <p><strong>Check the implementation once and the precondition of every actual call.</strong> An unknown function needs evidence that its implementation meets the declared contract. Having that evidence is not permission to access its captures.</p>
           <p>A function type <code>(A) -> B</code> tells us what it accepts and returns, not what it reads, writes or guarantees. Give a higher-order parameter a named call contract. For each legal input it states required permissions, a precondition, returned permissions, and a relation between the old state, result and new state. This applies equally to a named function, bound method or lambda. The captured receiver or variables belong to this particular function value; the code alone does not identify its state.</p>
           <pre><code data-lang="text">Call(f, a, b, x, r)   // allowed transition: old state a, argument x, result r, new state b
 Env(f, a)             // resource for f's captures; not a claim that f implements Call
@@ -198,11 +196,8 @@ Env(f, a)             // resource for f's captures; not a claim that f implement
             <dd>Construction makes no calls. The first <code>next()</code> tests <code>'a'</code> and <code>'b'</code>, returns <code>Some('b')</code>, and leaves <code>'c'</code> untested. Stopping here leaves the counter at 2; asking for the next value tests <code>'c'</code> and returns <code>None</code> with the counter at 3.</dd>
           </dl>
           <p>The agent may supply loop invariants and checked lemmas connecting calls. It may not assert a closure is pure, invent its footprint or assume a history law. Executable callbacks retain the ordinary partial-correctness guarantee. Claim that an operation returns only with separate progress evidence; a function invoked <strong>in the logic</strong> must instead be demonstrably total and effect-free. Restrict throwing paths by caller obligations or document them separately, not by erasing the throw.</p>
-          <h3>Library example: specify one call before specifying a traversal</h3>
-          <p>Let <code>Cursor(it,k)</code> package the right to advance <code>it</code> from logical state <code>k</code>. <code>next()</code> consumes that state and returns a successor state plus <code>Some(x)</code> or <code>None</code>. Each concrete cursor supplies its own transition relation and requirements on the underlying source. Two names for the same cursor see one position, not independent traversals. Constructors that actually allocate independent positions may promise that separately. A list cursor can reborrow list permissions at each call; a cursor over stable text can share a read permission. Invalidated cursors do not satisfy the normal-step contract.</p>
-          <p>For a finite source the ghost state can be its remaining sequence; for an infinite source it can describe any finite prefix observed so far. The proposed iterator contract requires every implementation to prove persistent exhaustion: once a poll returns <code>None</code>, no later valid poll of that cursor may return <code>Some</code>. It does not require any poll to return <code>None</code>. A filter may keep rejecting inputs indefinitely. See the <a href="#iterator-contract">iterator specification</a> for the two postconditions and their proof obligation.</p>
           <h3>Why this boundary?</h3>
-          <p><a href="https://www.cs.ubc.ca/~alexsumm/lib/exe/fetch.php?media=bilymathejawolffmuellersummers21.pdf">Modular Specification and Verification of Closures in Rust</a> shows why closure contracts need captured state and a description of actual calls, and demonstrates a first-order encoding. <a href="https://doc.creusot.rs/creusot_std/std/ops/trait.FnMutExt.html">Creusot’s mutable closure contract</a> explicitly relates pre-call state, arguments, post-call state and result. <a href="https://arxiv.org/abs/2210.09857">Compositional Reasoning for Side-effectful Iterators and Iterator Adapters</a> separates one step from accumulated effects; <a href="https://doc.creusot.rs/creusot_std/std/iter/trait.IteratorSpec.html">Creusot’s iterator interface</a> composes observations using <code>produces</code> and checks completion separately. Borrow these specification ideas, not Rust’s ownership guarantees. <a href="https://gitcode.com/Cangjie/cangjie_docs/blob/25eaa892874ab1d0cd77c1748b632f31230a818f/docs/dev-guide/source_en/function/closure.md">Cangjie’s closure rules</a> allow a captured reference to mutate its object’s fields.</p>
+          <p><a href="https://www.cs.ubc.ca/~alexsumm/lib/exe/fetch.php?media=bilymathejawolffmuellersummers21.pdf">Modular Specification and Verification of Closures in Rust</a> shows why closure contracts need captured state and a description of actual calls, and demonstrates a first-order encoding. <a href="https://doc.creusot.rs/creusot_std/std/ops/trait.FnMutExt.html">Creusot’s mutable closure contract</a> explicitly relates pre-call state, arguments, post-call state and result. Borrow these specification ideas, not Rust’s ownership guarantees. <a href="https://gitcode.com/Cangjie/cangjie_docs/blob/25eaa892874ab1d0cd77c1748b632f31230a818f/docs/dev-guide/source_en/function/closure.md">Cangjie’s closure rules</a> allow a captured reference to mutate its object’s fields.</p>
           <p>Inlining a lambda works at one known call site but cannot justify a separately checked library for future callers. Requiring all callbacks to be mathematical functions works for pure filters but excludes ordinary actions and folds. Use checked call contracts instead: direct calls and stable queries are the simple cases; expose state transitions when effects are part of the API. At the Viper boundary a contract can be checked as a method with an explicit closure environment. An abstract call is admissible only when its target conforms or is a named trust assumption. Cache clients against the call contract, capture/ownership conventions and cursor protocol they used, not a particular closure body they never inspected.</p>
         </section>
         <section id="callback-protocols">
@@ -255,8 +250,7 @@ exit:  exists k :: I(k, result) &amp;&amp; 0 &lt;= k &lt;= |X| &amp;&amp;
           <p>For <code>Array.map</code> use <code>I(i,ys)</code> instead: <code>ys</code> is the output prefix. From <code>I(i,ys)</code> at <code>X[i]</code> require the callback to return <code>I(i+1,ys ++ [result])</code>. The library separately proves that the initialized result contains that prefix. No predicted output array, pure re-evaluation of the callback, or mutable ghost counter is needed. A domain-specific state machine is still useful <em>inside</em> the caller’s proof of this step.</p>
 
           <h3 id="callback-later">Stored calls: keep the choice, not two copies of the resource</h3>
-          <p>For <a href="/proposal-complete.html#conforms"><code>Iterator.inspect</code></a>, save the chosen binding and conformance of the actual stored action in the cursor predicate. The client can keep the action’s resource until demand. For an action indexed by the history <code>h</code> of yielded elements, a poll starts with the cursor and <code>I(h)</code>. On <code>Some(x)</code>, the action must take <code>I(h)</code> to <code>I(h ++ [x])</code>; on <code>None</code> the wrapper returns <code>I(h)</code> untouched, even though the source cursor itself may have changed.</p>
-          <p>The client cannot wait to learn <code>x</code> before supplying permissions to <code>next()</code>. The action must be ready for every value the source can yield from this state, or the cursor contract must narrow those possibilities. This is one resource with a rule for each possible input. If instead construction transfers the resource to the wrapper, dropping the wrapper does not automatically give it back. A base-typed alias must use the same cursor resource and binding. A different binding needs a proved conversion. Per-call termination still does not imply progress through an infinite rejecting filter.</p>
+          <p>A library can store evidence that a callback conforms without taking its call permissions until later. If it takes those permissions at construction instead, dropping the object does not automatically give them back. See <a href="/research-iterators.html#effects">how a lazy adapter handles the two cases</a>.</p>
 
           <h3 id="callback-comparison">Which abstraction is worth adding?</h3>
           <dl>
@@ -281,7 +275,6 @@ exit:  exists k :: I(k, result) &amp;&amp; 0 &lt;= k &lt;= |X| &amp;&amp;
             <li><a href="https://arxiv.org/pdf/2105.13840#page=9">Wolf et al., Gobra, §3 and Appendix B</a>. Predicate values become mathematical data passed to an abstract Viper predicate. A partially applied predicate carries a chunk’s initial contents through a wait group. This supports a general resource-binding mechanism independent of closures, not a native higher-order Viper feature.</li>
             <li><a href="https://github.com/verifast/verifast/blob/master/examples/map.c">VeriFast’s <code>fmap</code></a> gives the callback a predicate family indexed by function pointer, with remaining inputs and accumulated outputs. Its explicit <code>data</code> parameter matters: two Cangjie closures can have identical code but different captures. <a href="https://iris-project.org/tutorial-pdfs/lecture6-foldr.pdf#page=5">Iris’s <code>foldr</code>, slides 5–8</a> lets the client choose both element resources and an accumulator invariant. Borrow the indexing, not the requirement for a higher-order proof engine.</li>
             <li><a href="https://cs.nyu.edu/wies/publ/cav25_raven.pdf#page=3">Gupta, Patel and Wies, Raven, §2</a>. A lock is parameterized by a module providing an abstract resource predicate. Interface laws must be proved when instantiated. Static modules alone do not identify a particular runtime closure or its captures.</li>
-            <li><a href="https://arxiv.org/pdf/2210.09857#page=4">Bílá et al., <cite>Compositional Reasoning for Side-effectful Iterators and Iterator Adapters</cite></a>, §§3–5, and <a href="https://doc.creusot.rs/creusot_std/std/ops/trait.FnMutExt.html">Creusot’s <code>FnMutExt</code></a> distinguish a single transition from accumulated effects. Cangjie needs explicit ownership and interference checks where the Rust examples rely on borrowing.</li>
           </ul>
         </section>
         <section id="option">
@@ -296,79 +289,6 @@ exit:  exists k :: I(k, result) &amp;&amp; 0 &lt;= k &lt;= |X| &amp;&amp;
             <li><strong>Constrained operations.</strong> <code>==</code> on two present options compares their payloads using <code>T</code>’s equality contract; two absent options compare equal; different tags compare unequal without invoking equality. <code>!=</code> negates that comparison. <code>hashCode()</code> on absence returns zero; on presence it returns the payload’s hash. Consistency with equality depends on <code>T</code>’s contract. <code>toString()</code> returns <code>"None"</code> or <code>"Some("</code> followed by the payload’s string representation and <code>")"</code>. These three families need the corresponding <code>Equatable</code>, <code>Hashable</code> or <code>ToString</code> implementation, not a blanket purity assumption on all <code>T</code>.</li>
           </ul>
           <p><strong>Composition.</strong> <code>o.filter(p).getOrDefault(d)</code>: on absence, only <code>d()</code> runs. On presence, <code>p(x)</code> runs first; only on false does <code>d()</code> then run, in the state left by <code>p</code>. If the callbacks share a counter, the second call must receive its updated value and permission, not an independent copy. This contract follows from the two public methods without inspecting either body.</p>
-        </section>
-        <section id="iterators">
-          <h2 id="iterator-contract">Iterator and Iterable: who may advance the cursor?</h2>
-          <p><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L14"><code>Iterable&lt;E></code></a> promises <code>iterator(): Iterator&lt;E></code>, not a fresh cursor or a replay of a previous traversal. Give each producer a contract for acquiring the cursor and for any backing storage it borrows. The abstract <code>Iterator&lt;T></code> has a public empty <code>init()</code>; a concrete subclass must establish its own initial state. Its inherited <code>iterator()</code> returns <strong>this</strong>, preserving the state and permission already held. Thus <code>for (x in it)</code> consumes <code>it</code>, not a copy. There is no public iterator operator overload in this file.</p>
-          <h3>The protocol to verify</h3>
-          <p><code>Cursor(this,q)</code> owns the right to advance this cursor. <code>Step(q,r,q1)</code> describes one poll; <code>done(q)</code> is a pure observation of the ghost state. Each implementation defines them once. The last two clauses below are <strong>interface requirements</strong>, not choices left to implementations.</p>
-          <pre><code data-lang="text">@Predicate func Cursor(i: Iterator&lt;T>, q: State)
-@Given[q: State]
-@Requires[Cursor(this, q)]
-@Ensures[exists q1 :: Cursor(this, q1) &amp;&amp; Step(q, result, q1)
-                    &amp;&amp; (result == None ==> done(q1))
-                    &amp;&amp; (done(q) ==> result == None)]
-func next(): Option&lt;T></code></pre>
-          <p>The first <code>None</code> establishes <code>done</code> in the returned cursor. On the next valid call, <code>done</code> forces <code>None</code>, which reestablishes <code>done</code>. Induction covers any number of later calls on the <strong>same</strong> cursor, including through an alias. Any operation that returns that cursor’s resource must preserve an already established <code>done</code>; <code>iterator()</code> on the cursor returns it unchanged. No runtime flag or frozen concrete state is required.</p>
-          <p>For a finite snapshot take <code>done(S,k) = (k == |S|)</code>. A generator that always returns <code>Some</code> can take <code>done(q) = false</code>: it must then prove it never returns <code>None</code>. A trace <code>None, Some(x)</code> fails conformance regardless of the model chosen. The law says nothing about whether exhaustion is ever reached. <a href="https://doc.creusot.rs/src/creusot_std/std/iter.rs.html#36-51">Creusot’s <code>IteratorSpec</code></a> likewise separates steps from completion; the two implications above specify our persistence requirement.</p>
-          <p><strong>Scope.</strong> These postconditions constrain each normally returning call; termination of a poll or traversal requires a separate progress proof. Exhaustion forbids a later value, not other specified effects. Each call needs the cursor’s resources and validity conditions (e.g. no invalidating a borrowed collection). Callbacks may update their declared footprint but must preserve the cursor protocol through aliases. Exceptional exits and concurrent advancement are not specified here.</p>
-          <p><a href="/research-classified-cursor.html">Worked example: a stronger interface with a terminating poll and an executable finiteness query, implemented by a generator and a forwarding wrapper. Includes the commented Viper translation.</a></p>
-          <p>The <a href="#option-no-throw">exception-free Option example</a> applies the same distinction between data and operations: <code>Some(T)</code> and <code>None</code> are enum constructors; neither needs a contract. Annotate the operations that inspect them.</p>
-          <p><strong>Example — full <code>Iterable&lt;E></code> interface.</strong> The SDK interface has one executable method: <code>iterator()</code>. <code>next()</code> belongs to the abstract class it returns. Here is a user-written contract for a finite snapshot. <code>xs</code> is a ghost sequence, not a copy made at runtime.</p>
-          <pre><code data-lang="cj">public interface Iterable&lt;E> {
-    @Predicate
-    func ready(xs: Seq&lt;E>)
-
-    @Given[xs: Seq&lt;E>]
-    @Requires[ready(xs)]
-    @Ensures[result.remaining(xs)]
-    func iterator(): Iterator&lt;E>
-}</code></pre>
-          <p><code>ready(xs)</code> owns what this implementation needs to supply a cursor over <code>xs</code>. The caller exchanges it for <code>remaining(xs)</code> on the result; the interface promises neither a fresh cursor nor a second traversal.</p>
-          <pre><code data-lang="cj">public abstract class Iterator&lt;T> &lt;: Iterable&lt;T> {
-    @Predicate
-    func remaining(xs: Seq&lt;T>)
-
-    @Predicate
-    func ready(xs: Seq&lt;T>) { remaining(xs) }
-
-    @Given[xs: Seq&lt;T>]
-    @Requires[remaining(xs)]
-    @Ensures[if (xs.size == 0) {
-        result == None &amp;&amp; remaining(xs)
-    } else {
-        result == Some(xs[0]) &amp;&amp; remaining(xs[1..xs.size])
-    }]
-    public func next(): Option&lt;T>
-
-    @Frozen
-    public init() {}
-
-    @Given[xs: Seq&lt;T>]
-    @Requires[ready(xs)]
-    @Ensures[refEq(result, this) &amp;&amp; result.remaining(xs)]
-    @Frozen
-    public func iterator(): Iterator&lt;T> { this }
-}</code></pre>
-          <p>The empty base constructor claims no elements; the concrete constructor establishes <code>remaining</code>. Calling <code>iterator()</code> on an existing cursor returns the same object and transfers the same permission. From <code>remaining([a,b])</code>, one alias gets <code>Some(a)</code>; the next call through either alias gets <code>Some(b)</code>. Only the finite snapshot contract promises these particular elements. Every verified implementation must preserve exhaustion once observed.</p>
-          <h3>Terminals: the result and the residual cursor</h3>
-          <p>For the <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L431">bounded extensions</a> and <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L535">general terminals</a>, each successful poll consumes that item; a <strong>drain</strong> consumes through and including the first <code>None</code> poll. Return the resulting cursor permission to the caller. No extra poll follows a decisive item.</p>
-          <ul>
-            <li><code>first()</code> is one <code>next()</code>; <code>isEmpty()</code> makes exactly the same poll but returns whether it was <code>None</code>. On <code>[a,b]</code>, <code>isEmpty()</code> returns <code>false</code> and the next <code>first()</code> returns <code>Some(b)</code>. <code>at(n)</code> with <code>n &lt; 0</code> returns <code>None</code> without polling; otherwise return the zero-based <code>n</code>th item (consuming it and its predecessors), or <code>None</code> at the first failed poll.</li>
-            <li><code>any(p)</code> / <code>none(p)</code> stop at the first true result and return <code>true</code> / <code>false</code>; on <code>None</code> return <code>false</code> / <code>true</code>. <code>all(p)</code> stops at the first false result, else returns <code>true</code> at <code>None</code>. Call <code>p</code> once per consumed item, in order. <code>contains(e)</code> is <code>any</code> with <code>item == e</code> (<code>T &lt;: Equatable&lt;T></code>); it need not inspect the suffix.</li>
-            <li><code>count()</code> drains and returns the number of items; <code>last()</code> drains and returns the last <code>Some</code>, or <code>None</code> if empty. <code>forEach(f)</code> drains and returns <code>Unit</code> after calling <code>f</code> once per item. <code>fold(z,f)</code> drains by left-associating <code>f(acc,item)</code> starting at <code>z</code>; <code>reduce(f)</code> seeds from the first item, returning <code>None</code> on empty, otherwise <code>Some(acc)</code>. A singleton <code>reduce</code> makes no callback.</li>
-            <li><code>max()</code> / <code>min()</code> drain, returning <code>None</code> on empty. Seed with the first item; replace only when <code>item > best</code> / <code>item &lt; best</code> (<code>T &lt;: Comparable&lt;T></code>). This specifies the actual comparisons, even for effectful operators. Under a lawful, stable total order it gives the first of tied extrema.</li>
-          </ul>
-          <h3>Adapters: concrete transitions behind the public return type</h3>
-          <p>Each <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L473">factory</a> returns a new wrapper around the <strong>existing</strong> cursor(s). Move their advancement permission into its predicate; polling the wrapper unfolds it, executes the following steps and folds the updated states back in. Owning the wrapper is not a second permission to poll the original independently. The independent-input rule for binary adapters needs disjoint cursor footprints; where inputs alias, model a single shared state and thread both polls through it. The constructors below do not poll or call the supplied function, <strong>except</strong> for <code>intersperse</code>’s first poll.</p>
-          <ul>
-            <li><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L37"><code>filter(p)</code>, <code>map(f)</code></a>, <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L365"><code>filterMap(f)</code>, <code>inspect(f)</code></a>: <code>map</code> polls once and transforms a <code>Some</code>; <code>inspect</code> instead performs the action and returns that same item. Both pass through <code>None</code> without a callback. <code>filter</code> / <code>filterMap</code> keep polling until the predicate accepts / the transform yields <code>Some(y)</code>, or an upstream <code>None</code> ends <strong>this</strong> poll. Rejected items and their callback effects are consumed. Infinitely many rejections need not yield an answer.</li>
-            <li><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L336"><code>enumerate()</code></a> polls once, pairs each success with a zero-based <code>Int64</code> index and advances the index only on success. A <code>None</code> does not reset the index.</li>
-            <li><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L100"><code>step(k)</code>, <code>skip(k)</code>, <code>take(k)</code></a>: normal construction requires <code>k > 0</code> for <code>step</code>, <code>k >= 0</code> for the others (else <code>IllegalArgumentException</code>). <code>step</code> yields the first success, then skips <code>k-1</code> successes before each yield; a <code>None</code> returns immediately without resetting the gap. <code>skip</code> pays its outstanding debt in successful polls, returning <code>None</code> immediately if interrupted; once paid it forwards the next poll. <code>take</code> spends one unit <strong>before</strong> each forwarded poll, even a <code>None</code>; at budget zero it returns <code>None</code> without touching the source. Thus <code>skip(0)</code> forwards, <code>take(0)</code> never polls, <code>step(1)</code> forwards.</li>
-            <li><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L217"><code>concat(other)</code></a> forwards the left cursor until its first <code>None</code>, permanently switches sides, and polls the right cursor <strong>in that same call</strong>. <a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L306"><code>zip(other)</code></a> instead evaluates <code>(left.next(), right.next())</code> before matching: two polls on normal return, even if one yields <code>None</code>; a lone success is lost. No end flag suppresses later polls. The <a href="https://gitcode.com/Cangjie/cangjie_compiler/blob/e63751cc0def9e2ac12382ef445bfe20c0b78baa/src/CHIR/AST2CHIR/TranslateASTNode/TranslateTupleLit.cpp#L12">tuple lowering</a> visits children left to right: <code>it.zip(it)</code> on <code>[a,b,c]</code> gives <code>Some((a,b))</code>, then consumes <code>c</code> and returns <code>None</code>, not pairs of equal items.</li>
-            <li><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L260"><code>flatMap(f)</code></a> polls the current inner cursor first. After an absent or exhausted inner, it polls the outer; <code>Some(x)</code> installs <code>f(x).iterator()</code> and retries, while outer <code>None</code> returns <code>None</code>. At that return the outer is exhausted and the retained inner, if any, is also exhausted. Later polls may still call both, but neither can yield a value if both implement the interface law. The wrapper must establish this from their contracts, not assume its own postcondition.</li>
-            <li><a href="https://gitcode.com/Cangjie/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L406"><code>intersperse(s)</code></a> polls and caches the first <code>Option</code> <strong>at construction</strong>. Its first <code>next()</code> returns the cache without polling; in the alternate phase it polls into the cache and returns <code>Some(s)</code> only if that poll succeeded, otherwise <code>None</code>. It then returns the cache on the next call. Hence no trailing separator on a finite source, but even <code>it.intersperse(s).take(0)</code> already polled <code>it</code> once. An output sequence alone would miss this effect.</li>
-          </ul>
         </section>
         <section id="list">
           <h2>LinkedList: membership belongs to a list, not to a handle</h2>

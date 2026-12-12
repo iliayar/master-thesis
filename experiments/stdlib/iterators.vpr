@@ -1,0 +1,181 @@
+// Hand translation. T is arbitrary. No comparison calls or element permissions.
+domain Element {}
+adt Opt { None() Some(item: Element) }
+
+// CJ:7-13 Only actual yields extend the output sequence.
+function record(xs: Seq[Element], r: Opt): Seq[Element]
+{ r.isSome ? xs ++ Seq(r.item) : xs }
+
+// CJ:15-32 Interface premises for an unknown implementation, NOT a proof of one.
+domain State {}
+predicate cursor(it: Ref, q: State)
+function done(q: State): Bool
+function step(q: State, r: Opt, p: State): Bool
+function produced(q: State): Seq[Element]
+function leadsto(a: State, b: State): Bool
+
+method next(it: Ref, q: State) returns (r: Opt, p: State)
+  requires cursor(it,q)
+  ensures cursor(it,p) && step(q,r,p)
+  ensures (r.isNone ==> done(p)) && (done(q) ==> r.isNone)
+  ensures produced(p) == record(produced(q),r)
+  ensures leadsto(q,p)
+  ensures forall a: State :: {leadsto(a,q)} leadsto(a,q) ==> leadsto(a,p)
+
+// CJ:37-40 This body returns an alias, not a second predicate instance.
+method iterator(it: Ref) returns (other: Ref)
+  ensures other == it
+  decreases
+{ other := it }
+
+// CJ:116-128 The two existential witnesses are outputs, never chosen by the caller.
+method pollTwice(it: Ref, q: State) returns (first: Opt, second: Opt, last: State)
+  requires cursor(it,q)
+  ensures cursor(it,last) && leadsto(q,last)
+  ensures first.isNone ==> second.isNone
+  ensures produced(last) == record(record(produced(q),first),second)
+{
+  var other: Ref
+  var mid: State
+  other := iterator(it)
+  first,mid := next(it,q)
+  second,last := next(other,mid)
+  assert leadsto(q,last)
+}
+
+// CJ:43-51 Struct copies preserve the backing identity. Empty views need no slot.
+adt View { Window(store: Ref, offset: Int, len: Int) }
+field contents: Seq[Element]
+predicate readable(a: View, xs: Seq[Element]) {
+  a.len == |xs| && a.len <= 9223372036854775807 && 0 <= a.offset &&
+  (a.len > 0 ==> acc(a.store.contents, 1/2) &&
+    a.offset + a.len <= |a.store.contents| && |a.store.contents| <= 9223372036854775807 &&
+    xs == a.store.contents[a.offset..][..a.len])
+}
+
+// Trusted native read contract for initialized storage, with a read share.
+method rawRead(b: Ref, j: Int) returns (x: Element)
+  requires acc(b.contents, 1/2) && 0 <= j && j < |b.contents|
+  ensures acc(b.contents, 1/2) && b.contents == old(b.contents) && x == b.contents[j]
+
+// CJ:104 On this domain the unsigned bounds check passes and start+i cannot wrap.
+method subscript(a: View, i: Int, xs: Seq[Element]) returns (x: Element)
+  requires readable(a,xs) && 0 <= i && i < |xs|
+  ensures readable(a,xs) && x == xs[i]
+{
+  unfold readable(a,xs)
+  assert 0 <= i && i < a.len
+  assert 0 <= a.offset+i && a.offset+i <= 9223372036854775807
+  x := rawRead(a.store,a.offset+i)
+  fold readable(a,xs)
+}
+
+// CJ:53-71 Concrete associated state and observations. No axioms about histories.
+field myData: View
+field end: Int
+field myPosition: Int
+adt Split { At(past: Seq[Element], rest: Seq[Element]) }
+function whole(q: Split): Seq[Element] { q.past ++ q.rest }
+function arrayDone(q: Split): Bool { |q.rest| == 0 }
+function arrayStep(q: Split, r: Opt, p: Split): Bool {
+  arrayDone(q) ? r == None() && p == q :
+    r == Some(q.rest[0]) && p == At(q.past ++ Seq(q.rest[0]), q.rest[1..])
+}
+function arrayLeadsto(a: Split, b: Split): Bool {
+  whole(a) == whole(b) && |a.past| <= |b.past|
+}
+
+// CJ:72-77 All three fields belong to the same receiver.
+predicate arrayCursor(it: Ref, q: Split) {
+  acc(it.myData) && acc(it.end) && acc(it.myPosition) &&
+  readable(it.myData,whole(q)) && it.end == |q.past| + |q.rest| &&
+  it.end <= 9223372036854775807 && it.myPosition == |q.past|
+}
+
+// CJ:79-85 Prove reflexivity, step inclusion and transitivity over all splits.
+method history(q: Split, r: Opt, p: Split)
+  ensures arrayLeadsto(q,q)
+  ensures arrayStep(q,r,p) ==> arrayLeadsto(q,p)
+  ensures arrayLeadsto(q,p) ==> (forall a: Split :: {arrayLeadsto(a,q)}
+    arrayLeadsto(a,q) ==> arrayLeadsto(a,p))
+  decreases
+{
+  if (!arrayDone(q)) {
+    assert q.rest == Seq(q.rest[0]) ++ q.rest[1..]
+  }
+}
+
+// CJ:87-96 Array.size is the length of the view. The empty base init has no effects.
+method makeArrayIterator(data: View, xs: Seq[Element]) returns (it: Ref)
+  requires readable(data,xs)
+  ensures arrayCursor(it,At(Seq[Element](),xs))
+{
+  it := new(myData,end,myPosition)
+  it.myData := data
+  it.end := data.len
+  it.myPosition := 0
+  // Expose data.len == |xs| before transferring the same share to the cursor.
+  unfold readable(data,xs)
+  fold readable(data,xs)
+  fold arrayCursor(it,At(Seq[Element](),xs))
+}
+
+// CJ:98-114 Check the actual body under the entire instantiated base contract.
+// This proof does not call abstract next. produced(q) is q.past.
+method arrayNext(it: Ref, q: Split) returns (r: Opt, p: Split)
+  requires arrayCursor(it,q)
+  ensures arrayCursor(it,p) && arrayStep(q,r,p)
+  ensures (r.isNone ==> arrayDone(p)) && (arrayDone(q) ==> r.isNone)
+  ensures p.past == record(q.past,r)
+  ensures arrayLeadsto(q,p)
+  ensures forall a: Split :: {arrayLeadsto(a,q)} arrayLeadsto(a,q) ==> arrayLeadsto(a,p)
+{
+  unfold arrayCursor(it,q)
+  if (it.myPosition < it.end) {
+    var x: Element
+    x := subscript(it.myData,it.myPosition,whole(q))
+    r := Some(x)
+    assert 0 <= it.myPosition + 1 && it.myPosition + 1 <= 9223372036854775807
+    it.myPosition := it.myPosition + 1
+    p := At(q.past ++ Seq(q.rest[0]),q.rest[1..])
+  } else {
+    p := q
+    r := None()
+  }
+  history(q,r,p)
+  fold arrayCursor(it,p)
+}
+
+// A nonempty offset view, two aliases, two yields and two exhausted polls.
+method sliceClient(b: Ref, pad: Element, x: Element, y: Element)
+  requires acc(b.contents) && b.contents == Seq(pad,x,y)
+{
+  var a: View := Window(b,1,2)
+  var xs: Seq[Element] := Seq(x,y)
+  var it: Ref
+  var other: Ref
+  var q: Split := At(Seq[Element](),xs)
+  var r: Opt
+  fold readable(a,xs)
+  it := makeArrayIterator(a,xs)
+  other := iterator(it)
+  r,q := arrayNext(it,q)
+  assert r == Some(x)
+  r,q := arrayNext(other,q)
+  assert r == Some(y)
+  r,q := arrayNext(it,q)
+  assert r == None()
+  r,q := arrayNext(other,q)
+  assert r == None() && q.past == xs
+}
+
+method emptyClient() {
+  var a: View := Window(null,0,0)
+  var it: Ref
+  var q: Split := At(Seq[Element](),Seq[Element]())
+  var r: Opt
+  fold readable(a,Seq[Element]())
+  it := makeArrayIterator(a,Seq[Element]())
+  r,q := arrayNext(it,q)
+  assert r == None() && |q.past| == 0
+}
