@@ -120,3 +120,55 @@ method clientCurried(a: Int, b: Int) returns (r: Int, s: Int)
   r := callFloorView(saved[0],a,b)
   s := callConsumer(RunAt(b),f)
 }
+
+// Generated Inc class. The binding is fixed by the lambda, not by proof code.
+field target: Ref
+field calls: Int
+
+method bindInc(c: Ref) returns (f: Ref)
+  ensures acc(f.target) && f.target == c
+  decreases
+{
+  f := new(target)
+  f.target := c
+}
+
+predicate repeatedState(f: Ref, i: Int) {
+  acc(f.target, 1/2) && acc(f.target.calls) && f.target.calls == i
+}
+
+// The inherited call contract is both the client's premise and the body's goal.
+method repeatedCall(f: Ref, x: Int, i: Int) returns (r: Int)
+  requires 0 <= i && i < 2 && repeatedState(f,i)
+  ensures repeatedState(f,i+1) && r == x
+  decreases
+{
+  unfold repeatedState(f,i)
+  assert -9223372036854775808 <= f.target.calls + 1 && f.target.calls + 1 <= 9223372036854775807
+  f.target.calls := f.target.calls + 1
+  fold repeatedState(f,i+1)
+  r := x
+}
+
+method twice(f: Ref, x: Int) returns (r: Int)
+  requires repeatedState(f,0)
+  ensures repeatedState(f,2) && r == x
+  decreases
+{
+  var inner: Int
+  inner := repeatedCall(f,x,0)
+  r := repeatedCall(f,inner,1)
+}
+
+method counterClient(c: Ref)
+  requires acc(c.calls) && c.calls == 0
+  ensures acc(c.calls) && c.calls == 2
+{
+  var inc: Ref
+  var resultValue: Int
+  inc := bindInc(c)
+  fold repeatedState(inc,0)
+  // The other half of inc.target stays here, framing the capture identity.
+  resultValue := twice(inc,7)
+  unfold repeatedState(inc,2)
+}
