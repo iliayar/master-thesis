@@ -15,7 +15,7 @@ func record<T>(xs: Seq<T>, r: Option<T>): Seq<T> {
 public abstract class Iterator<T> <: Iterable<T> {
     @Ghost type Q
     @Predicate func cursor(q: Q)
-    @Pure static func done(q: Q): Bool
+    // step must distinguish states from which a yield is impossible.
     @Pure static func step(q: Q, r: Option<T>, p: Q): Bool
 
     // Additional observations for the history contract in this study.
@@ -25,7 +25,7 @@ public abstract class Iterator<T> <: Iterable<T> {
     @Given[q: Q]
     @Requires[cursor(q)]
     @Ensures[exists p: Q :: cursor(p) && step(q, result, p)
-        && (result = None ==> done(p)) && (done(q) ==> result = None)
+        && (result = None ==> (forall x: T, s: Q :: !step(p, Some(x), s)))
         && produced(p) = record(produced(q), result)
         && leadsto(q, p)
         && (forall a: Q :: leadsto(a, q) ==> leadsto(a, p))]
@@ -58,9 +58,9 @@ public class ArrayIterator<T> <: Iterator<T> {
     // q = (already yielded, still to yield). Neither sequence is allocated.
     @Ghost type Q = (Seq<T>, Seq<T>)
     @Pure static func produced(q: Q): Seq<T> { q[0] }
-    @Pure static func done(q: Q): Bool { |q[1]| = 0 }
+
     @Pure static func step(q: Q, r: Option<T>, p: Q): Bool {
-        if (done(q)) {
+        if (|q[1]| = 0) {
             r = None && p = q
         } else {
             r = Some(q[1][0]) && p = (q[0] ++ [q[1][0]], q[1][1..])
@@ -81,7 +81,7 @@ public class ArrayIterator<T> <: Iterator<T> {
     @Ensures[step(q, r, p) ==> leadsto(q, p)]
     @Ensures[leadsto(q, p) ==> (forall a: Q :: leadsto(a, q) ==> leadsto(a, p))]
     static func history(q: Q, r: Option<T>, p: Q) {
-        @Assert(!done(q) ==> q[1] = [q[1][0]] ++ q[1][1..])
+        @Assert(|q[1]| > 0 ==> q[1] = [q[1][0]] ++ q[1][1..])
     }
 
     @Given[xs: Seq<T>]

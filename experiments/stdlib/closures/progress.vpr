@@ -34,13 +34,15 @@ method finitePoll(src: Ref, q: State) returns (r: Option[Element], p: State)
   requires targetCursor(src,q) && targetExtent(q).isFinite
   ensures targetCursor(src,p) && targetExtent(p).isFinite
   ensures r.isSome ==> targetExtent(p).bound < targetExtent(q).bound
-  ensures r.isNone ==> targetDone(p)
+  ensures r.isNone ==> (forall v: Option[Element], s: State ::
+    {targetStep(p,v,s)} targetStep(p,v,s) ==> v.isNone)
   decreases
 { r,p := targetNext(src,q) }
 
 method demand(i: Ref, q: State) returns (r: Option[Element], p: State)
   requires view(i,q) && targetExtent(q).isFinite
-  ensures view(i,p) && r.isNone && targetDone(p)
+  ensures view(i,p) && r.isNone
+  ensures forall v: Option[Element], s: State :: {targetStep(p,v,s)} targetStep(p,v,s) ==> v.isNone
   decreases
 {
   unfold view(i,q)
@@ -52,7 +54,9 @@ method demand(i: Ref, q: State) returns (r: Option[Element], p: State)
   // fresh witness; only the backend's loop state p carries it to the next head.
   while (!stopped)
     invariant targetCursor(src,p) && targetExtent(p).isFinite
-    invariant stopped ==> r.isNone && targetDone(p)
+    invariant stopped ==> r.isNone
+    invariant stopped ==> (forall v: Option[Element], s: State ::
+      {targetStep(p,v,s)} targetStep(p,v,s) ==> v.isNone)
     decreases stopped ? 0 : targetExtent(p).bound + 1
   {
     var poll: Option[Element]

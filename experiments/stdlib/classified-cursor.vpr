@@ -54,10 +54,6 @@ predicate targetCursor(x: Ref, q: State)
 function targetExtent(q: State): Extent
   ensures validExtent(result)
   decreases
-// CJ:53 `@Pure static func done(q: Q): Bool` -> a Bool-valued function,
-// not a predicate permission. Its truth can guard a logical implication.
-function targetDone(q: State): Bool
-  decreases
 // CJ:54 `@Pure static func step(q,r,p): Bool` -> targetStep with the
 // same three arguments, substituting State for Q and Option[Element] for Option<T>.
 function targetStep(q: State, r: Option[Element], p: State): Bool
@@ -77,26 +73,26 @@ method targetIsInfinite(x: Ref, q: State) returns (b: Bool)
 // `result` is r. Lower `@Ensures[exists p: Q :: ...]` by returning a second,
 // ghost result p: the callee supplies one witness for ALL the conjuncts.
 // `cursor(p)` returns ownership at p; `step(q,result,p)` becomes targetStep.
-// `result != None` -> r.isSome; `result == None` -> r.isNone. Preserve the
-// two implication directions and their distinct states, done(p) and done(q).
+// CJ:73 No Some transition from p is equivalent to every step from p
+// returning None. Quantify over the option to match the next call's step.
 method targetNext(x: Ref, q: State) returns (r: Option[Element], p: State)
   requires targetCursor(x,q)
   ensures targetCursor(x,p)
   ensures targetStep(q,r,p)
   ensures advances(targetExtent(q),r.isSome,targetExtent(p))
-  ensures r.isNone ==> targetDone(p)
-  ensures targetDone(q) ==> r.isNone
+  ensures r.isNone ==> (forall v: Option[Element], s: State ::
+    {targetStep(p,v,s)} targetStep(p,v,s) ==> v.isNone)
   decreases
 
-// CJ:14-18 `Iterator.next` requires cursor(q), but promises only cursor(p),
-// step and the two done clauses. Generated proof, not another runtime call:
+// CJ:13-18 `Iterator.next` requires cursor(q), but promises only cursor(p),
+// step and persistent exhaustion. Generated proof, not another runtime call:
 // start with that base precondition and call targetNext. Reuse its p and
 // drop its advances clause. No @Decreases on the base -> no decreases here.
 method sdkNextViaClassified(x: Ref, q: State) returns (r: Option[Element], p: State)
   requires targetCursor(x,q)
   ensures targetCursor(x,p) && targetStep(q,r,p)
-  ensures r.isNone ==> targetDone(p)
-  ensures targetDone(q) ==> r.isNone
+  ensures r.isNone ==> (forall v: Option[Element], s: State ::
+    {targetStep(p,v,s)} targetStep(p,v,s) ==> v.isNone)
 { r, p := targetNext(x,q) }
 
 // CJ:119 `private let inner: C` -> a Ref field, since C <: Object. The
@@ -114,11 +110,6 @@ function forwardExtent(q: State): Extent
   ensures validExtent(result)
   decreases
 { targetExtent(q) }
-// CJ:124 `done(q) { C.done(q) }` -> define forwardDone by targetDone,
-// not by an independent Boolean chosen for Forward.
-function forwardDone(q: State): Bool
-  decreases
-{ targetDone(q) }
 // CJ:125-127 `step(q,r,p) { C.step(q,r,p) }` -> forwardStep passes the
 // entry state, runtime option and exit state to the same C's targetStep.
 function forwardStep(q: State, r: Option[Element], p: State): Bool
@@ -164,8 +155,8 @@ method forwardNext(x: Ref, q: State) returns (r: Option[Element], p: State)
   ensures forwardCursor(x,p)
   ensures forwardStep(q,r,p)
   ensures advances(forwardExtent(q),r.isSome,forwardExtent(p))
-  ensures r.isNone ==> forwardDone(p)
-  ensures forwardDone(q) ==> r.isNone
+  ensures r.isNone ==> (forall v: Option[Element], s: State ::
+    {forwardStep(p,v,s)} forwardStep(p,v,s) ==> v.isNone)
   decreases
 {
   unfold forwardCursor(x,q)
@@ -206,9 +197,11 @@ method forwardClient(x: Ref, q: State) returns (s: State)
                             0 <= forwardExtent(p).bound &&
                             forwardExtent(p).bound < forwardExtent(q).bound
   t, s := forwardNext(i,p)
-  // CJ:73 `result == None ==> done(p)` on the first poll; `done(q) ==>
-  // result == None` on the second, with q := p. Its None establishes done(s).
-  assert r.isNone ==> t.isNone && forwardDone(s)
+  // CJ:73 The first poll excludes Some from p. The second establishes
+  // forwardStep(p,t,s), so t must be None and the same law applies at s.
+  assert r.isNone ==> t.isNone
+  assert r.isNone ==> (forall v: Option[Element], u: State ::
+    {forwardStep(s,v,u)} forwardStep(s,v,u) ==> v.isNone)
 }
 
 // CJ:80-83 `private var seed: UInt32` and `@Ghost type Q = UInt32`:
@@ -239,11 +232,6 @@ function randomExtent(q: Int): Extent
   ensures validExtent(result)
   decreases
 { Infinite() }
-// CJ:87 `@Pure static func done(s: Q): Bool { false }` -> a defined
-// function returning logical false; calling it neither needs nor yields access.
-function randomDone(q: Int): Bool
-  decreases
-{ false }
 // CJ:91-93 `step(s,r,p) { p == advance(s) && r == Some(p) }` -> substitute
 // s := q and build Some(p) at Option[Int]; keep both equalities.
 function randomStep(q: Int, r: Option[Int], p: Int): Bool
@@ -307,15 +295,15 @@ method randomIsInfinite(x: Ref, q: Int) returns (b: Bool)
 
 // CJ:69-75 `ClassifiedCursor.next` at RandomNumbers: require only the
 // interface token, then call randomNextBody. Its p == advance(q) and Some(p)
-// prove randomStep and the Infinite branch of advances. Since randomDone is
-// false and r is Some, both exhaustion implications hold. Check, don't assume.
+// prove randomStep and the Infinite branch of advances. A Some result
+// does not impose any restriction on transitions from the successor.
 method randomNext(x: Ref, q: Int) returns (r: Option[Int], p: Int)
   requires randomCursor(x,q)
   ensures randomCursor(x,p)
   ensures randomStep(q,r,p)
   ensures advances(randomExtent(q),r.isSome,randomExtent(p))
-  ensures r.isNone ==> randomDone(p)
-  ensures randomDone(q) ==> r.isNone
+  ensures r.isNone ==> (forall v: Option[Int], s: Int ::
+    {randomStep(p,v,s)} randomStep(p,v,s) ==> v.isNone)
   decreases
 { r, p := randomNextBody(x,q) }
 

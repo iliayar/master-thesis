@@ -7,14 +7,14 @@ public interface Iterable<E> {
 public abstract class Iterator<T> <: Iterable<T> {
     @Ghost type Q
     @Predicate func cursor(q: Q)
-    @Pure static func done(q: Q): Bool
     @Pure static func step(q: Q, r: Option<T>, p: Q): Bool
 
     // The base-typed call needs the same token; it makes no progress promise.
     @Given[q: Q]
     @Requires[cursor(q)]
     @Ensures[exists p: Q :: cursor(p) && step(q, result, p)
-        && (result == None ==> done(p)) && (done(q) ==> result == None)]
+        && (result = None ==>
+            (forall x: T, s: Q :: !step(p, Some(x), s)))]
     public func next(): Option<T>
 
     @Frozen
@@ -50,7 +50,7 @@ public interface ClassifiedCursor<T> {
     @Ghost type Q
     @Predicate func cursor(q: Q)
 
-    @Pure static func done(q: Q): Bool
+    // The same transition relation governs both views of the cursor.
     @Pure static func step(q: Q, r: Option<T>, p: Q): Bool
 
     @Pure
@@ -69,14 +69,14 @@ public interface ClassifiedCursor<T> {
     @Given[q: Q]
     @Requires[cursor(q)]
     @Ensures[exists p: Q :: cursor(p) && step(q, result, p)
-        && advances(extent(q), result != None, extent(p))
-        && (result == None ==> done(p)) && (done(q) ==> result == None)]
+        && advances(extent(q), !(result = None), extent(p))
+        && (result = None ==> (forall x: T, s: Q :: !step(p, Some(x), s)))]
     @Decreases
     func next(): Option<T>
 }
 
-// Both classes bind Iterator's and ClassifiedCursor's Q, cursor, done and
-// step to the same definitions. Thus a base upcast does not change ownership.
+// Both classes bind Iterator's and ClassifiedCursor's Q, cursor and step
+// to the same definitions. Thus a base upcast does not change ownership.
 public class RandomNumbers <: Iterator<UInt32> & ClassifiedCursor<UInt32> {
     private var seed: UInt32
 
@@ -84,7 +84,7 @@ public class RandomNumbers <: Iterator<UInt32> & ClassifiedCursor<UInt32> {
     @Predicate func cursor(s: Q) { acc(this.seed) && this.seed == s }
 
     @Pure static func extent(s: Q): Extent { Infinite }
-    @Pure static func done(s: Q): Bool { false }
+
     @Pure static func advance(s: Q): UInt32 {
         UInt32((1664525 * Int(s) + 1013904223) % 4294967296)
     }
@@ -121,7 +121,7 @@ public class Forward<T, C> <: Iterator<T> & ClassifiedCursor<T>
     // C is bound to the same implementation model throughout this instance.
     @Ghost type Q = C.Q
     @Pure static func extent(q: Q): Extent { C.extent(q) }
-    @Pure static func done(q: Q): Bool { C.done(q) }
+
     @Pure static func step(q: Q, r: Option<T>, p: Q): Bool {
         C.step(q, r, p)
     }
@@ -143,8 +143,8 @@ public class Forward<T, C> <: Iterator<T> & ClassifiedCursor<T>
     @Given[q: Q]
     @Requires[cursor(q)]
     @Ensures[exists p: Q :: cursor(p) && step(q, result, p)
-        && advances(extent(q), result != None, extent(p))
-        && (result == None ==> done(p)) && (done(q) ==> result == None)]
+        && advances(extent(q), !(result = None), extent(p))
+        && (result = None ==> (forall x: T, s: Q :: !step(p, Some(x), s)))]
     @Decreases
     public func next(): Option<T> { return inner.next() }
 }

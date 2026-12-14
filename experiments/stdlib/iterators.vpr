@@ -9,7 +9,6 @@ function record(xs: Seq[Element], r: Opt): Seq[Element]
 // CJ:15-32 Interface premises for an unknown implementation, NOT a proof of one.
 domain State {}
 predicate cursor(it: Ref, q: State)
-function done(q: State): Bool
 function step(q: State, r: Opt, p: State): Bool
 function produced(q: State): Seq[Element]
 function leadsto(a: State, b: State): Bool
@@ -17,7 +16,8 @@ function leadsto(a: State, b: State): Bool
 method next(it: Ref, q: State) returns (r: Opt, p: State)
   requires cursor(it,q)
   ensures cursor(it,p) && step(q,r,p)
-  ensures (r.isNone ==> done(p)) && (done(q) ==> r.isNone)
+  // CJ:28 No Some transition from p. Trigger on the next poll's actual step.
+  ensures r.isNone ==> (forall v: Opt, s: State :: {step(p,v,s)} step(p,v,s) ==> v.isNone)
   ensures produced(p) == record(produced(q),r)
   ensures leadsto(q,p)
   ensures forall a: State :: {leadsto(a,q)} leadsto(a,q) ==> leadsto(a,p)
@@ -76,9 +76,8 @@ field end: Int
 field myPosition: Int
 adt Split { At(past: Seq[Element], rest: Seq[Element]) }
 function whole(q: Split): Seq[Element] { q.past ++ q.rest }
-function arrayDone(q: Split): Bool { |q.rest| == 0 }
 function arrayStep(q: Split, r: Opt, p: Split): Bool {
-  arrayDone(q) ? r == None() && p == q :
+  |q.rest| == 0 ? r == None() && p == q :
     r == Some(q.rest[0]) && p == At(q.past ++ Seq(q.rest[0]), q.rest[1..])
 }
 function arrayLeadsto(a: Split, b: Split): Bool {
@@ -100,7 +99,7 @@ method history(q: Split, r: Opt, p: Split)
     arrayLeadsto(a,q) ==> arrayLeadsto(a,p))
   decreases
 {
-  if (!arrayDone(q)) {
+  if (|q.rest| > 0) {
     assert q.rest == Seq(q.rest[0]) ++ q.rest[1..]
   }
 }
@@ -125,7 +124,7 @@ method makeArrayIterator(data: View, xs: Seq[Element]) returns (it: Ref)
 method arrayNext(it: Ref, q: Split) returns (r: Opt, p: Split)
   requires arrayCursor(it,q)
   ensures arrayCursor(it,p) && arrayStep(q,r,p)
-  ensures (r.isNone ==> arrayDone(p)) && (arrayDone(q) ==> r.isNone)
+  ensures r.isNone ==> (forall v: Opt, s: Split :: {arrayStep(p,v,s)} arrayStep(p,v,s) ==> v.isNone)
   ensures p.past == record(q.past,r)
   ensures arrayLeadsto(q,p)
   ensures forall a: Split :: {arrayLeadsto(a,q)} arrayLeadsto(a,q) ==> arrayLeadsto(a,p)
