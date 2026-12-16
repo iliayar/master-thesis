@@ -332,7 +332,7 @@ func clientB(x: X) {
             <tr><td><code>Bool</code>, class type, closure type</td><td><code>Bool</code>, <code>Ref</code>, <code>Ref</code>, respectively. Class/closure values carry the generated non-null constraint <code>r != null</code>.</td></tr>
             <tr><td>Struct \(S(\bar f:\bar T)\) or tuple</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\).</td></tr>
             <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\).</td></tr>
-            <tr><td>Heap slot \(r.p\)</td><td>\(\texttt{field }F_p:\llbracket T\rrbracket\) per resolved field path. Split inline structs recursively; stop at references. Aliases use the same fields.</td></tr>
+            <tr><td>Instance field \(p:T\) declared in class \(C\)</td><td>For each leaf path \(\ell\) rooted at \(p\), emit \(\texttt{field }F_\ell:\llbracket T_\ell\rrbracket\), where \(F_\ell\) identifies \(C\) and the path, and \(T_\ell\) is the leaf type. Split inline structs recursively; stop at references.</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
