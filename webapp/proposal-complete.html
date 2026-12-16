@@ -313,6 +313,7 @@ func clientB(x: X) {
         <h2>Translation from annotated Cangjie to FormalCangjie</h2>
         <p><span class="discussion-label">Discussed</span> <strong>Preserve annotations through compilation.</strong> The frontend recognizes verification annotations and retains their contents and targets through macro expansion, semantic analysis and desugaring. An ordinary macro that returns only its executable input loses that information. The frontend resolves and type-checks annotations; it does not prove them. Compiling the program does not run Viper.</p>
         <p><strong>Resolve the executable program independently.</strong> Ghost declarations must not affect name lookup, overload selection or type inference in executable code. FormalCangjie makes the selected operations, generic arguments, implicit conversions and evaluation order explicit. Specifications can refer to these resolved declarations and values.</p>
+        <p><strong>Normalize evaluation here.</strong> Split effectful calls and potentially failing operations into explicit statements, with receiver and arguments evaluated once into stable temporaries in source order. Keep short-circuit branches and repeated guard evaluations in their original control-flow paths. For example, <code>t = f(g(x))</code> becomes <code>u = g(x); t = f(u)</code>. Attach each call’s proof evidence to that call, not to the temporary.</p>
         <p><strong>Attach each annotation to its target.</strong> Carry it to the corresponding declaration, loop, call, type occurrence or return point. Reject an unbound, ambiguous or lost annotation. Resolve each closure contract path against the typed declaration. Reject unknown roots, invalid steps, out-of-range indices, paths ending at non-function types and duplicate entries for one occurrence.</p>
         <p><strong>Example:</strong> In <a href="#closure-conversion"><code>twice</code></a>, both calls in <code>f(f(x))</code> resolve to the same callable. Evidence for the inner call belongs to <code>f.call(x)</code>, not the outer invocation. A declaration ID alone cannot distinguish them.</p>
         <h3 id="extraction">What erasure must recover</h3>
@@ -322,35 +323,35 @@ func clientB(x: X) {
         </section>
         <section id="viper">
         <h2>Translation from FormalCangjie to Viper</h2>
-        <p>\(\llbracket\cdot\rrbracket\) translates a type, assertion or statement. \(E(e,t)\) evaluates \(e\) once into \(t\). Schemas use fresh temporaries; barred lists expand in source order. No applicable rule ⇒ unverified.</p>
+        <p>\(\llbracket s\rrbracket=t\) means “translate FormalCangjie \(s\) into Viper \(t\)”; table rows use the same convention. Operands are already evaluated values; \(e\) denotes a remaining pure expression. Names stay unchanged unless marked, e.g. \(B_{\mathrm V}\) is the generated Viper constructor. Barred lists expand in declaration order. No applicable rule ⇒ unverified.</p>
         <h3 id="heap"><mark class="discussion-label">To discuss</mark> Values and storage</h3>
         <table class="translation-table">
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td><code>Bool</code>, class instance, closure object</td><td><code>Bool</code>, <code>Ref</code>, <code>Ref</code> respectively. Non-null reference: <code>r != null</code>.</td></tr>
             <tr><td>Struct \(S(\bar f:\bar T)\) or tuple</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\). Projection: \(s.f\). Copy: \(t:=s\), including <code>Ref</code> components.</td></tr>
-            <tr><td>Enum \(A\mid B(v:T)\)</td><td>\(\texttt{adt }E\{A()\;B(v:\llbracket T\rrbracket)\}\). \(B(t)\leadsto B(t)\).</td></tr>
-            <tr><td>\(\texttt{match }e\{B(x)\Rightarrow s;\;A\Rightarrow u\}\)</td><td>\(E(e,t);\;\texttt{if }(t.\texttt{isB})\{x:=t.v;\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\). Arms in source order; unmatched → <code>assert false</code>.</td></tr>
-            <tr><td>Unshared local \(s.f=e\)</td><td>\(E(e,t);\;s:=\mathsf{MkS}(s.f_1,\ldots,t,\ldots,s.f_n)\). Rebuild from leaf to root.</td></tr>
+            <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\). \(\llbracket B(a)\rrbracket=B_{\mathrm V}(\llbracket a\rrbracket)\).</td></tr>
+            <tr><td>\(\texttt{match }a\{B(x)\Rightarrow s;\;A\Rightarrow u\}\)</td><td>\(\texttt{if }(a.\texttt{isB}_{\mathrm V})\{x:=a.v;\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\). Arms in source order; unmatched → <code>assert false</code>.</td></tr>
+            <tr><td>Unshared local \(s.f=e\)</td><td>\(t:=\llbracket e\rrbracket;\;s:=\mathsf{MkS}(s.f_1,\ldots,t,\ldots,s.f_n)\). Rebuild from leaf to root.</td></tr>
             <tr><td>Heap slot \(r.p\)</td><td>\(\texttt{field }F_p:\llbracket T\rrbracket\) per resolved field path. Split inline structs recursively; stop at references. Aliases use the same fields.</td></tr>
             <tr><td>\(\mathsf{acc}(r.p,q)\)</td><td>\(\displaystyle\mathop{\ast}_{\ell\in\mathsf{leaves}(p)}\mathsf{acc}(r.F_\ell,q)\). No separate parent field. Omitted \(q=1\); \(\ast\) is Viper <code>&amp;&amp;</code>.</td></tr>
             <tr><td>\(\mathsf{load}(r.p)\) / \(\mathsf{store}(r.p,t)\)</td><td>Leaf: \(r.F_p\) / \(r.F_p:=t\). Struct: \(\mathsf{MkS}((\mathsf{load}(r.p.f_i))_i)\) / \((\mathsf{store}(r.p.f_i,t.f_i))_i\). Read: \(q&gt;0\); write: \(q=1\).</td></tr>
-            <tr><td>\(r.p=e\)</td><td>Save destination once; \(E(e,t);\;\mathsf{store}(r.p,t)\). Overloaded indexing → resolved getter/setter <a href="#call-order">calls</a>, not a fresh heap slot.</td></tr>
-            <tr><td>Construction \(C(\bar a)\)</td><td>\(E(\bar a,\bar t);\;r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar t)\). Initializer receives full field permissions; initialize before reading.</td></tr>
+            <tr><td>\(r.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;\mathsf{store}(r.p,t)\). Destination already saved by normalization. Overloaded indexing uses resolved getter/setter <a href="#call-order">calls</a>, not a fresh heap slot.</td></tr>
+            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). Initializer receives full field permissions; initialize before reading.</td></tr>
           </tbody>
         </table>
         <h4 id="mut-receiver"><span class="discussion-label">Discussed</span> Exclusive struct receiver</h4>
         <div>\[
           \begin{aligned}
-          \texttt{mut }m(\bar a):R
-          &amp;\leadsto \texttt{method }S_m(\mathit{self}:S,\bar a)\\
+          \llbracket\texttt{mut }m(\bar a):R\rrbracket
+          &amp;= \texttt{method }S_m(\mathit{self}:S,\bar a)\\
           &amp;\qquad\texttt{returns }(\mathit{next}:S,r:\llbracket R\rrbracket)\\
           \mathit{current}&amp;:=\mathit{self}\quad\text{on entry}\\
-          \texttt{this}&amp;\mapsto
+          \llbracket\texttt{this}\rrbracket&amp;=
             \begin{cases}\mathit{self}&amp;\text{precondition}\\
             \mathit{current}&amp;\text{body}\\
             \mathit{next}&amp;\text{postcondition}\end{cases}\\
-          \texttt{old(this)}&amp;\mapsto\mathit{self}\\
+          \llbracket\texttt{old(this)}\rrbracket&amp;=\mathit{self}\\
           \mathit{next}&amp;:=\mathit{current}\quad\text{on normal exit}
           \end{aligned}
         \]</div>
@@ -360,10 +361,9 @@ func clientB(x: X) {
         \]</div>
         <div>\[
           \begin{aligned}
-          E(r.p.m(\bar a),v)\leadsto{}&amp;E(r,x);\;E(\bar a,\bar t);\\
-          &amp;z:=\mathsf{load}(x.p);\\
+          \llbracket v=x.p.m(\bar a)\rrbracket={}&amp;z:=\mathsf{load}(x.p);\\
           &amp;\texttt{fold }\mathsf{reserved}_p(x);\\
-          &amp;z,v:=S_m(z,\bar t);\\
+          &amp;z,v:=S_m(z,\bar a);\\
           &amp;\texttt{unfold }\mathsf{reserved}_p(x);\\
           &amp;\mathsf{store}(x.p,z)
           \end{aligned}
@@ -417,58 +417,64 @@ method client(x: Ref)
         \]</div>
         <div>\[
           \begin{aligned}
-          \text{input }x:T&amp;\leadsto\texttt{requires }\mathsf{fits}_T(x)\\
-          \text{output }r:T&amp;\leadsto\texttt{ensures }\mathsf{fits}_T(r)\\
-          \mathsf{checked}_T(t)&amp;\leadsto\texttt{assert }\mathsf{fits}_T(t);\;v:=t\\
-          \mathsf{wrapping}_T(t)&amp;\leadsto v:=L+((t-L)\bmod M)\\
-          -a,\;a+b,\;a-b,\;ab&amp;\leadsto\mathsf{policy}_T(\text{mathematical result})\\
-          \mathsf{cast}_T(a)&amp;\leadsto\mathsf{policy}_T(a)
+          \llbracket x:T\rrbracket_{\mathsf{input}}&amp;=\texttt{requires }\mathsf{fits}_T(x)\\
+          \llbracket r:T\rrbracket_{\mathsf{output}}&amp;=\texttt{ensures }\mathsf{fits}_T(r)\\
+          \mathsf{checked}_T(v,t)&amp;=\texttt{assert }\mathsf{fits}_T(t);\;v:=t\\
+          \mathsf{wrapping}_T(v,t)&amp;=v:=L+((t-L)\bmod M)\\
+          \llbracket v=\mathrm{op}_T(\bar a)\rrbracket
+            &amp;=\mathsf{policy}_T(v,\mathrm{op}_{\mathbb Z}(\bar a))\\
+          \llbracket v=\mathsf{cast}_T(a)\rrbracket
+            &amp;=\mathsf{policy}_T(v,a)
           \end{aligned}
         \]</div>
         <div>\[
           \begin{aligned}
-          a/b,\;a\bmod b\leadsto{}&amp;\texttt{assert }b\ne0;\\
-          &amp;d:=\left\lfloor\frac{|a|}{|b|}\right\rfloor;\\
-          &amp;q:=\begin{cases}-d&amp;(a\lt0)\ne(b\lt0)\\d&amp;\text{otherwise}\end{cases}\\
-          /&amp;\leadsto\mathsf{policy}_T(q)\\
-          \%&amp;\leadsto v:=a-qb
+          d(a,b)&amp;=\left\lfloor\frac{|a|}{|b|}\right\rfloor\quad(b\ne0)\\
+          q(a,b)&amp;=\begin{cases}-d(a,b)&amp;(a\lt0)\ne(b\lt0)\\d(a,b)&amp;\text{otherwise}\end{cases}\\
+          \llbracket v=a/b\rrbracket
+            &amp;=\texttt{assert }b\ne0;\;\mathsf{policy}_T(v,q(a,b))\\
+          \llbracket v=a\bmod b\rrbracket
+            &amp;=\texttt{assert }b\ne0;\;v:=a-q(a,b)b
           \end{aligned}
         \]</div>
-        <p>Comparisons use converted integer operands. Assertion arithmetic is over \(\mathbb Z\), without implicit narrowing.</p>
+        <p>\(\mathsf{policy}_T\) selects \(\mathsf{checked}_T\) or \(\mathsf{wrapping}_T\) for the resolved operation; \(\mathrm{op}\in\{-,+,\times\}\), including unary minus. Comparisons use converted integer operands. Assertion arithmetic is over \(\mathbb Z\), without implicit narrowing.</p>
         <h3 id="call-order"><mark class="discussion-label">To discuss</mark> Control flow and calls</h3>
         <div>\[
           \begin{aligned}
-          E(x,t)&amp;\leadsto t:=x\quad\text{(local or literal)}\\
-          E(r.p,t)&amp;\leadsto E(r,x);\;t:=\mathsf{load}(x.p)\\
-          E(a\mathbin{\mathrm{op}}b,t)&amp;\leadsto E(a,u);\;E(b,v);\;\mathsf{emit}_{\mathrm{op}}(u,v,t)\\
-          E(a\mathbin{\texttt{\&amp;\&amp;}}b,t)&amp;\leadsto E(a,t);\;\texttt{if }(t)\{E(b,t)\}\\
-          E(a\mathbin{\texttt{||}}b,t)&amp;\leadsto E(a,t);\;\texttt{if }(\neg t)\{E(b,t)\}\\
+          \llbracket x\rrbracket&amp;=x\quad\text{(local or literal)}\\
+          \llbracket r.p\rrbracket&amp;=\mathsf{load}(r.p)\\
+          \llbracket a\mathbin{\mathrm{op}}b\rrbracket
+            &amp;=\llbracket a\rrbracket\mathbin{\mathrm{op}}\llbracket b\rrbracket
+              \quad\text{(pure, total operation)}\\
           \llbracket s;u\rrbracket&amp;=\llbracket s\rrbracket;\llbracket u\rrbracket\\
-          \llbracket\texttt{var }x:T=e\rrbracket&amp;=\texttt{var }x:\llbracket T\rrbracket;\;E(e,x)\\
-          \llbracket x=e\rrbracket&amp;=E(e,t);\;x:=t\\
-          \llbracket\texttt{throw }e\rrbracket&amp;=E(e,t);\;\texttt{assert false}\\
-          \llbracket\texttt{return }e\rrbracket&amp;=E(e,r);\;\text{emit witnesses};\;\texttt{goto exit}
+          \llbracket\texttt{var }x:T=e\rrbracket
+            &amp;=\texttt{var }x:\llbracket T\rrbracket;\;x:=\llbracket e\rrbracket\\
+          \llbracket x=e\rrbracket&amp;=x:=\llbracket e\rrbracket\\
+          \llbracket\texttt{throw }a\rrbracket&amp;=\texttt{assert false}\\
+          \llbracket\texttt{return }e\rrbracket
+            &amp;=r:=\llbracket e\rrbracket;\;\text{emit witnesses};\;\texttt{goto exit}
           \end{aligned}
         \]</div>
         <div>\[
           \begin{aligned}
-          \llbracket\texttt{if }e\{s\}\;\texttt{else }\{u\}\rrbracket
-          &amp;=E(e,b);\\
-          &amp;\quad\texttt{if }(b)\{\llbracket s\rrbracket\}
+          \llbracket\texttt{if }b\{s\}\;\texttt{else }\{u\}\rrbracket
+          &amp;=\texttt{if }(b)\{\llbracket s\rrbracket\}
               \;\texttt{else }\{\llbracket u\rrbracket\}\\[.5em]
-          \llbracket\texttt{while }e\{\texttt{@Invariant(}I\texttt{)};\;s\}\rrbracket
-          &amp;=E(e,b);\\
+          \llbracket\mathsf{while}(c,b,I,s)\rrbracket
+          &amp;=\llbracket c\rrbracket;\\
           &amp;\quad\texttt{while }(b)\\
           &amp;\qquad\texttt{invariant }b\Rightarrow\llbracket I\rrbracket\\
-          &amp;\quad\{\llbracket s\rrbracket;\;E(e,b)\}
+          &amp;\quad\{\llbracket s\rrbracket;\;\llbracket c\rrbracket\}
           \end{aligned}
         \]</div>
-        <p><code>continue</code> → next guard evaluation; <code>break</code> → loop exit. \(I\) binds only outer variables. On a false guard, \(I\) supplies no exit facts.</p>
+        <p>\(c\) is the normalized guard-evaluation block; \(b\) is its result. <code>continue</code> → \(c\); <code>break</code> → loop exit. \(I\) binds only outer variables and supplies no facts on a false guard.</p>
         <div>\[
           \begin{gathered}
+          \left[\!\left[\begin{gathered}
           \texttt{@Requires[}P\texttt{] @Ensures[}Q\texttt{]}\\
-          \texttt{func }f(\bar a:\bar T):R\{s\}\\
-          \Downarrow\\
+          \texttt{func }f(\bar a:\bar T):R\{s\}
+          \end{gathered}\right]\!\right]\\
+          =\\
           \begin{aligned}
           &amp;\texttt{method }f(\bar a:\llbracket\bar T\rrbracket)
             \;\texttt{returns }(r:\llbracket R\rrbracket)\\
@@ -480,11 +486,11 @@ method client(x: Ref)
         \]</div>
         <div>\[
           \begin{aligned}
-          E(f(\bar a),t)&amp;\leadsto E(\bar a,\bar u);\;t:=f(\bar u)\\
-          E(e.m(\bar a),t)&amp;\leadsto E(e,x);\;E(\bar a,\bar u);\;t:=m(x,\bar u)\\
-          E(f(g(x)),t)&amp;\leadsto E(x,u);\;v:=g(u);\;t:=f(v)\\
-          \texttt{@Decreases}&amp;\leadsto\texttt{decreases}\\
-          \texttt{@Decreases[}d\texttt{]}&amp;\leadsto\texttt{decreases }\llbracket d\rrbracket
+          \llbracket t=f(\bar a)\rrbracket&amp;=t:=f(\bar a)\\
+          \llbracket t=x.m(\bar a)\rrbracket&amp;=t:=m(x,\bar a)\\
+          \llbracket\texttt{@Decreases}\rrbracket&amp;=\texttt{decreases}\\
+          \llbracket\texttt{@Decreases[}d\texttt{]}\rrbracket
+            &amp;=\texttt{decreases }\llbracket d\rrbracket
           \end{aligned}
         \]</div>
         <p>Implicit return → same exit. Required termination → check all reachable loops, calls and recursive cycles, including dispatch. No termination requirement → partial correctness.</p>
@@ -507,20 +513,22 @@ method client(x: Ref)
         <h4 id="ghost-outputs">Ghost inputs and outputs</h4>
         <div>\[
           \begin{gathered}
+          \left[\!\left[\begin{gathered}
           \texttt{@Given[}q:Q\texttt{] @Ensures[}\exists k:K.\,P(\mathit{result},q,k)\texttt{]}\\
-          \texttt{func }f(a:A):R\\
-          \Downarrow\\
+          \texttt{func }f(a:A):R
+          \end{gathered}\right]\!\right]\\
+          =\\
           \texttt{method }f(a:A,q:Q)\;\texttt{returns }(r:R,k:K)\\
           \texttt{ensures }\llbracket P(r,q,k)\rrbracket
           \end{gathered}
         \]</div>
         <div>\[
           \begin{aligned}
-          \texttt{return }e\text{ with witness }w
-            &amp;\leadsto E(e,r);\;k:=\llbracket w\rrbracket;\;\texttt{goto exit}\\
-          E(\texttt{@CallProof[given }q=g;\;\texttt{bind }k\texttt{ as }h\texttt{](}f(e)\texttt{)},t)
-            &amp;\leadsto E(e,u);\\
-            &amp;\qquad q_0:=\llbracket g\rrbracket;\;t,h:=f(u,q_0)
+          \llbracket\texttt{return }e\text{ with witness }w\rrbracket
+            &amp;=r:=\llbracket e\rrbracket;\;k:=\llbracket w\rrbracket;\;\texttt{goto exit}\\
+          \llbracket t=\texttt{@CallProof[given }q=g;\;\texttt{bind }k\texttt{ as }h\texttt{](}f(a)\texttt{)}\rrbracket
+            &amp;=q_0:=\llbracket g\rrbracket;\\
+            &amp;\qquad t,h:=f(a,q_0)
           \end{aligned}
         \]</div>
         <p>Expand one slot per binder in declaration order. Omitted binding → fresh unused output. Skipped call → no witness. Never lift <code>exists</code> through <code>forall</code> or a guard.</p>
@@ -542,7 +550,7 @@ method client(x: Ref)
             <tr><td>Override / inherited body</td><td>One check per inherited contract. Inside a base body, lower open calls through the base contract. \(x\ge0\not\vdash x&gt;0\): reject a strengthened precondition.</td></tr>
             <tr><td>Type parameter \(T&lt;:I\), \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
             <tr><td>Value \(a:\texttt{Callable}\), \(a.\mathsf{Context}\)</td><td><a href="#conditional-callback">Two-target case</a>: \(A\mapsto(c:\texttt{Ref},\texttt{true})\), \(B\mapsto(\texttt{null},\texttt{false})\). Use the receiver’s fixed tag in <code>callPre(a,c,isA)</code>, <code>invoke(a,c,isA)</code> and <code>callPost(a,c,isA)</code>. No general receiver-dependent encoding yet.</td></tr>
-            <tr><td>Closure \(f:I\)</td><td>\(f(\bar a)\leadsto I_{\mathsf{call}}(f,\bar a,\bar q)\). Check the generated class against \(I\) for its actual captures. Conformance contributes no call permissions.</td></tr>
+            <tr><td>Closure \(f:I\)</td><td>\(\llbracket t=f(\bar a)\rrbracket=t:=I_{\mathsf{call}}(f,\bar a,\bar q)\). Check the generated class against \(I\) for its actual captures. Conformance contributes no call permissions.</td></tr>
             <tr><td>Opaque <code>predicate Inv(x: Ref)</code></td><td>Constructor: <code>fold Inv(x)</code> on return; <code>ensures Inv(x)</code>. Public instance method: additionally <code>requires Inv(x)</code>; <code>unfold Inv(x)</code> on entry. Private helper: explicit contract only.</td></tr>
           </tbody>
         </table>
