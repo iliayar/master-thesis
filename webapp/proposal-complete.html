@@ -324,8 +324,37 @@ func clientB(x: X) {
             <p><strong>Without:</strong> treating a struct copy as either an alias or a deep copy gets one of its fields wrong. <strong>With:</strong> copying <code>(tag, ref)</code> copies the tag and the reference, not the referenced object.</p>
         <p id="mut-receiver"><span class="discussion-label">Discussed</span> <strong>Exclusive access for <code>mut</code> calls on structs.</strong> The caller must prove exclusive access to the receiver’s storage for the entire call. Only the receiver and accesses derived from it may read or write that storage. Other paths, including through callbacks, must not access any overlapping part. An alias may exist; using it to access the borrowed storage is what matters. This rule does not grant exclusive access to objects referenced by the struct.</p>
         <p>For <code>x.y.z.foo()</code>, where <code>y</code> and <code>z</code> are struct fields, reserve <code>x.y.z</code> while <code>foo</code> runs. Replacing <code>x.y</code> through another path would overwrite the receiver and is forbidden. Updating a disjoint sibling such as <code>x.y.tag</code> is allowed with the usual permissions.</p>
-        <p><strong>Viper translation.</strong> Evaluate the receiver location once, preserving source evaluation order. Keep full permission to that location out of the resources available through other arguments and callbacks. Pass the struct value to the method and return its updated value alongside the ordinary result. On normal return, write back only the receiver at the saved location, preserving any changes to siblings. If exclusivity cannot be proved, the call is not verified.</p>
-        <p><strong>Why require a proof?</strong> Cangjie 1.2.1 (<code>cjnative</code>, x86-64 Linux) accepted <code>o.c.update(o)</code> where each of 100 iterations incremented the same initially zero field via <code>this.n += 1</code> and <code>o.c.n += 2</code>. The final value was 300 at <code>-O0</code> but 200 at <code>-O2</code>. Removing only the receiver’s LLVM <code>noalias</code> attribute restored 300 at <code>-O2</code>. Exclusivity is a restriction of the verified subset, not a guarantee inferred from compiler acceptance.</p>
+        <p><strong>Reserve the storage, pass the value.</strong> Evaluate the receiver location once in source order. Before the call, read its value and fold the full permissions for its storage into a translator-owned Viper predicate. Keep that predicate in the caller, outside the agent’s proof steps and the callee’s contract. The callee receives a struct value and returns its updated value alongside any ordinary result. On normal return, unfold the predicate and write back only the receiver.</p>
+        <p>For example, let <code>y</code> contain <code>z</code> and <code>tag</code>, and let <code>z</code> contain one Boolean <code>flag</code>. Use the same heap fields for every path to these locations. Reading the whole of <code>y</code> needs read permission to both fields; replacing it needs full permission to both. There is no separate permission for the parent that could bypass the reservation.</p>
+        <pre id="mut-receiver-viper"><code>adt Z { MkZ(flag: Bool) }
+field yZFlag: Bool
+field yTag: Int
+
+predicate reservedZ(x: Ref) { acc(x.yZFlag) }
+
+method flip(self: Z, owner: Ref) returns (updated: Z)
+    requires acc(owner.yTag)
+    ensures acc(owner.yTag) &amp;&amp; owner.yTag == 7
+    ensures updated.flag == !self.flag
+{
+    owner.yTag := 7
+    updated := MkZ(!self.flag)
+}
+
+method client(x: Ref)
+    requires acc(x.yZFlag) &amp;&amp; acc(x.yTag)
+    ensures acc(x.yZFlag) &amp;&amp; x.yZFlag == !old(x.yZFlag)
+    ensures acc(x.yTag) &amp;&amp; x.yTag == 7
+{
+    // x.y.z.flip(x)
+    var z: Z := MkZ(x.yZFlag)
+    fold reservedZ(x)
+    z := flip(z, x)
+    unfold reservedZ(x)
+    x.yZFlag := z.flag
+}</code></pre>
+        <p><strong>Where a conflicting access fails.</strong> If <code>flip</code> reads <code>owner.yZFlag</code>, Viper rejects its body for missing permission. If its contract requests even <code>acc(owner.yZFlag, 1/2)</code>, Viper rejects the call: <code>owner</code> is <code>x</code> and the caller has reserved the entire field. A callback faces the same check. If another reader already holds a share, the initial <code>fold</code> fails. Checking <code>assert acc(x.yZFlag)</code> alone would not work: it would leave the permission available to pass to <code>flip</code>.</p>
+        <p><strong>Compiler assumption.</strong> Cangjie’s semantic rules appear to need an exclusivity requirement for <code>mut</code> receivers. The compiler already relies on it, but its semantic checks do not enforce it in this example. Cangjie 1.2.1 (<code>cjnative</code>, x86-64 Linux) accepted <code>o.c.update(o)</code> where each of 100 iterations incremented the same initially zero field via <code>this.n += 1</code> and <code>o.c.n += 2</code>. The final value was 300 at <code>-O0</code> but 200 at <code>-O2</code>. Removing only the receiver’s LLVM <code>noalias</code> attribute restored 300 at <code>-O2</code>. Whether this is a missing language restriction or a compiler bug, the verified subset requires proof of exclusivity.</p>
             <p><strong>Without machine arithmetic:</strong> treating a cast as the identity on mathematical integers can select the wrong branch. <strong>With:</strong> for a checked conversion prove the value fits its destination. For a wrapping conversion to <code>w</code> bits take the nonnegative residue modulo <code>2^w</code>, subtracting <code>2^w</code> if the destination is signed and the sign bit is set. Use the resulting value and signedness in comparisons.</p>
         <h3 id="ghost-lowering"><mark class="discussion-label">To discuss</mark> Add — ghost declarations</h3>
         <p>Lower a ghost enum to a Viper ADT, a <code>@Pure</code> observation to a checked, terminating Viper <code>function</code>, and an ownership assertion to a <code>predicate</code>. Lower a <code>@Lemma</code> to a Viper <code>method</code> with a checked body and termination condition; erase its call from executable code. A general <code>@Ghost</code> procedure is not a logical function or a lemma. Ghost parameters do not enter the executable signature. For <code>ensures exists r :: P(r)</code>, a ghost output may witness <code>r</code>; the body must prove the whole postcondition.</p>
