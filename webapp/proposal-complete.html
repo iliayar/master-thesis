@@ -319,13 +319,42 @@ func clientB(x: X) {
         </section>
         <section id="viper">
         <h2>Translation from FormalCangjie to Viper</h2>
-        <h3 id="heap"><mark class="discussion-label">To discuss</mark> Change — value and heap semantics</h3>
-        <p>Copy struct and enum values; preserve identities of referenced objects. An enum match tests the constructor and binds its stored payload. Neither matching nor copying a reference grants permission to its fields. Lower field reads and writes with their required permissions; apply the source arithmetic policy to executable operations.</p>
-            <p><strong>Without:</strong> treating a struct copy as either an alias or a deep copy gets one of its fields wrong. <strong>With:</strong> copying <code>(tag, ref)</code> copies the tag and the reference, not the referenced object.</p>
-        <p id="mut-receiver"><span class="discussion-label">Discussed</span> <strong>Exclusive access for <code>mut</code> calls on structs.</strong> The caller must prove exclusive access to the receiver’s storage for the entire call. Only the receiver and accesses derived from it may read or write that storage. Other paths, including through callbacks, must not access any overlapping part. An alias may exist; using it to access the borrowed storage is what matters. This rule does not grant exclusive access to objects referenced by the struct.</p>
-        <p>For <code>x.y.z.foo()</code>, where <code>y</code> and <code>z</code> are struct fields, reserve <code>x.y.z</code> while <code>foo</code> runs. Replacing <code>x.y</code> through another path would overwrite the receiver and is forbidden. Updating a disjoint sibling such as <code>x.y.tag</code> is allowed with the usual permissions.</p>
-        <p><strong>Reserve the storage, pass the value.</strong> Evaluate the receiver location once in source order. Before the call, read its value and fold the full permissions for its storage into a translator-owned Viper predicate. Keep that predicate in the caller, outside the agent’s proof steps and the callee’s contract. The callee receives a struct value and returns its updated value alongside any ordinary result. On normal return, unfold the predicate and write back only the receiver.</p>
-        <p>For example, let <code>y</code> contain <code>z</code> and <code>tag</code>, and let <code>z</code> contain one Boolean <code>flag</code>. Use the same heap fields for every path to these locations. Reading the whole of <code>y</code> needs read permission to both fields; replacing it needs full permission to both. There is no separate permission for the parent that could bypass the reservation.</p>
+        <p><code>⟦·⟧</code> translates a type, assertion or statement. <code>E(e,t)</code> evaluates <code>e</code> once into <code>t</code>. Schemas use fresh temporaries; barred lists expand in source order. No applicable rule ⇒ unverified.</p>
+        <h3 id="heap"><mark class="discussion-label">To discuss</mark> Values and storage</h3>
+        <table>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td><code>Bool</code>, class instance, closure object</td><td><code>Bool</code>, <code>Ref</code>, <code>Ref</code> respectively. Non-null reference: <code>r != null</code>.</td></tr>
+            <tr><td>Struct <code>S(f̄:T̄)</code> or tuple</td><td><code>adt S { MkS(f̄:⟦T̄⟧) }</code>. Projection: <code>s.f</code>. Copy: <code>t := s</code>, including any <code>Ref</code> components.</td></tr>
+            <tr><td>Enum <code>A | B(v:T)</code></td><td><code>adt E { A() B(v:⟦T⟧) }</code>. Constructor <code>B(t)</code> → <code>B(t)</code>.</td></tr>
+            <tr><td><code>match e { B(x) ⇒ s; A ⇒ u }</code></td><td><code>E(e,t); if (t.isB) { x := t.v; ⟦s⟧ } else { ⟦u⟧ }</code>. Test arms in order; unmatched → <code>assert false</code>.</td></tr>
+            <tr><td>Unshared local <code>s.f = e</code></td><td><code>E(e,t); s := MkS(s.f₁, …, t, …, s.fₙ)</code>. Rebuild from leaf to root.</td></tr>
+            <tr><td>Heap slot <code>r.p</code></td><td>One <code>field F_p: ⟦T⟧</code> per resolved field path. Split inline structs recursively; stop at references. Aliases use the same fields.</td></tr>
+            <tr><td><code>acc(r.p,q)</code></td><td><code>⋀ { acc(r.F_l,q) | l ∈ leaves(p) }</code> using Viper <code>&amp;&amp;</code>. No separate parent field. Omitted <code>q</code> = full.</td></tr>
+            <tr><td><code>load(r.p)</code> / <code>store(r.p,t)</code></td><td>Leaf: <code>r.F_p</code> / <code>r.F_p := t</code>. Struct: <code>MkS(load(r.p.fᵢ)ᵢ)</code> / <code>store(r.p.fᵢ,t.fᵢ)</code> for each field. Read needs a positive share; write needs full permission.</td></tr>
+            <tr><td><code>r.p = e</code></td><td>Save destination once; <code>E(e,t); store(r.p,t)</code>. Overloaded indexing → resolved getter/setter <a href="#call-order">calls</a>, not a fresh heap slot.</td></tr>
+            <tr><td>Class construction <code>C(ā)</code></td><td><code>E(ā,t̄); r := new(F̄); C_init(r,t̄)</code>. Initializer receives full field permissions; initialize before reading.</td></tr>
+          </tbody>
+        </table>
+        <h4 id="mut-receiver"><span class="discussion-label">Discussed</span> Exclusive struct receiver</h4>
+        <pre><code>mut m(ā): R → method S_m(self: S, ā) returns (next: S, r: ⟦R⟧)
+  entry:  var current: S := self
+  this ↦ self (pre), current (body), next (post)
+  old(this) ↦ self
+  normal exit: next := current
+
+predicate reserved_p(r: Ref) { ⟦acc(r.p)⟧ }
+
+E(r.p.m(ā), v) →
+  E(r,x); E(ā,t̄)
+  z := load(x.p)
+  fold reserved_p(x)
+  z, v := S_m(z,t̄)
+  unfold reserved_p(x)
+  store(x.p,z)</code></pre>
+        <p>Omit the ordinary output for <code>Unit</code>. Unshared local: omit <code>fold</code>/<code>unfold</code>. Heap: only the translator can use <code>reserved_p</code>; no transfer to callees or callbacks. Reserve the stored reference, not its referent.</p>
+        <details>
+          <summary>Checked Viper example: <code>x.y.z.flip(x)</code> may write <code>x.y.tag</code>, not replace <code>x.y</code></summary>
         <pre id="mut-receiver-viper"><code>adt Z { MkZ(flag: Bool) }
 field yZFlag: Bool
 field yTag: Int
@@ -353,20 +382,119 @@ method client(x: Ref)
     unfold reservedZ(x)
     x.yZFlag := z.flag
 }</code></pre>
-        <p><strong>Where a conflicting access fails.</strong> If <code>flip</code> reads <code>owner.yZFlag</code>, Viper rejects its body for missing permission. If its contract requests even <code>acc(owner.yZFlag, 1/2)</code>, Viper rejects the call: <code>owner</code> is <code>x</code> and the caller has reserved the entire field. A callback faces the same check. If another reader already holds a share, the initial <code>fold</code> fails. Checking <code>assert acc(x.yZFlag)</code> alone would not work: it would leave the permission available to pass to <code>flip</code>.</p>
-        <p><strong>Compiler assumption.</strong> Cangjie’s semantic rules appear to need an exclusivity requirement for <code>mut</code> receivers. The compiler already relies on it, but its semantic checks do not enforce it in this example. Cangjie 1.2.1 (<code>cjnative</code>, x86-64 Linux) accepted <code>o.c.update(o)</code> where each of 100 iterations incremented the same initially zero field via <code>this.n += 1</code> and <code>o.c.n += 2</code>. The final value was 300 at <code>-O0</code> but 200 at <code>-O2</code>. Removing only the receiver’s LLVM <code>noalias</code> attribute restored 300 at <code>-O2</code>. Whether this is a missing language restriction or a compiler bug, the verified subset requires proof of exclusivity.</p>
-            <p><strong>Without machine arithmetic:</strong> treating a cast as the identity on mathematical integers can select the wrong branch. <strong>With:</strong> for a checked conversion prove the value fits its destination. For a wrapping conversion to <code>w</code> bits take the nonnegative residue modulo <code>2^w</code>, subtracting <code>2^w</code> if the destination is signed and the sign bit is set. Use the resulting value and signedness in comparisons.</p>
-        <h3 id="ghost-lowering"><mark class="discussion-label">To discuss</mark> Add — ghost declarations</h3>
-        <p>Lower a ghost enum to a Viper ADT, a <code>@Pure</code> observation to a checked, terminating Viper <code>function</code>, and an ownership assertion to a <code>predicate</code>. Lower a <code>@Lemma</code> to a Viper <code>method</code> with a checked body and termination condition; erase its call from executable code. A general <code>@Ghost</code> procedure is not a logical function or a lemma. Ghost parameters do not enter the executable signature. For <code>ensures exists r :: P(r)</code>, a ghost output may witness <code>r</code>; the body must prove the whole postcondition.</p>
-        <h3 id="dispatch"><span class="discussion-label">Discussed</span> Add — interface dispatch</h3>
-        <p>Before dispatch through an interface, require a checked conformance proof for every admitted target and required method, including inherited ones. Substitute the target’s fixed model into the interface contract. Starting with the interface precondition, call the verified implementation and prove the interface postcondition, including returned permissions and any successor-state witness. Separately discharge all interface laws, exception freedom and required termination. A bodyless interface method is a premise for client verification, not a proof of any implementation.</p>
-            <p><strong>Without:</strong> a body proved under <code>x > 0</code> may still violate a base contract accepting zero. <strong>With:</strong> check <code>{Pre_base} call override {Post_base}</code>, including returned permissions. The entry obligation <code>x >= 0 ⊢ x > 0</code> fails.</p>
-        <p><span class="discussion-label">Discussed</span> <strong>Abstract base classes.</strong> Apply the same conformance check to each override of an open method, including one with a concrete base implementation. Verify inherited concrete bodies against the base contracts of their open calls. A future open class follows the same rule; general inheritance remains outside the current subset.</p>
-            <p><mark class="discussion-label">To discuss</mark> <strong>Call order.</strong> Each call receives the state left by earlier evaluations in source order; results of effectful calls cannot be treated as independent.</p>
-        <h3 id="trust"><mark class="discussion-label">To discuss</mark> Change — library assumptions</h3>
-        <p>Check library bodies against their declared contracts. For every admitted primitive without a checked body, bind the user-approved contract to the resolved declaration, target and version. Foreign and intrinsic contracts are read-only to the agent: it cannot add, replace or remove one, or change its meaning by editing a model definition it depends on. A reachable call with neither an approved contract nor an independently checked implementation leaves the caller unverified. At every use, including in <code>unsafe</code> code, prove the safety and permission preconditions; rely only on the specified results, effects, preserved locations and returned permissions. Trust does not extend to the wrapper. Proof distribution remains out of scope.</p>
-            <p><strong>Without provenance:</strong> the same postcondition can be a proof or an assumption. <strong>With:</strong> record which one supports each call; a changed primitive contract invalidates any dependent guarantee it no longer implies.</p>
-        <p><mark class="discussion-label">To discuss</mark> <strong>Composition.</strong> For successive calls <code>f(); g()</code>, first prove <code>Pre_f</code> in the current state. On a normal return, prove <code>Pre_g</code> from <code>Post_f</code>, the current path condition and facts and permissions preserved across <code>f</code>. Do not add <code>Pre_g</code> to <code>f</code>’s public precondition: another caller may use <code>f</code> alone.</p>
+          <p>Reading <code>owner.yZFlag</code> fails in <code>flip</code>. Adding <code>requires acc(owner.yZFlag, 1/2)</code> fails at the call. A reader retaining a share blocks <code>fold</code>. Replacing the reservation with <code>assert acc(x.yZFlag)</code> permits the conflicting read.</p>
+        </details>
+        <details>
+          <summary>Why exclusivity? The compiler assumes <code>noalias</code> without enforcing it here.</summary>
+          <p>Cangjie 1.2.1 (cjnative, x86-64 Linux) accepts <code>o.c.update(o)</code>. From zero, 100 iterations of <code>this.n += 1; o.c.n += 2</code> give 300 at <code>-O0</code>, 200 at <code>-O2</code>, and 300 at <code>-O2</code> without the receiver’s LLVM <code>noalias</code>. Either semantic checks must enforce exclusivity or the compiler must drop that assumption.</p>
+        </details>
+        <h3 id="machine-arithmetic"><mark class="discussion-label">To discuss</mark> Machine integers</h3>
+        <pre><code>⟦Int_w⟧ = ⟦UInt_w⟧ = Int          w ∈ {32, 64}
+M = 2ʷ      L = signed ? −M/2 : 0
+fits(t) = L ≤ t &lt; L + M
+
+input x:T       → requires fits(x)
+output r:T      → ensures fits(r)
+checked_T(t)    → assert fits(t); v := t
+wrapping_T(t)   → v := L + ((t - L) % M)
+
+−a, a+b, a−b, a*b → policy_T(mathematical result)
+cast_T(a)          → policy_T(a)
+a/b, a%b           → assert b != 0
+  d := (a &lt; 0 ? -a : a) / (b &lt; 0 ? -b : b)   // Int
+  q := ((a &lt; 0) != (b &lt; 0) ? -d : d)
+  / → policy_T(q)                % → v := a - q*b
+comparison         → compare converted Int operands
+assertion          → mathematical Int; no implicit narrowing</code></pre>
+        <h3 id="call-order"><mark class="discussion-label">To discuss</mark> Control flow and calls</h3>
+        <pre><code>E(x,t)         → t := x                    // local or literal
+E(r.p,t)       → E(r,x); t := load(x.p)
+E(a op b,t)    → E(a,u); E(b,v); emit op(u,v) into t
+E(a &amp;&amp; b,t)    → E(a,t); if (t)  { E(b,t) }
+E(a || b,t)    → E(a,t); if (!t) { E(b,t) }
+⟦s; u⟧         → ⟦s⟧; ⟦u⟧
+⟦var x:T = e⟧  → var x: ⟦T⟧; E(e,x)
+⟦x = e⟧        → E(e,t); x := t
+⟦if e {s} else {u}⟧ → E(e,b); if (b) { ⟦s⟧ } else { ⟦u⟧ }
+⟦throw e⟧      → E(e,t); assert false
+⟦return e⟧     → E(e,r); emit witnesses; goto exit
+
+⟦while e { @Invariant(I); s }⟧ →
+  E(e,b)
+  while (b)
+    invariant b ==&gt; ⟦I⟧
+  { ⟦s⟧; E(e,b) }</code></pre>
+        <p><code>continue</code> → next guard evaluation; <code>break</code> → loop exit. <code>I</code> binds only outer variables. On a false guard, <code>I</code> supplies no exit facts.</p>
+        <pre><code>@Requires[P] @Ensures[Q] func f(ā): R { s } →
+  method f(ā:⟦T̄⟧) returns (r:⟦R⟧)
+    requires ⟦P⟧
+    ensures  ⟦Q⟧[result ↦ r]
+  { ⟦s⟧; label exit }
+
+E(f(ā),t)     → E(ā,ū); t := f(ū)
+E(e.m(ā),t)   → E(e,x); E(ā,ū); t := m(x,ū)
+E(f(g(x)),t)  → E(x,u); v := g(u); t := f(v)
+@Decreases    → decreases
+@Decreases[d] → decreases ⟦d⟧</code></pre>
+        <p>Implicit return → same exit. Required termination → check all reachable loops, calls and recursive cycles, including dispatch. No termination requirement → partial correctness.</p>
+        <h3 id="ghost-lowering"><mark class="discussion-label">To discuss</mark> Specifications and proof code</h3>
+        <table>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td><code>@Assert[P]</code>, <code>old(e)</code></td><td><code>assert ⟦P⟧</code>, <code>old(⟦e⟧)</code> with mutable locals replaced by their entry snapshots.</td></tr>
+            <tr><td>Logical <code>a = b</code></td><td><code>⟦a⟧ == ⟦b⟧</code>. For <code>Ref</code>: identity.</td></tr>
+            <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Executable → resolved call. Assertion → corresponding checked pure function with its precondition. No pure specification ⇒ reject.</td></tr>
+            <tr><td><code>∀x:T.P</code> / <code>∃x:T.P</code></td><td><code>forall x:⟦T⟧ :: ⟦P⟧</code> / <code>exists x:⟦T⟧ :: ⟦P⟧</code>. For machine integers guard by <code>fits(x) ==&gt;</code> / <code>fits(x) &amp;&amp;</code>.</td></tr>
+            <tr><td><code>@Predicate p(ā) { P }</code></td><td><code>predicate p(ā) { ⟦P⟧ }</code>. A use of <code>p</code> does not unfold it.</td></tr>
+            <tr><td><code>@Pure f(ā): T { e }</code></td><td><code>function f(ā): ⟦T⟧ requires ⟦P⟧ ensures ⟦Q⟧ decreases ⟦d̄⟧ { ⟦e⟧ }</code>. Read permissions in <code>P</code>; no permission transfer.</td></tr>
+            <tr><td><code>@Lemma L</code></td><td>Method rule + mandatory <code>decreases</code>; checked proof body, no state writes. Proof call → <code>L(ā)</code>.</td></tr>
+            <tr><td><code>@Proof(s)</code></td><td><code>⟦s⟧</code>. Preserve <code>fold</code>, <code>unfold</code>, <code>package</code>, <code>apply</code>, <code>--*</code>, pure branches and lemma calls. No agent <code>inhale</code> or <code>assume</code>.</td></tr>
+            <tr><td><code>@Ghost</code> enum / local / field</td><td>ADT / local / heap field on the modeled owner. Same permission rules. Erase from executable code only.</td></tr>
+            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method; ghost writes only. A call on an executable path must prove termination before its postcondition can justify the continuation. No agent calls.</td></tr>
+          </tbody>
+        </table>
+        <h4 id="ghost-outputs">Ghost inputs and outputs</h4>
+        <pre><code>@Given[q: Q] @Ensures[exists k: K :: P(result,q,k)]
+func f(a: A): R →
+  method f(a: A, q: Q) returns (r: R, k: K)
+    ensures ⟦P(r,q,k)⟧
+
+return e with witness w → E(e,r); k := ⟦w⟧; goto exit
+E(@CallProof[given q = g; bind k as h](f(e)),t) →
+  E(e,u); q₀ := ⟦g⟧; t,h := f(u,q₀)</code></pre>
+        <p>Expand one slot per binder in declaration order. Omitted binding → fresh unused output. Skipped call → no witness. Never lift <code>exists</code> through <code>forall</code> or a guard.</p>
+        <h3 id="dispatch"><span class="discussion-label">Discussed</span> Interfaces, abstract bases and closures</h3>
+        <pre><code>For each implementation C of I.m, σ = C’s fixed model:
+
+method check_C_I_m(self, ā, q̄) returns (r, k̄)
+  requires ⟦σ(Pre_I)⟧
+  ensures  ⟦σ(Post_I)⟧
+{
+  r, k̄ := C_m(self, ā, q̄)
+}</code></pre>
+        <table>
+          <thead><tr><th>Source</th><th>Obligation</th></tr></thead>
+          <tbody>
+            <tr><td><code>x: I; x.m(ā)</code></td><td><code>r,k̄ := I_m(x,ā,q̄)</code> with <code>requires ⟦Pre_I⟧</code>, <code>ensures ⟦Post_I⟧</code>. Require checked body, conformance, laws, safety and promised termination for every admitted target.</td></tr>
+            <tr><td>Override / inherited body</td><td>One check per inherited contract. Inside a base body, lower open calls through the base contract. <code>x ≥ 0 ⊬ x &gt; 0</code>: reject a strengthened precondition.</td></tr>
+            <tr><td><code>T &lt;: I</code>, <code>x.Q</code></td><td>Generic proof: <code>domain T {}</code>, <code>domain T_Q {}</code>, bound contracts only. Conformance: substitute the same receiver’s model for <code>I.Q</code> throughout.</td></tr>
+            <tr><td>Closure <code>f: I</code></td><td><code>f(ā)</code> → <code>I_call(f,ā,q̄)</code>. Check the generated class against <code>I</code> for its actual captures. Conformance contributes no call permissions.</td></tr>
+            <tr><td>Opaque <code>predicate Inv(x: Ref)</code></td><td>Constructor: <code>fold Inv(x)</code> on return; <code>ensures Inv(x)</code>. Public instance method: additionally <code>requires Inv(x)</code>; <code>unfold Inv(x)</code> on entry. Private helper: explicit contract only.</td></tr>
+          </tbody>
+        </table>
+        <h3 id="trust"><mark class="discussion-label">To discuss</mark> Library assumptions and composition</h3>
+        <table>
+          <thead><tr><th>Resolved call target</th><th>Emit / require</th></tr></thead>
+          <tbody>
+            <tr><td>Source body, including a wrapper</td><td>Viper body + contract. Verify both, or import matching checked evidence.</td></tr>
+            <tr><td>Approved foreign or intrinsic primitive</td><td>Bodyless declaration + fixed contract. Match declaration, build target, version and model dependencies. Agent cannot change any of them. Record as trusted, never proved.</td></tr>
+            <tr><td>Missing or stale evidence</td><td>Recheck dependents; no matching proof or approved assumption ⇒ unverified. <code>unsafe</code> has no exemption.</td></tr>
+          </tbody>
+        </table>
+        <pre><code>H ⊢ Pre_f * F           Post_f * F ⊢ Pre_g * G
+─────────────────────────────────────────────
+       { H }  f(); g()  { Post_g * G }</code></pre>
+        <p><code>*</code> = separating conjunction (Viper <code>&amp;&amp;</code>); <code>F,G</code> = retained resources and stable path facts. Apply on normal returns only. Do not strengthen <code>Pre_f</code>.</p>
         </section>
         <section id="pipeline-replay">
         <h2>Proof maintenance</h2>
