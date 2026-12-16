@@ -6,6 +6,9 @@
     <title>Complete thesis proposal · FormalCangjie</title>
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/chat.css">
+    <script src="/katex.min.js" defer></script>
+    <script src="/katex-auto-render.min.js" defer></script>
+    <script src="/math.js" defer></script>
     <script src="/chat.js" defer></script>
   </head>
   <body>
@@ -314,7 +317,7 @@ func clientB(x: X) {
         <p><strong>Example:</strong> In <a href="#closure-conversion"><code>twice</code></a>, both calls in <code>f(f(x))</code> resolve to the same callable. Evidence for the inner call belongs to <code>f.call(x)</code>, not the outer invocation. A declaration ID alone cannot distinguish them.</p>
         <h3 id="extraction">What erasure must recover</h3>
         <p>For annotated source <code>P</code>, let <code>T(P)</code> be its FormalCangjie translation and <code>D(P)</code> the desugared executable Cangjie program for the same build, independent of verification annotations. Let <code>E</code> remove specifications, ghost declarations and proof steps while retaining executable code.</p>
-        <p><strong>Extraction invariant: <code>E(T(P)) = D(P)</code>.</strong> Equality is between typed programs, not source text. In <code>twice</code>, erasure removes the <code>Repeated</code> contract from the callback but keeps the executable closure representation, captures and calls. It need not reconstruct the lambda syntax. The design requires that we could extract valid Cangjie, not that we implement a source generator.</p>
+        <p><strong>Extraction invariant: \(E(T(P)) = D(P)\).</strong> Equality is between typed programs, not source text. In <code>twice</code>, erasure removes the <code>Repeated</code> contract from the callback but keeps the executable closure representation, captures and calls. It need not reconstruct the lambda syntax. The design requires that we could extract valid Cangjie, not that we implement a source generator.</p>
         <p>We trust the frontend to produce valid Cangjie whose behavior matches the original executable program. Type correctness alone is insufficient: desugaring must preserve receiver and argument evaluation, call targets, conversions, enum construction, pattern bindings and control flow, including implicit operations. For example, copying a captured mutable location instead of sharing it can change the result even if the extracted program compiles.</p>
         </section>
         <section id="viper">
@@ -492,9 +495,10 @@ method check_C_I_m(self, ā, q̄) returns (r, k̄)
             <tr><td>Missing or stale evidence</td><td>Recheck dependents; no matching proof or approved assumption ⇒ unverified. <code>unsafe</code> has no exemption.</td></tr>
           </tbody>
         </table>
-        <pre><code>H ⊢ Pre_f * F           Post_f * F ⊢ Pre_g * G
-─────────────────────────────────────────────
-       { H }  f(); g()  { Post_g * G }</code></pre>
+        <p>\[
+          \frac{H \vdash \mathrm{Pre}_f \ast F \qquad \mathrm{Post}_f \ast F \vdash \mathrm{Pre}_g \ast G}
+          {\{H\}\; f();\,g()\; \{\mathrm{Post}_g \ast G\}}
+        \]</p>
         <p><code>*</code> = separating conjunction (Viper <code>&amp;&amp;</code>); <code>F,G</code> = retained resources and stable path facts. Apply on normal returns only. Do not strengthen <code>Pre_f</code>.</p>
         </section>
         <section id="pipeline-replay">

@@ -8,6 +8,9 @@
   <link rel="stylesheet" href="/chat.css">
   <script src="/marked.min.js" defer></script>
   <script src="/purify.min.js" defer></script>
+  <script src="/katex.min.js" defer></script>
+  <script src="/katex-auto-render.min.js" defer></script>
+  <script src="/math.js" defer></script>
   <script src="/chat.js" defer></script>
 </head>
 <body>
@@ -23,6 +26,7 @@
       <div id="chat-topic" class="chat-topic" hidden><span>Discussing: <a id="chat-topic-link"></a></span><button id="chat-clear-topic" type="button">Clear topic</button></div>
       <label for="chat-draft">Your message</label>
       <textarea id="chat-draft" rows="5" required aria-describedby="chat-help"></textarea>
+      <p class="preview-note">Math: <code>$…$</code> or <code>\(…\)</code> inline; <code>$$…$$</code> or <code>\[…\]</code> on a separate line. Code stays literal.</p>
       <div class="chat-actions"><p id="chat-help">Your draft is kept in this browser when available. Messages are sent only when you choose Send.</p><button id="chat-send" class="button-primary" type="submit">Send</button></div>
       <p id="chat-send-status" role="status" aria-live="polite"></p>
     </form>

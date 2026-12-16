@@ -127,6 +127,15 @@ class ReviewServerTests(unittest.TestCase):
                 self.assertEqual(response.headers.get_content_type(), "text/html")
                 self.assertEqual(response.read(), Path(__file__).with_name(route[1:]).read_bytes())
 
+    def test_math_assets_use_local_routes_and_strict_security_headers(self):
+        for route in ("/katex.min.js", "/katex-auto-render.min.js", "/math.js"):
+            with self.subTest(route=route), self.client.open(self.base + route, timeout=5) as response:
+                self.assertIn(response.headers.get_content_type(), ("application/javascript", "text/javascript"))
+                self.assertEqual(response.read(), Path(__file__).with_name(route[1:]).read_bytes())
+                self.assertIn("script-src 'self'", response.headers["Content-Security-Policy"])
+                self.assertNotIn("'unsafe-inline'", response.headers["Content-Security-Policy"])
+                self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
+
     def test_cross_origin_writes_are_rejected(self):
         status, file = self.request("/api/file?path=proposal.typ")
         self.assertEqual(status, 200)
@@ -312,6 +321,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/proposal-complete.html", None), ("/research-contract-reuse.html", None),
                             ("/research-loop-entry.html", None), ("/research-stdlib.html", None),
                             ("/research-iterators.html", None),
+                            ("/katex.min.js", None), ("/katex-auto-render.min.js", None), ("/math.js", None),
                             ("/research-classified-cursor.html", None), ("/research-raw-array.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),
                             ("/api/file?path=proposal.typ", None),

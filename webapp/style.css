@@ -229,3 +229,5 @@ pre { font-family: var(--mono); font-size: .77rem; line-height: 1.8; white-space
 .research-article code span:target { background: var(--green-soft); outline: 1px solid var(--green); }
 .discussion-label { display: inline-block; padding: .05em .5em; border: 1px solid currentColor; border-radius: .3em; font: 600 .78rem/1.5 var(--sans); letter-spacing: normal; vertical-align: middle; color: var(--muted); }
 mark.discussion-label { color: var(--rust); background: var(--surface); }
+.katex-display { display: block; max-width: 100%; margin: 1em 0; overflow-x: auto; overflow-y: hidden; padding: .25em 0; }
+.katex math { font-size: 1.1em; }

@@ -85,9 +85,10 @@
           content.innerHTML = DOMPurify.sanitize(marked.parse(message.content), {
             ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'a', 'code', 'pre', 'blockquote',
               'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr',
-              'table', 'thead', 'tbody', 'tr', 'th', 'td'],
+              'table', 'thead', 'tbody', 'tr', 'th', 'td', 'span', 'div'],
             ALLOWED_ATTR: ['href', 'title', 'class', 'start', 'align']
           });
+          content.querySelectorAll('.math-source').forEach(thesisMath.render);
           item.append(author, content);
           fragment.append(item);
         }
