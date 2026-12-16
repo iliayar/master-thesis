@@ -327,7 +327,7 @@ func clientB(x: X) {
         <p>\(T,R\) are types, \(a,b\) evaluated operands, \(e\) a pure expression, \(s,u\) statements, \(P,Q\) assertions. A bar denotes an ordered list: \(\bar a:\bar T\) pairs each name with its type. Brackets translate lists elementwise. \(P[x\mapsto a]\) substitutes \(a\) for free \(x\) in \(P\).</p>
         <p>Operands keep their names. Generated names are fresh: \(t\) is a temporary, \(B_{\mathrm V}\) the Viper counterpart of \(B\), and \(C_m\) the method for \(C.m\). Omit the ordinary result for <code>Unit</code>.</p>
         <h3 id="heap"><mark class="discussion-label">To discuss</mark> Values and storage</h3>
-        <p>A field path \(p\) starts at a field and continues through inline structs or tuples only. \(T_p\) is the type at its end. If \(T_p\) is neither a struct nor a tuple, \(p\) is a leaf. \(\mathsf{leaves}(p)\) lists the leaf paths with prefix \(p\), including \(p\) if it is a leaf. For a class reference \(r:C\), \(F_\ell\) names the field for leaf \(\ell\) and its declaring class.</p>
+        <p>For a reference \(x:C\), let \(F\) name the Viper field for the resolved declaration \(C.f\). A path \(p\) selects components inside a struct or tuple, stopping at references. The empty path \(\epsilon\) selects the whole value: \(v.\epsilon=v\).</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -336,23 +336,14 @@ func clientB(x: X) {
             <tr><td>Class or closure type \(C\)</td><td>\(\texttt{Ref}\), with \(r\mathbin{\texttt{!=}}\texttt{null}\) for each value \(r:C\).</td></tr>
             <tr><td>Struct \(S(f_1:T_1,\ldots,f_n:T_n)\) or tuple with numbered fields</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\)</td></tr>
             <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\)</td></tr>
-            <tr><td>Instance field \(p:T\) of \(C\)</td><td>\(\texttt{field }F_\ell:\llbracket T_\ell\rrbracket\) for each \(\ell\in\mathsf{leaves}(p)\).</td></tr>
+            <tr><td>Instance field \(f:T\) of \(C\)</td><td>\(\texttt{field }F:\llbracket T\rrbracket\)</td></tr>
           </tbody>
         </table>
-        <p>For a struct value \(v:S\), \(v[f_i\gets t]\) denotes \(\mathsf{MkS}(v.f_1,\ldots,v.f_{i-1},t,v.f_{i+1},\ldots,v.f_n)\). For nested fields, \(v[f_i.p\gets t]=v[f_i\gets v.f_i[p\gets t]]\).</p>
-        <p>\((e_i)_i\) lists arguments and \((s_i)_i\) sequences statements in field order \(i=1,\ldots,n\). Tuples use the struct rules.</p>
+        <p>For a struct or tuple \(v:S\), \(v[p\gets t]\) rebuilds the value with component \(p\) replaced by \(t\).</p>
         <div>\[
           \begin{aligned}
-          \mathsf{load}(r.p)&amp;=
-            \begin{cases}
-            r.F_p&amp;\text{leaf}\\
-            \mathsf{MkS}((\mathsf{load}(r.p.f_i))_i)&amp;T_p=S
-            \end{cases}\\
-          \mathsf{store}(r.p,t)&amp;=
-            \begin{cases}
-            r.F_p:=t&amp;\text{leaf}\\
-            (\mathsf{store}(r.p.f_i,t.f_i))_i&amp;T_p=S
-            \end{cases}
+          v[\epsilon\gets t]&amp;=t\\
+          v[f_i.p\gets t]&amp;=\mathsf{MkS}(v.f_1,\ldots,v.f_i[p\gets t],\ldots,v.f_n)
           \end{aligned}
         \]</div>
         <table class="translation-table">
@@ -365,27 +356,28 @@ func clientB(x: X) {
             <tr><td>Struct copy \(x=v\)</td><td>\(x:=v\)</td></tr>
             <tr><td>\(\texttt{match }a\) with arms \(B(x)\Rightarrow s\), \(A\Rightarrow u\)</td><td>\(\texttt{if }(a.\texttt{isB}_{\mathrm V})\{x:=a.v;\llbracket s\rrbracket\}\) \(\texttt{else }\{\llbracket u\rrbracket\}\). \(\texttt{isB}_{\mathrm V}\) tests the constructor \(B_{\mathrm V}\). Test arms in order; emit <code>assert false</code> if none matches.</td></tr>
             <tr><td>\(v.p=e\), unshared local struct \(v\)</td><td>\(t:=\llbracket e\rrbracket;\;v:=v[p\gets t]\)</td></tr>
-            <tr><td>\(r.p\)</td><td>\(\mathsf{load}(r.p)\)</td></tr>
-            <tr><td>\(r.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;\mathsf{store}(r.p,t)\)</td></tr>
+            <tr><td>\(x.f.p\)</td><td>\(x.F.p\)</td></tr>
+            <tr><td>\(x.f.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;x.F:=x.F[p\gets t]\)</td></tr>
             <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). \(\bar F\) lists all fields of \(C\). The selected initializer \(C_{\mathsf{init}}\) takes full permission to each and must initialize it before reading it.</td></tr>
           </tbody>
         </table>
-        <p>\(q\) is the permission share, \(0&lt;q\le 1\); omitted means full permission. Reads require a positive share, writes the full share. \(\ast\) denotes separating conjunction (Viper <code>&amp;&amp;</code>).</p>
+        <p>Permissions cover whole class fields. A read needs a positive share \(q\); a write needs \(q=1\) (the default). \(\ast\) denotes separating conjunction (Viper <code>&amp;&amp;</code>).</p>
         <table class="translation-table">
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>\(\mathsf{acc}(r.p,q)\)</td><td>\(\displaystyle\mathop{\ast}_{\ell\in\mathsf{leaves}(p)}\mathsf{acc}(r.F_\ell,q)\)</td></tr>
+            <tr><td>\(\mathsf{acc}(x.f,q)\)</td><td>\(\mathsf{acc}(x.F,q)\)</td></tr>
+            <tr><td>\(\mathsf{acc}(x.f.p,q)\), \(p\ne\epsilon\) inside a struct or tuple</td><td>Reject. To access the component, require \(\mathsf{acc}(x.f,q)\). Fields of referenced objects have separate permissions.</td></tr>
           </tbody>
         </table>
         <h4 id="mut-receiver"><span class="discussion-label">Discussed</span> Exclusive struct receiver</h4>
-        <p>Use the <a href="#call-order">ordinary method rule</a> with an extra input \(\mathit{self}\) for the initial struct and an extra output \(\mathit{next}\) for its final value. Only the translator may use \(\mathsf{reserved}_p\); the caller retains it across calls and callbacks.</p>
+        <p>Use the <a href="#call-order">ordinary method rule</a> with input \(\mathit{self}\) for the initial struct and output \(\mathit{next}\) for its final value. A call on \(x.f.p\) reserves all of \(x.f\), including sibling components. Only the translator may use \(\mathsf{reserved}_F\); it stays with the caller across calls and callbacks.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>\(\texttt{mut func }m(\bar a:\bar T):R\)</td><td>\(\texttt{method }S_m(\mathit{self}:S,\bar a:\llbracket\bar T\rrbracket)\) \(\texttt{returns }(\mathit{next}:S,r:\llbracket R\rrbracket)\)</td></tr>
-            <tr><td>Instance field of \(C\) containing a <code>mut</code> receiver at path \(p\) (possibly the field itself)</td><td>\(\texttt{predicate }\mathsf{reserved}_p(x:\texttt{Ref})\) \(\{\llbracket\mathsf{acc}(x.p)\rrbracket\}\)</td></tr>
+            <tr><td>Instance field \(f:T\) of \(C\) used as or containing a <code>mut</code> receiver</td><td>\(\texttt{predicate }\mathsf{reserved}_F(x:\texttt{Ref})\) \(\{\mathsf{acc}(x.F)\}\)</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
@@ -397,13 +389,13 @@ func clientB(x: X) {
             <tr><td>Normal exit</td><td>\(\mathit{next}:=\mathit{current}\)</td></tr>
             <tr><td>\(v=x.m(\bar a)\), unshared local \(x\)</td><td>\(x,v:=S_m(x,\bar a)\)</td></tr>
             <tr><td>\(v=x.p.m(\bar a)\), unshared local struct \(x\)</td><td>\(t,v:=S_m(x.p,\bar a);\;x:=x[p\gets t]\)</td></tr>
-            <tr><td>\(v=x.p.m(\bar a)\), class reference \(x\)</td><td>
+            <tr><td>\(v=x.f.p.m(\bar a)\), class reference \(x\)</td><td>
               \(\begin{aligned}
-              &amp;t:=\mathsf{load}(x.p);\\
-              &amp;\texttt{fold }\mathsf{reserved}_p(x);\\
+              &amp;t:=x.F.p;\\
+              &amp;\texttt{fold }\mathsf{reserved}_F(x);\\
               &amp;t,v:=S_m(t,\bar a);\\
-              &amp;\texttt{unfold }\mathsf{reserved}_p(x);\\
-              &amp;\mathsf{store}(x.p,t)
+              &amp;\texttt{unfold }\mathsf{reserved}_F(x);\\
+              &amp;x.F:=x.F[p\gets t]
               \end{aligned}\)
             </td></tr>
           </tbody>
@@ -417,35 +409,37 @@ func clientB(x: X) {
           </tbody>
         </table>
         <details>
-          <summary>Checked Viper example: <code>x.y.z.flip(x)</code> may write <code>x.y.tag</code>, not replace <code>x.y</code></summary>
+          <summary>Checked Viper example: <code>x.y.z.flip(x)</code> may write <code>x.seen</code> but cannot read <code>x.y.tag</code> through the alias</summary>
         <pre id="mut-receiver-viper"><code>adt Z { MkZ(flag: Bool) }
-field yZFlag: Bool
-field yTag: Int
+adt Y { MkY(z: Z, tag: Int) }
+field y: Y
+field seen: Bool
 
-predicate reservedZ(x: Ref) { acc(x.yZFlag) }
+predicate reservedY(x: Ref) { acc(x.y) }
 
 method flip(self: Z, owner: Ref) returns (updated: Z)
-    requires acc(owner.yTag)
-    ensures acc(owner.yTag) &amp;&amp; owner.yTag == 7
+    requires acc(owner.seen)
+    ensures acc(owner.seen) &amp;&amp; owner.seen
     ensures updated.flag == !self.flag
 {
-    owner.yTag := 7
+    owner.seen := true
     updated := MkZ(!self.flag)
 }
 
 method client(x: Ref)
-    requires acc(x.yZFlag) &amp;&amp; acc(x.yTag)
-    ensures acc(x.yZFlag) &amp;&amp; x.yZFlag == !old(x.yZFlag)
-    ensures acc(x.yTag) &amp;&amp; x.yTag == 7
+    requires acc(x.y) &amp;&amp; acc(x.seen)
+    ensures acc(x.y) &amp;&amp; x.y.z.flag == !old(x.y.z.flag)
+    ensures x.y.tag == old(x.y.tag)
+    ensures acc(x.seen) &amp;&amp; x.seen
 {
     // x.y.z.flip(x)
-    var z: Z := MkZ(x.yZFlag)
-    fold reservedZ(x)
-    z := flip(z, x)
-    unfold reservedZ(x)
-    x.yZFlag := z.flag
+    var tmp: Z := x.y.z
+    fold reservedY(x)
+    tmp := flip(tmp, x)
+    unfold reservedY(x)
+    x.y := MkY(tmp, x.y.tag)
 }</code></pre>
-          <p>Reading <code>owner.yZFlag</code> fails in <code>flip</code>. Adding <code>requires acc(owner.yZFlag, 1/2)</code> fails at the call. A reader retaining a share blocks <code>fold</code>. Replacing the reservation with <code>assert acc(x.yZFlag)</code> permits the conflicting read.</p>
+          <p>Adding <code>requires acc(owner.y, 1/2)</code> to <code>flip</code> fails at the call. A caller holding only half of <code>x.y</code> fails at <code>fold</code>.</p>
         </details>
         <details>
           <summary>Why exclusivity? The compiler assumes <code>noalias</code> without enforcing it here.</summary>
