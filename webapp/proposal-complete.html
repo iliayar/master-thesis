@@ -323,83 +323,99 @@ func clientB(x: X) {
         </section>
         <section id="viper">
         <h2>Translation from FormalCangjie to Viper</h2>
-        <p>\(\llbracket s\rrbracket=t\) means “translate FormalCangjie \(s\) into Viper \(t\)”; table rows use the same convention. Operands are already evaluated values; \(e\) denotes a remaining pure expression. Names stay unchanged unless marked, e.g. \(B_{\mathrm V}\) is the generated Viper constructor. Barred lists expand in declaration order. No applicable rule ⇒ unverified.</p>
+        <p>Each row pairs a <a href="#typed-source">normalized</a> FormalCangjie construct \(s\) with its Viper translation \(\llbracket s\rrbracket\). A missing rule leaves the program unverified.</p>
+        <p>\(T,R\) are types, \(a,b\) evaluated operands, \(e\) a pure expression, \(s,u\) statements, \(P,Q\) assertions. A bar denotes an ordered list: \(\bar a:\bar T\) pairs each name with its type. Brackets translate lists elementwise. \(P[x\mapsto a]\) substitutes \(a\) for free \(x\) in \(P\).</p>
+        <p>Operands keep their names. Generated names are fresh: \(t\) is a temporary, \(B_{\mathrm V}\) the Viper counterpart of \(B\), and \(C_m\) the method for \(C.m\). Omit the ordinary result for <code>Unit</code>.</p>
         <h3 id="heap"><mark class="discussion-label">To discuss</mark> Values and storage</h3>
+        <p>A field path \(p\) starts at a field and continues through inline structs or tuples only. \(T_p\) is the type at its end. If \(T_p\) is neither a struct nor a tuple, \(p\) is a leaf. \(\mathsf{leaves}(p)\) lists the leaf paths with prefix \(p\), including \(p\) if it is a leaf. For a class reference \(r:C\), \(F_\ell\) names the field for leaf \(\ell\) and its declaring class.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td><code>Bool</code>, class type, closure type</td><td><code>Bool</code>, <code>Ref</code>, <code>Ref</code>, respectively. Class/closure values carry the generated non-null constraint <code>r != null</code>.</td></tr>
-            <tr><td>Struct \(S(\bar f:\bar T)\) or tuple</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\).</td></tr>
-            <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\).</td></tr>
-            <tr><td>Instance field \(p:T\) declared in class \(C\)</td><td>For each leaf path \(\ell\) rooted at \(p\), emit \(\texttt{field }F_\ell:\llbracket T_\ell\rrbracket\), where \(F_\ell\) identifies \(C\) and the path, and \(T_\ell\) is the leaf type. Split inline structs recursively; stop at references.</td></tr>
+            <tr><td>\(\texttt{Bool}\)</td><td>\(\texttt{Bool}\)</td></tr>
+            <tr><td>Class or closure type \(C\)</td><td>\(\texttt{Ref}\), with \(r\mathbin{\texttt{!=}}\texttt{null}\) for each value \(r:C\).</td></tr>
+            <tr><td>Struct \(S(f_1:T_1,\ldots,f_n:T_n)\) or tuple with numbered fields</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\)</td></tr>
+            <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\)</td></tr>
+            <tr><td>Instance field \(p:T\) of \(C\)</td><td>\(\texttt{field }F_\ell:\llbracket T_\ell\rrbracket\) for each \(\ell\in\mathsf{leaves}(p)\).</td></tr>
           </tbody>
         </table>
-        <table class="translation-table">
-          <caption>Executable code</caption>
-          <thead><tr><th>Cangjie</th><th>Viper</th></tr></thead>
-          <tbody>
-            <tr><td>\(B(a)\)</td><td>\(\llbracket B(a)\rrbracket=B_{\mathrm V}(\llbracket a\rrbracket)\).</td></tr>
-            <tr><td>Struct projection \(s.f\)</td><td>\(s.f\).</td></tr>
-            <tr><td>Struct copy \(t=s\)</td><td>\(t:=s\).</td></tr>
-            <tr><td>\(\texttt{match }a\{B(x)\Rightarrow s;\;A\Rightarrow u\}\)</td><td>\(\texttt{if }(a.\texttt{isB}_{\mathrm V})\{x:=a.v;\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\). Arms in source order; unmatched → <code>assert false</code>.</td></tr>
-            <tr><td>Unshared local \(s.f=e\)</td><td>\(t:=\llbracket e\rrbracket;\;s:=\mathsf{MkS}(s.f_1,\ldots,t,\ldots,s.f_n)\). Rebuild from leaf to root.</td></tr>
-            <tr><td>\(r.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;\mathsf{store}(r.p,t)\). Destination already saved by normalization. Overloaded indexing uses resolved getter/setter <a href="#call-order">calls</a>, not a fresh heap slot.</td></tr>
-            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). Initializer receives full field permissions; initialize before reading.</td></tr>
-            <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Resolved operator call, using the ordinary call rule.</td></tr>
-          </tbody>
-        </table>
-        <table class="translation-table">
-          <caption>Assertions and annotation language</caption>
-          <thead><tr><th>Inside annotations</th><th>Viper</th></tr></thead>
-          <tbody>
-            <tr><td>\(\mathsf{acc}(r.p,q)\)</td><td>\(\displaystyle\mathop{\ast}_{\ell\in\mathsf{leaves}(p)}\mathsf{acc}(r.F_\ell,q)\). No separate parent field. Omitted \(q=1\); \(\ast\) is Viper <code>&amp;&amp;</code>.</td></tr>
-          </tbody>
-        </table>
-        <p><strong>Translation helpers, not source constructs.</strong> Read: \(q&gt;0\); write: \(q=1\).</p>
+        <p>For a struct value \(v:S\), \(v[f_i\gets t]\) denotes \(\mathsf{MkS}(v.f_1,\ldots,v.f_{i-1},t,v.f_{i+1},\ldots,v.f_n)\). For nested fields, \(v[f_i.p\gets t]=v[f_i\gets v.f_i[p\gets t]]\).</p>
+        <p>\((e_i)_i\) lists arguments and \((s_i)_i\) sequences statements in field order \(i=1,\ldots,n\). Tuples use the struct rules.</p>
         <div>\[
           \begin{aligned}
           \mathsf{load}(r.p)&amp;=
             \begin{cases}
             r.F_p&amp;\text{leaf}\\
-            \mathsf{MkS}((\mathsf{load}(r.p.f_i))_i)&amp;\text{struct}
+            \mathsf{MkS}((\mathsf{load}(r.p.f_i))_i)&amp;T_p=S
             \end{cases}\\
           \mathsf{store}(r.p,t)&amp;=
             \begin{cases}
             r.F_p:=t&amp;\text{leaf}\\
-            (\mathsf{store}(r.p.f_i,t.f_i))_i&amp;\text{struct}
+            (\mathsf{store}(r.p.f_i,t.f_i))_i&amp;T_p=S
             \end{cases}
           \end{aligned}
         \]</div>
+        <table class="translation-table">
+          <caption>Executable code</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(S(\bar a)\)</td><td>\(\mathsf{MkS}(\bar a)\)</td></tr>
+            <tr><td>\(A\), \(B(a)\)</td><td>\(A_{\mathrm V}()\), \(B_{\mathrm V}(a)\)</td></tr>
+            <tr><td>Struct projection \(v.f_i\)</td><td>\(v.f_i\)</td></tr>
+            <tr><td>Struct copy \(x=v\)</td><td>\(x:=v\)</td></tr>
+            <tr><td>\(\texttt{match }a\) with arms \(B(x)\Rightarrow s\), \(A\Rightarrow u\)</td><td>\(\texttt{if }(a.\texttt{isB}_{\mathrm V})\{x:=a.v;\llbracket s\rrbracket\}\) \(\texttt{else }\{\llbracket u\rrbracket\}\). \(\texttt{isB}_{\mathrm V}\) tests the constructor \(B_{\mathrm V}\). Test arms in order; emit <code>assert false</code> if none matches.</td></tr>
+            <tr><td>\(v.p=e\), unshared local struct \(v\)</td><td>\(t:=\llbracket e\rrbracket;\;v:=v[p\gets t]\)</td></tr>
+            <tr><td>\(r.p\)</td><td>\(\mathsf{load}(r.p)\)</td></tr>
+            <tr><td>\(r.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;\mathsf{store}(r.p,t)\)</td></tr>
+            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). \(\bar F\) lists all fields of \(C\). The selected initializer \(C_{\mathsf{init}}\) takes full permission to each and must initialize it before reading it.</td></tr>
+          </tbody>
+        </table>
+        <p>\(q\) is the permission share, \(0&lt;q\le 1\); omitted means full permission. Reads require a positive share, writes the full share. \(\ast\) denotes separating conjunction (Viper <code>&amp;&amp;</code>).</p>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(\mathsf{acc}(r.p,q)\)</td><td>\(\displaystyle\mathop{\ast}_{\ell\in\mathsf{leaves}(p)}\mathsf{acc}(r.F_\ell,q)\)</td></tr>
+          </tbody>
+        </table>
         <h4 id="mut-receiver"><span class="discussion-label">Discussed</span> Exclusive struct receiver</h4>
-        <div>\[
-          \begin{aligned}
-          \llbracket\texttt{mut }m(\bar a):R\rrbracket
-          &amp;= \texttt{method }S_m(\mathit{self}:S,\bar a)\\
-          &amp;\qquad\texttt{returns }(\mathit{next}:S,r:\llbracket R\rrbracket)\\
-          \mathit{current}&amp;:=\mathit{self}\quad\text{on entry}\\
-          \llbracket\texttt{this}\rrbracket&amp;=
-            \begin{cases}\mathit{self}&amp;\text{precondition}\\
-            \mathit{current}&amp;\text{body}\\
-            \mathit{next}&amp;\text{postcondition}\end{cases}\\
-          \llbracket\texttt{old(this)}\rrbracket&amp;=\mathit{self}\\
-          \mathit{next}&amp;:=\mathit{current}\quad\text{on normal exit}
-          \end{aligned}
-        \]</div>
-        <div>\[
-          \texttt{predicate }\mathsf{reserved}_p(r:\texttt{Ref})
-          \{\llbracket\mathsf{acc}(r.p)\rrbracket\}
-        \]</div>
-        <div>\[
-          \begin{aligned}
-          \llbracket v=x.p.m(\bar a)\rrbracket={}&amp;z:=\mathsf{load}(x.p);\\
-          &amp;\texttt{fold }\mathsf{reserved}_p(x);\\
-          &amp;z,v:=S_m(z,\bar a);\\
-          &amp;\texttt{unfold }\mathsf{reserved}_p(x);\\
-          &amp;\mathsf{store}(x.p,z)
-          \end{aligned}
-        \]</div>
-        <p>Omit the ordinary output for <code>Unit</code>. Unshared local: omit <code>fold</code>/<code>unfold</code>. Heap: only the translator can use <code>reserved_p</code>; no transfer to callees or callbacks. Reserve the stored reference, not its referent.</p>
+        <p>Use the <a href="#call-order">ordinary method rule</a> with an extra input \(\mathit{self}\) for the initial struct and an extra output \(\mathit{next}\) for its final value. Only the translator may use \(\mathsf{reserved}_p\); the caller retains it across calls and callbacks.</p>
+        <table class="translation-table">
+          <caption>Declarations</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(\texttt{mut func }m(\bar a:\bar T):R\)</td><td>\(\texttt{method }S_m(\mathit{self}:S,\bar a:\llbracket\bar T\rrbracket)\) \(\texttt{returns }(\mathit{next}:S,r:\llbracket R\rrbracket)\)</td></tr>
+            <tr><td>Instance field of \(C\) containing a <code>mut</code> receiver at path \(p\) (possibly the field itself)</td><td>\(\texttt{predicate }\mathsf{reserved}_p(x:\texttt{Ref})\) \(\{\llbracket\mathsf{acc}(x.p)\rrbracket\}\)</td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Executable code</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>Method entry</td><td>\(\texttt{var }\mathit{current}:S:=\mathit{self}\)</td></tr>
+            <tr><td><code>this</code> in the body</td><td>\(\mathit{current}\)</td></tr>
+            <tr><td>Normal exit</td><td>\(\mathit{next}:=\mathit{current}\)</td></tr>
+            <tr><td>\(v=x.m(\bar a)\), unshared local \(x\)</td><td>\(x,v:=S_m(x,\bar a)\)</td></tr>
+            <tr><td>\(v=x.p.m(\bar a)\), unshared local struct \(x\)</td><td>\(t,v:=S_m(x.p,\bar a);\;x:=x[p\gets t]\)</td></tr>
+            <tr><td>\(v=x.p.m(\bar a)\), class reference \(x\)</td><td>
+              \(\begin{aligned}
+              &amp;t:=\mathsf{load}(x.p);\\
+              &amp;\texttt{fold }\mathsf{reserved}_p(x);\\
+              &amp;t,v:=S_m(t,\bar a);\\
+              &amp;\texttt{unfold }\mathsf{reserved}_p(x);\\
+              &amp;\mathsf{store}(x.p,t)
+              \end{aligned}\)
+            </td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td><code>this</code> in a precondition, <code>old(this)</code> in a postcondition</td><td>\(\mathit{self}\)</td></tr>
+            <tr><td><code>this</code> in a postcondition</td><td>\(\mathit{next}\)</td></tr>
+          </tbody>
+        </table>
         <details>
           <summary>Checked Viper example: <code>x.y.z.flip(x)</code> may write <code>x.y.tag</code>, not replace <code>x.y</code></summary>
         <pre id="mut-receiver-viper"><code>adt Z { MkZ(flag: Bool) }
@@ -436,190 +452,222 @@ method client(x: Ref)
           <p>Cangjie 1.2.1 (cjnative, x86-64 Linux) accepts <code>o.c.update(o)</code>. From zero, 100 iterations of <code>this.n += 1; o.c.n += 2</code> give 300 at <code>-O0</code>, 200 at <code>-O2</code>, and 300 at <code>-O2</code> without the receiver’s LLVM <code>noalias</code>. Either semantic checks must enforce exclusivity or the compiler must drop that assumption.</p>
         </details>
         <h3 id="machine-arithmetic"><mark class="discussion-label">To discuss</mark> Machine integers</h3>
-        <div>\[
-          \begin{aligned}
-          \llbracket\texttt{Int}_w\rrbracket
-            =\llbracket\texttt{UInt}_w\rrbracket&amp;=\texttt{Int},
-              &amp;w&amp;\in\{32,64\}\\
-          M&amp;=2^w,
-              &amp;L&amp;=\begin{cases}-M/2&amp;\text{signed}\\0&amp;\text{unsigned}\end{cases}\\
-          \mathsf{fits}_T(t)&amp;\iff L\le t\lt L+M
-          \end{aligned}
-        \]</div>
-        <div>\[
-          \begin{aligned}
-          \llbracket x:T\rrbracket_{\mathsf{input}}&amp;=\texttt{requires }\mathsf{fits}_T(x)\\
-          \llbracket r:T\rrbracket_{\mathsf{output}}&amp;=\texttt{ensures }\mathsf{fits}_T(r)\\
-          \mathsf{checked}_T(v,t)&amp;=\texttt{assert }\mathsf{fits}_T(t);\;v:=t\\
-          \mathsf{wrapping}_T(v,t)&amp;=v:=L+((t-L)\bmod M)\\
-          \llbracket v=\mathrm{op}_T(\bar a)\rrbracket
-            &amp;=\mathsf{policy}_T(v,\mathrm{op}_{\mathbb Z}(\bar a))\\
-          \llbracket v=\mathsf{cast}_T(a)\rrbracket
-            &amp;=\mathsf{policy}_T(v,a)
-          \end{aligned}
-        \]</div>
-        <div>\[
-          \begin{aligned}
-          d(a,b)&amp;=\left\lfloor\frac{|a|}{|b|}\right\rfloor\quad(b\ne0)\\
-          q(a,b)&amp;=\begin{cases}-d(a,b)&amp;(a\lt0)\ne(b\lt0)\\d(a,b)&amp;\text{otherwise}\end{cases}\\
-          \llbracket v=a/b\rrbracket
-            &amp;=\texttt{assert }b\ne0;\;\mathsf{policy}_T(v,q(a,b))\\
-          \llbracket v=a\bmod b\rrbracket
-            &amp;=\texttt{assert }b\ne0;\;v:=a-q(a,b)b
-          \end{aligned}
-        \]</div>
-        <p>\(\mathsf{policy}_T\) selects \(\mathsf{checked}_T\) or \(\mathsf{wrapping}_T\) for the resolved operation; \(\mathrm{op}\in\{-,+,\times\}\), including unary minus. Comparisons use converted integer operands. Assertion arithmetic is over \(\mathbb Z\), without implicit narrowing.</p>
-        <h3 id="call-order"><mark class="discussion-label">To discuss</mark> Control flow and calls</h3>
-        <div>\[
-          \begin{aligned}
-          \llbracket x\rrbracket&amp;=x\quad\text{(local or literal)}\\
-          \llbracket r.p\rrbracket&amp;=\mathsf{load}(r.p)\\
-          \llbracket a\mathbin{\mathrm{op}}b\rrbracket
-            &amp;=\llbracket a\rrbracket\mathbin{\mathrm{op}}\llbracket b\rrbracket
-              \quad\text{(pure, total operation)}\\
-          \llbracket s;u\rrbracket&amp;=\llbracket s\rrbracket;\llbracket u\rrbracket\\
-          \llbracket\texttt{var }x:T=e\rrbracket
-            &amp;=\texttt{var }x:\llbracket T\rrbracket;\;x:=\llbracket e\rrbracket\\
-          \llbracket x=e\rrbracket&amp;=x:=\llbracket e\rrbracket\\
-          \llbracket\texttt{throw }a\rrbracket&amp;=\texttt{assert false}\\
-          \llbracket\texttt{return }e\rrbracket
-            &amp;=r:=\llbracket e\rrbracket;\;\text{emit witnesses};\;\texttt{goto exit}
-          \end{aligned}
-        \]</div>
-        <div>\[
-          \begin{aligned}
-          \llbracket\texttt{if }b\{s\}\;\texttt{else }\{u\}\rrbracket
-          &amp;=\texttt{if }(b)\{\llbracket s\rrbracket\}
-              \;\texttt{else }\{\llbracket u\rrbracket\}\\[.5em]
-          \llbracket\mathsf{while}(c,b,I,s)\rrbracket
-          &amp;=\llbracket c\rrbracket;\\
-          &amp;\quad\texttt{while }(b)\\
-          &amp;\qquad\texttt{invariant }b\Rightarrow\llbracket I\rrbracket\\
-          &amp;\quad\{\llbracket s\rrbracket;\;\llbracket c\rrbracket\}
-          \end{aligned}
-        \]</div>
-        <p>\(c\) is the normalized guard-evaluation block; \(b\) is its result. <code>continue</code> → \(c\); <code>break</code> → loop exit. \(I\) binds only outer variables and supplies no facts on a false guard.</p>
-        <div>\[
-          \begin{gathered}
-          \left[\!\left[\begin{gathered}
-          \texttt{@Requires[}P\texttt{] @Ensures[}Q\texttt{]}\\
-          \texttt{func }f(\bar a:\bar T):R\{s\}
-          \end{gathered}\right]\!\right]\\
-          =\\
-          \begin{aligned}
-          &amp;\texttt{method }f(\bar a:\llbracket\bar T\rrbracket)
-            \;\texttt{returns }(r:\llbracket R\rrbracket)\\
-          &amp;\quad\texttt{requires }\llbracket P\rrbracket\\
-          &amp;\quad\texttt{ensures }\llbracket Q\rrbracket[\mathit{result}\mapsto r]\\
-          &amp;\{\llbracket s\rrbracket;\;\texttt{label exit}\}
-          \end{aligned}
-          \end{gathered}
-        \]</div>
-        <div>\[
-          \begin{aligned}
-          \llbracket t=f(\bar a)\rrbracket&amp;=t:=f(\bar a)\\
-          \llbracket t=x.m(\bar a)\rrbracket&amp;=t:=m(x,\bar a)\\
-          \llbracket\texttt{@Decreases}\rrbracket&amp;=\texttt{decreases}\\
-          \llbracket\texttt{@Decreases[}d\texttt{]}\rrbracket
-            &amp;=\texttt{decreases }\llbracket d\rrbracket
-          \end{aligned}
-        \]</div>
-        <p>Implicit return → same exit. Required termination → check all reachable loops, calls and recursive cycles, including dispatch. No termination requirement → partial correctness.</p>
-        <h3 id="ghost-lowering"><mark class="discussion-label">To discuss</mark> Specifications and proof code</h3>
+        <p>For \(T=\texttt{Int}_w\) or \(\texttt{UInt}_w\), \(w\in\{32,64\}\), let \(M=2^w\) and \(L=-M/2\) for signed types, \(0\) for unsigned. Define \(\mathsf{fits}_T(z)\iff L\le z\lt L+M\).</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>\(\texttt{@Predicate }p(\bar a)\{P\}\)</td><td>\(\texttt{predicate }p(\bar a)\{\llbracket P\rrbracket\}\). A use of \(p\) does not unfold it.</td></tr>
-            <tr><td>\(\texttt{@Pure }f(\bar a):T\{e\}\)</td><td>\(\texttt{function }f(\bar a):\llbracket T\rrbracket\) with \(\texttt{requires }\llbracket P\rrbracket\), \(\texttt{ensures }\llbracket Q\rrbracket\), \(\texttt{decreases }\llbracket\bar d\rrbracket\), body \(\{\llbracket e\rrbracket\}\). Read permissions in \(P\); no permission transfer.</td></tr>
-            <tr><td><code>@Lemma L</code></td><td>Method rule + mandatory <code>decreases</code>; checked proof body, no state writes.</td></tr>
-            <tr><td><code>@Ghost</code> enum / local / field</td><td>ADT / local / heap field on the modeled owner. Same permission rules. Erase from executable code only.</td></tr>
-            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method; ghost writes only. A call on an executable path must prove termination before its postcondition can justify the continuation. No agent calls.</td></tr>
+            <tr><td>\(T\)</td><td>\(\texttt{Int}\)</td></tr>
+            <tr><td>Parameter \(x:T\)</td><td>\(x:\texttt{Int}\), \(\texttt{requires }\mathsf{fits}_T(x)\)</td></tr>
+            <tr><td>Result \(r:T\)</td><td>\(r:\texttt{Int}\), \(\texttt{ensures }\mathsf{fits}_T(r)\)</td></tr>
+          </tbody>
+        </table>
+        <p>\(\mathsf{put}_T(v,z)\) assigns the mathematical result \(z\) to \(v:T\) under the resolved overflow policy. For \(b\ne0\), \(\mathsf{quot}(a,b)\) rounds toward zero.</p>
+        <div>\[
+          \begin{aligned}
+          \mathsf{put}_T(v,z)&amp;=
+            \begin{cases}
+            \texttt{assert }\mathsf{fits}_T(z);\;v:=z&amp;\text{default}\\
+            v:=L+((z-L)\bmod M)&amp;\texttt{@OverflowWrapping}
+            \end{cases}\\
+          \mathsf{quot}(a,b)&amp;=
+            \begin{cases}
+            -\lfloor |a|/|b|\rfloor&amp;(a\lt0)\ne(b\lt0)\\
+            \lfloor |a|/|b|\rfloor&amp;\text{otherwise}
+            \end{cases}
+          \end{aligned}
+        \]</div>
+        <table class="translation-table">
+          <caption>Executable code</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(v=a\circ b\), \(\circ\in\{+,-,\times\}\)</td><td>\(\mathsf{put}_T(v,a\circ b)\)</td></tr>
+            <tr><td>\(v=-a\)</td><td>\(\mathsf{put}_T(v,-a)\)</td></tr>
+            <tr><td>\(v=\mathsf{cast}_T(a)\)</td><td>\(\mathsf{put}_T(v,a)\)</td></tr>
+            <tr><td>\(v=a/b\)</td><td>\(\texttt{assert }b\ne0;\;\mathsf{put}_T(v,\mathsf{quot}(a,b))\)</td></tr>
+            <tr><td>\(v=a\mathbin{\%}b\)</td><td>\(\texttt{assert }b\ne0;\;v:=a-\mathsf{quot}(a,b)b\)</td></tr>
+            <tr><td>Built-in comparison \(a\circ b\)</td><td>\(a\circ b\) on the converted operands.</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
           <caption>Assertions and annotation language</caption>
-          <thead><tr><th>Inside annotations</th><th>Viper</th></tr></thead>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td><code>@Assert[P]</code>, <code>old(e)</code></td><td>\(\texttt{assert }\llbracket P\rrbracket\), \(\texttt{old}(\llbracket e\rrbracket)\) with mutable locals replaced by their entry snapshots.</td></tr>
-            <tr><td>Logical \(a=b\)</td><td>\(\llbracket a\rrbracket\mathbin{\texttt{==}}\llbracket b\rrbracket\). For <code>Ref</code>: identity.</td></tr>
-            <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Corresponding checked pure function with its precondition. No pure specification ⇒ reject.</td></tr>
-            <tr><td>\(\forall x:T.\,P\) / \(\exists x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\) / \(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\). Machine integers: guard with \(\mathsf{fits}_T(x)\Rightarrow\) / \(\mathsf{fits}_T(x)\ast\).</td></tr>
-            <tr><td><code>@Proof(s)</code></td><td>\(\llbracket s\rrbracket\). Preserve <code>fold</code>, <code>unfold</code>, <code>package</code>, <code>apply</code>, <code>--*</code>, pure branches and lemma calls. No agent <code>inhale</code> or <code>assume</code>.</td></tr>
-            <tr><td>Lemma call \(L(\bar a)\) in <code>@Proof</code></td><td>\(L(\bar a)\).</td></tr>
+            <tr><td>Integer arithmetic</td><td>Arithmetic over \(\mathbb Z\), without \(\mathsf{put}_T\).</td></tr>
+          </tbody>
+        </table>
+        <h3 id="call-order"><mark class="discussion-label">To discuss</mark> Control flow and calls</h3>
+        <p>\(P,Q\) are the <code>@Requires</code> and <code>@Ensures</code> clauses of \(f\), \(r\) its result variable and <code>exit</code> the common normal exit. An instance method takes its receiver first.</p>
+        <table class="translation-table">
+          <caption>Declarations</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(\texttt{func }f(\bar a:\bar T):R\{s\}\)</td><td>
+              \(\begin{aligned}
+              &amp;\texttt{method }f(\bar a:\llbracket\bar T\rrbracket)\\
+              &amp;\quad\texttt{returns }(r:\llbracket R\rrbracket)\\
+              &amp;\quad\texttt{requires }\llbracket P\rrbracket\\
+              &amp;\quad\texttt{ensures }\llbracket Q\rrbracket[\mathit{result}\mapsto r]\\
+              &amp;\{\llbracket s\rrbracket;\;\texttt{label exit}\}
+              \end{aligned}\)
+            </td></tr>
+          </tbody>
+        </table>
+        <p>In \(\mathsf{while}(c,b,I,s)\), block \(c\) computes the Boolean guard \(b\), \(I\) is the body-entry invariant over outer variables, and \(s\) is the body. Labels <code>test</code> and <code>after</code> are fresh for each loop.</p>
+        <table class="translation-table">
+          <caption>Executable code</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>Local or literal \(x\)</td><td>\(x\)</td></tr>
+            <tr><td>Pure total operation \(e_1\circ e_2\)</td><td>\(\llbracket e_1\rrbracket\circ\llbracket e_2\rrbracket\)</td></tr>
+            <tr><td>\(s;u\)</td><td>\(\llbracket s\rrbracket;\llbracket u\rrbracket\)</td></tr>
+            <tr><td>\(\texttt{var }x:T=e\)</td><td>\(\texttt{var }x:\llbracket T\rrbracket;\;x:=\llbracket e\rrbracket\)</td></tr>
+            <tr><td>\(x=e\)</td><td>\(x:=\llbracket e\rrbracket\)</td></tr>
+            <tr><td>\(\texttt{if }b\{s\}\;\texttt{else }\{u\}\)</td><td>\(\texttt{if }(b)\{\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\)</td></tr>
+            <tr><td>\(\mathsf{while}(c,b,I,s)\)</td><td>
+              \(\begin{aligned}
+              &amp;\llbracket c\rrbracket;\;\texttt{while }(b)\\
+              &amp;\quad\texttt{invariant }b\Rightarrow\llbracket I\rrbracket\\
+              &amp;\{\llbracket s\rrbracket;\;\texttt{label test};\;\llbracket c\rrbracket\}\\
+              &amp;\texttt{label after}
+              \end{aligned}\)
+            </td></tr>
+            <tr><td><code>continue</code>, <code>break</code></td><td><code>goto test</code>, <code>goto after</code>, respectively.</td></tr>
+            <tr><td>\(t=f(\bar a)\)</td><td>\(t:=f(\bar a)\)</td></tr>
+            <tr><td>\(t=x.m(\bar a)\), static target \(C.m\)</td><td>\(t:=C_m(x,\bar a)\)</td></tr>
+            <tr><td>Overloaded <code>==</code>, <code>!=</code>, indexed read or write</td><td>Call the resolved operator, getter or setter by the corresponding method rule.</td></tr>
+            <tr><td>\(\texttt{throw }a\)</td><td><code>assert false</code></td></tr>
+            <tr><td>\(\texttt{return }e\) or implicit result \(e\)</td><td>\(r:=\llbracket e\rrbracket;\;\texttt{goto exit}\). Insert <a href="#ghost-outputs">witness assignments</a> before the jump.</td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td><code>@Decreases</code></td><td><code>decreases</code></td></tr>
+            <tr><td><code>@Decreases</code> with measure \(\bar d\)</td><td>\(\texttt{decreases }\llbracket\bar d\rrbracket\)</td></tr>
+          </tbody>
+        </table>
+        <p>A <a href="#per-call-termination">termination requirement</a> covers reachable loops, calls and recursive cycles, including dispatch. Otherwise check partial correctness.</p>
+        <h3 id="ghost-lowering"><mark class="discussion-label">To discuss</mark> Specifications and proof code</h3>
+        <p>Use the same \(P,Q\) and termination measure \(\bar d\) as for methods. The <a href="#proof-edits">proof-code restrictions</a> apply transitively.</p>
+        <table class="translation-table">
+          <caption>Declarations</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(\texttt{@Predicate }p(\bar a:\bar T)\{P\}\)</td><td>\(\texttt{predicate }p(\bar a:\llbracket\bar T\rrbracket)\{\llbracket P\rrbracket\}\)</td></tr>
+            <tr><td>\(\texttt{@Pure }f(\bar a:\bar T):R\{e\}\)</td><td>
+              <div>\(\begin{aligned}
+              &amp;\texttt{function }f(\bar a:\llbracket\bar T\rrbracket):\llbracket R\rrbracket\\
+              &amp;\quad\texttt{requires }\llbracket P\rrbracket\\
+              &amp;\quad\texttt{ensures }\llbracket Q\rrbracket\\
+              &amp;\quad\texttt{decreases }\llbracket\bar d\rrbracket\\
+              &amp;\{\llbracket e\rrbracket\}
+              \end{aligned}\)</div>
+              Read permissions in \(P\); no ownership transfer.
+            </td></tr>
+            <tr><td><code>@Lemma</code> procedure</td><td>Method with mandatory <code>decreases</code> and a checked proof body without state writes.</td></tr>
+            <tr><td><code>@Ghost</code> enum, local or field</td><td>Use the ordinary declaration rule on the modeled owner, including field permissions.</td></tr>
+            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method with ghost writes only. Prove termination before using its postcondition on an executable path. No agent calls.</td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td><code>@Assert[P]</code></td><td>\(\texttt{assert }\llbracket P\rrbracket\)</td></tr>
+            <tr><td>\(\texttt{old}(e)\)</td><td>\(\texttt{old}(\llbracket e\rrbracket)\) with mutable locals replaced by their method-entry snapshots.</td></tr>
+            <tr><td>Logical \(e_1=e_2\)</td><td>\(\llbracket e_1\rrbracket\mathbin{\texttt{==}}\llbracket e_2\rrbracket\)</td></tr>
+            <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Call the selected operator’s checked pure specification. Prove its precondition; reject if no specification exists.</td></tr>
+            <tr><td>\(\forall x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\). For machine integers, use \(\mathsf{fits}_T(x)\Rightarrow\llbracket P\rrbracket\).</td></tr>
+            <tr><td>\(\exists x:T.\,P\)</td><td>\(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\). For machine integers, use \(\mathsf{fits}_T(x)\ast\llbracket P\rrbracket\).</td></tr>
+            <tr><td>\(p(\bar a)\) for a predicate \(p\)</td><td>\(p(\bar a)\), without unfolding.</td></tr>
+            <tr><td><code>@Proof(s)</code></td><td>\(\llbracket s\rrbracket\). Preserve <code>fold</code>, <code>unfold</code>, <code>package</code>, <code>apply</code> and <code>--*</code> with translated operands. Branches require pure guards. No agent <code>inhale</code> or <code>assume</code>.</td></tr>
+            <tr><td>Lemma call \(L(\bar a)\) in <code>@Proof</code></td><td>\(L(\bar a)\)</td></tr>
           </tbody>
         </table>
         <h4 id="ghost-outputs">Ghost inputs and outputs</h4>
-        <div>\[
-          \begin{gathered}
-          \left[\!\left[\begin{gathered}
-          \texttt{@Given[}q:Q\texttt{] @Ensures[}\exists k:K.\,P(\mathit{result},q,k)\texttt{]}\\
-          \texttt{func }f(a:A):R
-          \end{gathered}\right]\!\right]\\
-          =\\
-          \texttt{method }f(a:A,q:Q)\;\texttt{returns }(r:R,k:K)\\
-          \texttt{ensures }\llbracket P(r,q,k)\rrbracket
-          \end{gathered}
-        \]</div>
-        <div>\[
-          \begin{aligned}
-          \llbracket\texttt{return }e\text{ with witness }w\rrbracket
-            &amp;=r:=\llbracket e\rrbracket;\;k:=\llbracket w\rrbracket;\;\texttt{goto exit}\\
-          \llbracket t=\texttt{@CallProof[given }q=g;\;\texttt{bind }k\texttt{ as }h\texttt{](}f(a)\texttt{)}\rrbracket
-            &amp;=q_0:=\llbracket g\rrbracket;\\
-            &amp;\qquad t,h:=f(a,q_0)
-          \end{aligned}
-        \]</div>
-        <p>Expand one slot per binder in declaration order. Omitted binding → fresh unused output. Skipped call → no witness. Never lift <code>exists</code> through <code>forall</code> or a guard.</p>
-        <h3 id="dispatch"><span class="discussion-label">Discussed</span> Interfaces, abstract bases and closures</h3>
-        <p>For each implementation \(C\) of \(I.m\), substitute its fixed model \(\sigma\):</p>
-        <div>\[
-          \begin{aligned}
-          &amp;\texttt{method }\mathsf{check}_{C,I,m}(\mathit{self},\bar a,\bar q)
-            \;\texttt{returns }(r,\bar k)\\
-          &amp;\quad\texttt{requires }\llbracket\sigma(\mathrm{Pre}_I)\rrbracket\\
-          &amp;\quad\texttt{ensures }\llbracket\sigma(\mathrm{Post}_I)\rrbracket\\
-          &amp;\{r,\bar k:=C_m(\mathit{self},\bar a,\bar q)\}
-          \end{aligned}
-        \]</div>
+        <p>For \(f(a:A):R\), let \(q:D\) be a ghost input and \(k:K\) a leading existential in the postcondition. Append one parameter or output per binder in declaration order. Keep the precondition unchanged. Do not lift an existential through a guard or a universal quantifier.</p>
         <table class="translation-table">
-          <caption>Declarations and implementation checks</caption>
-          <thead><tr><th>Source</th><th>Obligation</th></tr></thead>
+          <caption>Declarations</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>Override / inherited body</td><td>One check per inherited contract. Inside a base body, lower open calls through the base contract. \(x\ge0\not\vdash x&gt;0\): reject a strengthened precondition.</td></tr>
-            <tr><td>Type parameter \(T&lt;:I\), \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
-            <tr><td>Opaque <code>predicate Inv(x: Ref)</code></td><td>Constructor: <code>fold Inv(x)</code> on return; <code>ensures Inv(x)</code>. Public instance method: additionally <code>requires Inv(x)</code>; <code>unfold Inv(x)</code> on entry. Private helper: explicit contract only.</td></tr>
+            <tr><td>\(\texttt{@Given[}q:D\texttt{]}\) with postcondition \(\exists k:K.\,P(\mathit{result},q,k)\)</td><td>
+              \(\begin{aligned}
+              &amp;\texttt{method }f(a:\llbracket A\rrbracket,q:\llbracket D\rrbracket)\\
+              &amp;\quad\texttt{returns }(r:\llbracket R\rrbracket,k:\llbracket K\rrbracket)\\
+              &amp;\quad\texttt{ensures }\llbracket P(r,q,k)\rrbracket
+              \end{aligned}\)
+            </td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>Witness \(w\) for \(k\) at return or fallthrough</td><td>\(k:=\llbracket w\rrbracket\) after assigning \(r\), before <code>goto exit</code>.</td></tr>
+            <tr><td><code>@CallProof[given q = g; bind k as h]</code> on \(t=f(a)\)</td><td>\(q_0:=\llbracket g\rrbracket;\;t,h:=f(a,q_0)\). \(q_0\) saves the input at the call; \(h\) is fresh and immutable on normal return. Omitted <code>bind</code> uses an unused output. A skipped call binds nothing.</td></tr>
+          </tbody>
+        </table>
+        <h3 id="dispatch"><span class="discussion-label">Discussed</span> Interfaces, abstract bases and closures</h3>
+        <p>Let \(I\) be an interface or abstract base, \(C\) an implementation, and \(P_I,Q_I\) the contract of \(I.m\) with receiver \(\mathit{self}\) and result \(r\). The substitution \(\sigma_C\) replaces associated types, predicates and observations with \(C\)’s fixed definitions. \(\bar q,\bar k\) are the ghost inputs and outputs. Types below follow the translated signature of \(I.m\).</p>
+        <table class="translation-table">
+          <caption>Declarations</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>Open method \(I.m\)</td><td>
+              <div>\(\begin{aligned}
+              &amp;\texttt{method }I_m(\mathit{self},\bar a,\bar q)\\
+              &amp;\quad\texttt{returns }(r,\bar k)\\
+              &amp;\quad\texttt{requires }\llbracket P_I\rrbracket\\
+              &amp;\quad\texttt{ensures }\llbracket Q_I\rrbracket
+              \end{aligned}\)</div>
+              Check every admitted target’s body, inherited contracts, laws, safety and promised termination.
+            </td></tr>
+            <tr><td>Override or inherited body \(C.m\), once per inherited contract</td><td>
+              <div>\(\begin{aligned}
+              &amp;\texttt{method }\mathsf{check}_{C,I,m}(\mathit{self},\bar a,\bar q)\\
+              &amp;\quad\texttt{returns }(r,\bar k)\\
+              &amp;\quad\texttt{requires }\llbracket\sigma_C(P_I)\rrbracket\\
+              &amp;\quad\texttt{ensures }\llbracket\sigma_C(Q_I)\rrbracket\\
+              &amp;\{r,\bar k:=C_m(\mathit{self},\bar a,\bar q)\}
+              \end{aligned}\)</div>
+              Inside a base body, open calls use the base contract.
+            </td></tr>
+            <tr><td>Type parameter \(T&lt;:I\) with associated type \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
+            <tr><td>Opaque class invariant \(P\) of receiver \(x\)</td><td>\(\texttt{predicate }\mathsf{Inv}(x:\texttt{Ref})\{\llbracket P\rrbracket\}\). Constructors and public instance methods <code>fold Inv(x)</code> on return and <code>ensures Inv(x)</code>. Public instance methods also <code>requires Inv(x)</code> and <code>unfold Inv(x)</code> on entry. Private helpers use only explicit contracts.</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
           <caption>Executable code</caption>
-          <thead><tr><th>Cangjie</th><th>Viper</th></tr></thead>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>\(x:I;\;x.m(\bar a)\)</td><td>\(r,\bar k:=I_m(x,\bar a,\bar q)\) with \(\texttt{requires }\llbracket\mathrm{Pre}_I\rrbracket\), \(\texttt{ensures }\llbracket\mathrm{Post}_I\rrbracket\). Require checked body, conformance, laws, safety and promised termination for every admitted target.</td></tr>
-            <tr><td>Closure \(f:I\)</td><td>\(\llbracket t=f(\bar a)\rrbracket=t:=I_{\mathsf{call}}(f,\bar a,\bar q)\). Check the generated class against \(I\) for its actual captures. Conformance contributes no call permissions.</td></tr>
+            <tr><td>\(t=x.m(\bar a)\) through \(x:I\)</td><td>\(t,\bar k:=I_m(x,\bar a,\bar q)\)</td></tr>
+            <tr><td>\(t=f.\mathsf{call}(\bar a)\) for a <a href="#closure-conversion">converted closure</a> \(f:I\)</td><td>\(t,\bar k:=I_{\mathsf{call}}(f,\bar a,\bar q)\). Check the generated class against \(I\) with its actual captures. Conformance grants no permissions.</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
           <caption>Assertions and annotation language</caption>
-          <thead><tr><th>Inside annotations</th><th>Viper</th></tr></thead>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>Value \(a:\texttt{Callable}\), \(a.\mathsf{Context}\)</td><td><a href="#conditional-callback">Two-target case</a>: \(A\mapsto(c:\texttt{Ref},\texttt{true})\), \(B\mapsto(\texttt{null},\texttt{false})\). Use the receiver’s fixed tag in <code>callPre(a,c,isA)</code>, <code>invoke(a,c,isA)</code> and <code>callPost(a,c,isA)</code>. No general receiver-dependent encoding yet.</td></tr>
+            <tr><td>\(a.\mathsf{Context}\) for \(a:\texttt{Callable}\)</td><td>Only the <a href="#conditional-callback">two-target example</a>: encode the context and dispatch tag as \((c,\texttt{true})\) for \(A\) with \(c:\texttt{Ref}\), or \((\texttt{null},\texttt{false})\) for \(B\). Pass the same pair to <code>callPre</code>, <code>invoke</code> and <code>callPost</code> with receiver \(a\). No general receiver-dependent encoding yet.</td></tr>
           </tbody>
         </table>
         <h3 id="trust"><mark class="discussion-label">To discuss</mark> Library assumptions and composition</h3>
-        <table>
-          <thead><tr><th>Resolved call target</th><th>Emit / require</th></tr></thead>
+        <table class="translation-table">
+          <caption>Declarations</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>Source body, including a wrapper</td><td>Viper body + contract. Verify both, or import matching checked evidence.</td></tr>
-            <tr><td>Approved foreign or intrinsic primitive</td><td>Bodyless declaration + fixed contract. Match declaration, build target, version and model dependencies. Agent cannot change any of them. Record as trusted, never proved.</td></tr>
-            <tr><td>Missing or stale evidence</td><td>Recheck dependents; no matching proof or approved assumption ⇒ unverified. <code>unsafe</code> has no exemption.</td></tr>
+            <tr><td>Source body, including a wrapper</td><td>Check the translated body against its contract or import matching checked evidence.</td></tr>
+            <tr><td>Approved foreign or intrinsic primitive</td><td>Bodyless declaration with a fixed, trusted contract. Match declaration, build target, version and model dependencies. The agent cannot change them.</td></tr>
           </tbody>
         </table>
+        <p>Missing or stale evidence requires rechecking dependents, including <code>unsafe</code> code. Without a proof or approved assumption the target is unverified.</p>
+        <p>For consecutive calls \(f(),g()\) with preconditions \(P_f,P_g\) and normal postconditions \(Q_f,Q_g\), let \(H\) be the caller’s initial assertion. \(F,G\) are the resources and stable facts retained across each call. \(A\vdash B\) requires \(A\) to entail \(B\).</p>
         <p>\[
-          \frac{H \vdash \mathrm{Pre}_f \ast F \qquad \mathrm{Post}_f \ast F \vdash \mathrm{Pre}_g \ast G}
-          {\{H\}\; f();\,g()\; \{\mathrm{Post}_g \ast G\}}
+          \frac{H \vdash P_f \ast F \qquad Q_f \ast F \vdash P_g \ast G}
+          {\{H\}\; f();\,g()\; \{Q_g \ast G\}}
         \]</p>
-        <p>\(\ast\) = separating conjunction (Viper <code>&amp;&amp;</code>); \(F,G\) = retained resources and stable path facts. Apply on normal returns only. Do not strengthen \(\mathrm{Pre}_f\).</p>
         </section>
         <section id="pipeline-replay">
         <h2>Proof maintenance</h2>

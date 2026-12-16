@@ -236,3 +236,11 @@ mark.discussion-label { color: var(--rust); background: var(--surface); }
 .translation-table th:first-child { width: 34%; }
 .research-article .katex { display: inline-block; max-width: 100%; padding: .15em 0; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
 .research-article .katex-display .katex { display: block; }
+@media (max-width: 640px) {
+  .translation-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .translation-table, .translation-table caption, .translation-table tbody, .translation-table tr, .translation-table td { display: block; }
+  .research-article .translation-table td:first-child { border-bottom: 0; padding-bottom: 0; }
+  .translation-table td::before { display: block; color: var(--muted); font-size: .8rem; font-weight: 650; }
+  .translation-table td:first-child::before { content: "FormalCangjie"; }
+  .translation-table td:last-child::before { content: "Viper"; }
+}
