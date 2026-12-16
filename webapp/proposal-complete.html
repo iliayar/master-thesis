@@ -326,20 +326,52 @@ func clientB(x: X) {
         <p>\(\llbracket s\rrbracket=t\) means “translate FormalCangjie \(s\) into Viper \(t\)”; table rows use the same convention. Operands are already evaluated values; \(e\) denotes a remaining pure expression. Names stay unchanged unless marked, e.g. \(B_{\mathrm V}\) is the generated Viper constructor. Barred lists expand in declaration order. No applicable rule ⇒ unverified.</p>
         <h3 id="heap"><mark class="discussion-label">To discuss</mark> Values and storage</h3>
         <table class="translation-table">
+          <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td><code>Bool</code>, class instance, closure object</td><td><code>Bool</code>, <code>Ref</code>, <code>Ref</code> respectively. Non-null reference: <code>r != null</code>.</td></tr>
-            <tr><td>Struct \(S(\bar f:\bar T)\) or tuple</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\). Projection: \(s.f\). Copy: \(t:=s\), including <code>Ref</code> components.</td></tr>
-            <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\). \(\llbracket B(a)\rrbracket=B_{\mathrm V}(\llbracket a\rrbracket)\).</td></tr>
-            <tr><td>\(\texttt{match }a\{B(x)\Rightarrow s;\;A\Rightarrow u\}\)</td><td>\(\texttt{if }(a.\texttt{isB}_{\mathrm V})\{x:=a.v;\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\). Arms in source order; unmatched → <code>assert false</code>.</td></tr>
-            <tr><td>Unshared local \(s.f=e\)</td><td>\(t:=\llbracket e\rrbracket;\;s:=\mathsf{MkS}(s.f_1,\ldots,t,\ldots,s.f_n)\). Rebuild from leaf to root.</td></tr>
+            <tr><td><code>Bool</code>, class type, closure type</td><td><code>Bool</code>, <code>Ref</code>, <code>Ref</code>, respectively.</td></tr>
+            <tr><td>Struct \(S(\bar f:\bar T)\) or tuple</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\).</td></tr>
+            <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\).</td></tr>
             <tr><td>Heap slot \(r.p\)</td><td>\(\texttt{field }F_p:\llbracket T\rrbracket\) per resolved field path. Split inline structs recursively; stop at references. Aliases use the same fields.</td></tr>
-            <tr><td>\(\mathsf{acc}(r.p,q)\)</td><td>\(\displaystyle\mathop{\ast}_{\ell\in\mathsf{leaves}(p)}\mathsf{acc}(r.F_\ell,q)\). No separate parent field. Omitted \(q=1\); \(\ast\) is Viper <code>&amp;&amp;</code>.</td></tr>
-            <tr><td>\(\mathsf{load}(r.p)\) / \(\mathsf{store}(r.p,t)\)</td><td>Leaf: \(r.F_p\) / \(r.F_p:=t\). Struct: \(\mathsf{MkS}((\mathsf{load}(r.p.f_i))_i)\) / \((\mathsf{store}(r.p.f_i,t.f_i))_i\). Read: \(q&gt;0\); write: \(q=1\).</td></tr>
-            <tr><td>\(r.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;\mathsf{store}(r.p,t)\). Destination already saved by normalization. Overloaded indexing uses resolved getter/setter <a href="#call-order">calls</a>, not a fresh heap slot.</td></tr>
-            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). Initializer receives full field permissions; initialize before reading.</td></tr>
           </tbody>
         </table>
+        <table class="translation-table">
+          <caption>Executable code</caption>
+          <thead><tr><th>Cangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(B(a)\)</td><td>\(\llbracket B(a)\rrbracket=B_{\mathrm V}(\llbracket a\rrbracket)\).</td></tr>
+            <tr><td>Struct projection \(s.f\)</td><td>\(s.f\).</td></tr>
+            <tr><td>Struct copy \(t=s\)</td><td>\(t:=s\). Copies <code>Ref</code> components, not the referenced objects.</td></tr>
+            <tr><td>\(\texttt{match }a\{B(x)\Rightarrow s;\;A\Rightarrow u\}\)</td><td>\(\texttt{if }(a.\texttt{isB}_{\mathrm V})\{x:=a.v;\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\). Arms in source order; unmatched → <code>assert false</code>.</td></tr>
+            <tr><td>Unshared local \(s.f=e\)</td><td>\(t:=\llbracket e\rrbracket;\;s:=\mathsf{MkS}(s.f_1,\ldots,t,\ldots,s.f_n)\). Rebuild from leaf to root.</td></tr>
+            <tr><td>\(r.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;\mathsf{store}(r.p,t)\). Destination already saved by normalization. Overloaded indexing uses resolved getter/setter <a href="#call-order">calls</a>, not a fresh heap slot.</td></tr>
+            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). Initializer receives full field permissions; initialize before reading.</td></tr>
+            <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Resolved operator call, using the ordinary call rule.</td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>Inside annotations</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(\neg(r=\texttt{null})\)</td><td>\(\llbracket r\rrbracket\mathbin{\texttt{!=}}\texttt{null}\).</td></tr>
+            <tr><td>\(\mathsf{acc}(r.p,q)\)</td><td>\(\displaystyle\mathop{\ast}_{\ell\in\mathsf{leaves}(p)}\mathsf{acc}(r.F_\ell,q)\). No separate parent field. Omitted \(q=1\); \(\ast\) is Viper <code>&amp;&amp;</code>.</td></tr>
+          </tbody>
+        </table>
+        <p><strong>Translation helpers, not source constructs.</strong> Read: \(q&gt;0\); write: \(q=1\).</p>
+        <div>\[
+          \begin{aligned}
+          \mathsf{load}(r.p)&amp;=
+            \begin{cases}
+            r.F_p&amp;\text{leaf}\\
+            \mathsf{MkS}((\mathsf{load}(r.p.f_i))_i)&amp;\text{struct}
+            \end{cases}\\
+          \mathsf{store}(r.p,t)&amp;=
+            \begin{cases}
+            r.F_p:=t&amp;\text{leaf}\\
+            (\mathsf{store}(r.p.f_i,t.f_i))_i&amp;\text{struct}
+            \end{cases}
+          \end{aligned}
+        \]</div>
         <h4 id="mut-receiver"><span class="discussion-label">Discussed</span> Exclusive struct receiver</h4>
         <div>\[
           \begin{aligned}
@@ -496,18 +528,26 @@ method client(x: Ref)
         <p>Implicit return → same exit. Required termination → check all reachable loops, calls and recursive cycles, including dispatch. No termination requirement → partial correctness.</p>
         <h3 id="ghost-lowering"><mark class="discussion-label">To discuss</mark> Specifications and proof code</h3>
         <table class="translation-table">
+          <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(\texttt{@Predicate }p(\bar a)\{P\}\)</td><td>\(\texttt{predicate }p(\bar a)\{\llbracket P\rrbracket\}\). A use of \(p\) does not unfold it.</td></tr>
+            <tr><td>\(\texttt{@Pure }f(\bar a):T\{e\}\)</td><td>\(\texttt{function }f(\bar a):\llbracket T\rrbracket\) with \(\texttt{requires }\llbracket P\rrbracket\), \(\texttt{ensures }\llbracket Q\rrbracket\), \(\texttt{decreases }\llbracket\bar d\rrbracket\), body \(\{\llbracket e\rrbracket\}\). Read permissions in \(P\); no permission transfer.</td></tr>
+            <tr><td><code>@Lemma L</code></td><td>Method rule + mandatory <code>decreases</code>; checked proof body, no state writes.</td></tr>
+            <tr><td><code>@Ghost</code> enum / local / field</td><td>ADT / local / heap field on the modeled owner. Same permission rules. Erase from executable code only.</td></tr>
+            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method; ghost writes only. A call on an executable path must prove termination before its postcondition can justify the continuation. No agent calls.</td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>Inside annotations</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td><code>@Assert[P]</code>, <code>old(e)</code></td><td>\(\texttt{assert }\llbracket P\rrbracket\), \(\texttt{old}(\llbracket e\rrbracket)\) with mutable locals replaced by their entry snapshots.</td></tr>
             <tr><td>Logical \(a=b\)</td><td>\(\llbracket a\rrbracket\mathbin{\texttt{==}}\llbracket b\rrbracket\). For <code>Ref</code>: identity.</td></tr>
-            <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Executable → resolved call. Assertion → corresponding checked pure function with its precondition. No pure specification ⇒ reject.</td></tr>
+            <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Corresponding checked pure function with its precondition. No pure specification ⇒ reject.</td></tr>
             <tr><td>\(\forall x:T.\,P\) / \(\exists x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\) / \(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\). Machine integers: guard with \(\mathsf{fits}_T(x)\Rightarrow\) / \(\mathsf{fits}_T(x)\ast\).</td></tr>
-            <tr><td>\(\texttt{@Predicate }p(\bar a)\{P\}\)</td><td>\(\texttt{predicate }p(\bar a)\{\llbracket P\rrbracket\}\). A use of \(p\) does not unfold it.</td></tr>
-            <tr><td>\(\texttt{@Pure }f(\bar a):T\{e\}\)</td><td>\(\texttt{function }f(\bar a):\llbracket T\rrbracket\) with \(\texttt{requires }\llbracket P\rrbracket\), \(\texttt{ensures }\llbracket Q\rrbracket\), \(\texttt{decreases }\llbracket\bar d\rrbracket\), body \(\{\llbracket e\rrbracket\}\). Read permissions in \(P\); no permission transfer.</td></tr>
-            <tr><td><code>@Lemma L</code></td><td>Method rule + mandatory <code>decreases</code>; checked proof body, no state writes. Proof call → <code>L(ā)</code>.</td></tr>
             <tr><td><code>@Proof(s)</code></td><td>\(\llbracket s\rrbracket\). Preserve <code>fold</code>, <code>unfold</code>, <code>package</code>, <code>apply</code>, <code>--*</code>, pure branches and lemma calls. No agent <code>inhale</code> or <code>assume</code>.</td></tr>
-            <tr><td><code>@Ghost</code> enum / local / field</td><td>ADT / local / heap field on the modeled owner. Same permission rules. Erase from executable code only.</td></tr>
-            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method; ghost writes only. A call on an executable path must prove termination before its postcondition can justify the continuation. No agent calls.</td></tr>
+            <tr><td>Lemma call \(L(\bar a)\) in <code>@Proof</code></td><td>\(L(\bar a)\).</td></tr>
           </tbody>
         </table>
         <h4 id="ghost-outputs">Ghost inputs and outputs</h4>
@@ -544,14 +584,27 @@ method client(x: Ref)
           \end{aligned}
         \]</div>
         <table class="translation-table">
+          <caption>Declarations and implementation checks</caption>
           <thead><tr><th>Source</th><th>Obligation</th></tr></thead>
           <tbody>
-            <tr><td>\(x:I;\;x.m(\bar a)\)</td><td>\(r,\bar k:=I_m(x,\bar a,\bar q)\) with \(\texttt{requires }\llbracket\mathrm{Pre}_I\rrbracket\), \(\texttt{ensures }\llbracket\mathrm{Post}_I\rrbracket\). Require checked body, conformance, laws, safety and promised termination for every admitted target.</td></tr>
             <tr><td>Override / inherited body</td><td>One check per inherited contract. Inside a base body, lower open calls through the base contract. \(x\ge0\not\vdash x&gt;0\): reject a strengthened precondition.</td></tr>
             <tr><td>Type parameter \(T&lt;:I\), \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
-            <tr><td>Value \(a:\texttt{Callable}\), \(a.\mathsf{Context}\)</td><td><a href="#conditional-callback">Two-target case</a>: \(A\mapsto(c:\texttt{Ref},\texttt{true})\), \(B\mapsto(\texttt{null},\texttt{false})\). Use the receiver’s fixed tag in <code>callPre(a,c,isA)</code>, <code>invoke(a,c,isA)</code> and <code>callPost(a,c,isA)</code>. No general receiver-dependent encoding yet.</td></tr>
-            <tr><td>Closure \(f:I\)</td><td>\(\llbracket t=f(\bar a)\rrbracket=t:=I_{\mathsf{call}}(f,\bar a,\bar q)\). Check the generated class against \(I\) for its actual captures. Conformance contributes no call permissions.</td></tr>
             <tr><td>Opaque <code>predicate Inv(x: Ref)</code></td><td>Constructor: <code>fold Inv(x)</code> on return; <code>ensures Inv(x)</code>. Public instance method: additionally <code>requires Inv(x)</code>; <code>unfold Inv(x)</code> on entry. Private helper: explicit contract only.</td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Executable code</caption>
+          <thead><tr><th>Cangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>\(x:I;\;x.m(\bar a)\)</td><td>\(r,\bar k:=I_m(x,\bar a,\bar q)\) with \(\texttt{requires }\llbracket\mathrm{Pre}_I\rrbracket\), \(\texttt{ensures }\llbracket\mathrm{Post}_I\rrbracket\). Require checked body, conformance, laws, safety and promised termination for every admitted target.</td></tr>
+            <tr><td>Closure \(f:I\)</td><td>\(\llbracket t=f(\bar a)\rrbracket=t:=I_{\mathsf{call}}(f,\bar a,\bar q)\). Check the generated class against \(I\) for its actual captures. Conformance contributes no call permissions.</td></tr>
+          </tbody>
+        </table>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>Inside annotations</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>Value \(a:\texttt{Callable}\), \(a.\mathsf{Context}\)</td><td><a href="#conditional-callback">Two-target case</a>: \(A\mapsto(c:\texttt{Ref},\texttt{true})\), \(B\mapsto(\texttt{null},\texttt{false})\). Use the receiver’s fixed tag in <code>callPre(a,c,isA)</code>, <code>invoke(a,c,isA)</code> and <code>callPost(a,c,isA)</code>. No general receiver-dependent encoding yet.</td></tr>
           </tbody>
         </table>
         <h3 id="trust"><mark class="discussion-label">To discuss</mark> Library assumptions and composition</h3>
