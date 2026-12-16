@@ -41,10 +41,14 @@
       <section id="substitution">
         <h2>The caller gets to use the old contract</h2>
         <p><a href="https://doi.org/10.1145/2766446">Leavens and Naumann, <em>Behavioral Subtyping, Specification Inheritance, and Modular Reasoning</em></a>, justify reasoning about a dynamically dispatched call using the specification of the receiver's static type. Their model has sequential mutable objects, references and exceptions. The transferable idea is substitutability: an implementation selected at run time must satisfy the specification used by the client. A later source revision is not a subtype; the paper does not establish a cache rule for revisions. <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini (§3)</a> provides a concrete precedent for generating additional Viper methods to check behavioral subtyping, separately from checking each method body.</p>
-        <p>For a normal-returning, pure interface let <code>P</code> constrain the entry state <code>s</code> and <code>Q</code> constrain <code>s</code>, the exit state <code>t</code>, and the result <code>r</code>. On every old legal input, the new call must be legal; every new outcome on such an input must be an old permitted outcome:</p>
-        <pre><code>Pold(s) ⇒ Pnew(s)
-Pold(s) ∧ Qnew(s, t, r) ⇒ Qold(s, t, r)</code></pre>
-        <p>The second check is restricted to the old input domain. For example, widening an argument from positive to nonnegative need not promise anything from the old contract at zero. In the opposite direction, changing <code>x ≥ 0</code> to <code>x &gt; 0</code> excludes the witness <code>x = 0</code>. That refutes substitution for <em>all</em> old clients; a particular caller that proves <code>x = 3</code> may still verify unchanged. Stronger guarantees do not compensate for an illegal call.</p>
+        <p>For a normal-returning, pure interface let \(P\) constrain the entry state \(s\) and \(Q\) constrain \(s\), the exit state \(t\), and the result \(r\). On every old legal input, the new call must be legal; every new outcome on such an input must be an old permitted outcome:</p>
+        \[
+          \begin{aligned}
+            P_{\mathrm{old}}(s) &amp;\Rightarrow P_{\mathrm{new}}(s) \\
+            P_{\mathrm{old}}(s) \land Q_{\mathrm{new}}(s,t,r) &amp;\Rightarrow Q_{\mathrm{old}}(s,t,r)
+          \end{aligned}
+        \]
+        <p>The second check is restricted to the old input domain. For example, widening an argument from positive to nonnegative need not promise anything from the old contract at zero. In the opposite direction, changing \(x \ge 0\) to \(x \gt 0\) excludes the witness \(x = 0\). That refutes substitution for <em>all</em> old clients; a particular caller that proves \(x = 3\) may still verify unchanged. Stronger guarantees do not compensate for an illegal call.</p>
       </section>
       <section id="frame">
         <h2>A returned permission does not restore an old value</h2>

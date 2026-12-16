@@ -60,7 +60,7 @@
           <dt><a href="https://www.openjml.org/tutorial/ArithmeticModes">JML / OpenJML</a>, <a href="https://github.com/KeYProject/key/wiki/Spec-math-modes">KeY</a> (Java)</dt>
           <dd>Code: Java wraps, but the default <em>safe</em> mode reports possible overflow; <code>code_java_math</code> silences it. Contracts: <strong>mathematical by default</strong> (bigint mode); <code>\java_math(e)</code> for wrapped values.</dd>
           <dt><a href="https://frama-c.com/download/acsl-1.23.pdf">ACSL / Frama-C</a> (C)</dt>
-          <dd>Code: signed overflow is undefined behaviour and gets a generated check; unsigned wraps, with <a href="https://frama-c.com/html/fc-discuss/2014-November/msg00045.html">alarms off by default</a>. Contracts: C integers are <strong>implicitly mathematical</strong>; a cast back to a C type means modulo 2<sup>n</sup>. WP's <code>+cint</code> model encodes a wrapped operation as a mathematical one followed by <code>mod</code>.</dd>
+          <dd>Code: signed overflow is undefined behaviour and gets a generated check; unsigned wraps, with <a href="https://frama-c.com/html/fc-discuss/2014-November/msg00045.html">alarms off by default</a>. Contracts: C integers are <strong>implicitly mathematical</strong>; a cast back to a C type means modulo \(2^n\). WP's <code>+cint</code> model encodes a wrapped operation as a mathematical one followed by <code>mod</code>.</dd>
           <dt><a href="https://verus-lang.github.io/verus/guide/integers.html">Verus</a> (Rust)</dt>
           <dd>Code: <strong>must be proved overflow-free</strong>; <code>wrapping_add</code> is supported. Contracts: <code>+ - *</code> on <code>u64</code> <strong>widen to mathematical <code>int</code></strong>, so <code>requires x + y &lt; 256</code> states the bound; <code>add</code>, <code>sub</code>, <code>mul</code> wrap.</dd>
           <dt><a href="https://github.com/creusot-rs/creusot/blob/master/guide/src/tutorial.md">Creusot</a> (Rust)</dt>
@@ -68,7 +68,7 @@
           <dt><a href="https://docs.adacore.com/spark2014-docs/html/ug/en/source/overflow_modes.html">SPARK</a> (Ada)</dt>
           <dd>Code: overflow checks are <strong>proof obligations</strong>; modular types wrap. Contracts: STRICT (base type), MINIMIZED, or ELIMINATED (mathematical, also at run time); <code>-gnato13</code> gives strict code and mathematical assertions.</dd>
           <dt><a href="https://dafny.org/latest/DafnyRef/DafnyRef.html">Dafny</a></dt>
-          <dd>Code: <code>int</code> is unbounded; a bounded <code>newtype int32</code> must stay in range (“every bounded number operation yields an assertion…”); bitvectors such as <code>bv32</code> wrap modulo 2<sup>n</sup>. Contracts: mathematical <code>int</code>.</dd>
+          <dd>Code: <code>int</code> is unbounded; a bounded <code>newtype int32</code> must stay in range (“every bounded number operation yields an assertion…”); bitvectors such as <code>bv32</code> wrap modulo \(2^n\). Contracts: mathematical <code>int</code>.</dd>
           <dt><a href="https://why3.org/stdlib/mach.int.html">Why3</a></dt>
           <dd>Code: <code>mach.int.Int32</code> operations <strong>require absence of overflow</strong>; modular and <a href="https://www.why3.org/stdlib/mach.bv.html">bitvector</a> modules wrap. Contracts: <code>to_int</code> to mathematical integers.</dd>
           <dt><a href="https://github.com/prusti/prusti/blob/main/README.md">Prusti</a> (Rust, on Viper)</dt>

@@ -46,7 +46,7 @@
         <h2>Measures and wrapping integers</h2>
         <p>Viper provides well-founded orders for non-negative <code>Int</code>, <code>Bool</code>, sequence/set/multiset size, predicate instances, ADT values, and lexicographic tuples. Two cases specific to the subset:</p>
         <ul>
-          <li><strong>Wrapping arithmetic.</strong> Measures must be mathematical expressions over source values. For <code>while (i &lt; n) { i += 1 }</code>, <code>n - i</code> works because <code>i &lt; n</code> rules out wrapping. <code>while (x != 0) { x += 1 }</code> on <code>UInt64</code> terminates <em>only because</em> the increment wraps to zero, after up to 2<sup>64</sup> − 1 steps; its measure is <code>2^64 - x</code>. The measure language needs an explicit conversion from machine to mathematical integers.</li>
+          <li><strong>Wrapping arithmetic.</strong> Measures must be mathematical expressions over source values. For <code>while (i &lt; n) { i += 1 }</code>, \(n - i\) works because \(i \lt n\) rules out wrapping. <code>while (x != 0) { x += 1 }</code> on <code>UInt64</code> terminates <em>only because</em> the increment wraps to zero, after up to \(2^{64} - 1\) steps; its measure is \(2^{64} - x\). The measure language needs an explicit conversion from machine to mathematical integers.</li>
           <li><strong>Heap traversal.</strong> <code>while (p != null) { p = p.next }</code> has no integer to decrease. Use a predicate instance (<code>decreases list(p)</code>, as in Gobra's <code>contains</code> example) or a ghost length maintained by the invariant. The second needs ghost state from the <a href="/research-proof-constructs.html">proof constructs</a> set.</li>
         </ul>
       </section>
@@ -73,7 +73,7 @@
       <section id="limits">
         <h2>What it does not give</h2>
         <ul>
-          <li><strong>Bounded time:</strong> the <code>UInt64</code> loop above terminates after up to 2<sup>64</sup> − 1 iterations.</li>
+          <li><strong>Bounded time:</strong> the <code>UInt64</code> loop above terminates after up to \(2^{64} - 1\) iterations.</li>
           <li><strong>Resource limits:</strong> deep recursion can still exhaust the stack.</li>
           <li><strong>Liveness beyond “this call returns.”</strong></li>
         </ul>

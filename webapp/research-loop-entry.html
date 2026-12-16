@@ -24,7 +24,7 @@ while y &gt; 0:
     invariant y &gt; 0     // body-entry assertion
     y := y - 1
 assert y == 0</code></pre>
-      <p>At <code>x = 0</code>, the invariant is never reached. At <code>x = 1</code>, it holds on entry and fails immediately after the body. Both executions meet the postcondition. Moving <code>y &gt; 0</code> unchanged to a native Viper loop head rejects the first; exporting it as an exit fact could verify the false assertion <code>y &gt; 0</code> after the second.</p>
+      <p>At \(x = 0\), the invariant is never reached. At \(x = 1\), it holds on entry and fails immediately after the body. Both executions meet the postcondition. Moving <code>y &gt; 0</code> unchanged to a native Viper loop head rejects the first; exporting it as an exit fact could verify the false assertion <code>y &gt; 0</code> after the second.</p>
     </section>
     <section id="encoding"><h2>Guard the entry assertion; check the exit demand separately</h2>
       <pre><code>method countdown(x: Int) returns (y: Int)
@@ -41,7 +41,7 @@ assert y == 0</code></pre>
     more := y &gt; 0
   }
 }</code></pre>
-      <p><code>more</code> stores the result of the actual test; do not evaluate an effectful guard again to obtain proof evidence. The first conditional is the source assertion. The second comes from the actual continuation, not from changing the sign of the first. Its initialization uses <code>x &gt;= 0</code>. Its preservation uses the integer fact that a positive <code>y</code> minus one is nonnegative. Delete the input bound: <code>x = -1</code> now refutes the exit demand without ever reaching a body entry.</p>
+      <p><code>more</code> stores the result of the actual test; do not evaluate an effectful guard again to obtain proof evidence. The first conditional is the source assertion. The second comes from the actual continuation, not from changing the sign of the first. Its initialization uses <code>x &gt;= 0</code>. Its preservation uses the integer fact that a positive \(y\) minus one is nonnegative. Delete the input bound: \(x = -1\) now refutes the exit demand without ever reaching a body entry.</p>
       <p><strong>Checked example.</strong> Silicon <code>6b540aa4</code> with Z3 4.16.0 verified the method above. Removing only <code>requires x &gt;= 0</code> produced one error: the exit-side invariant <code>!more ==&gt; y == 0</code> might not hold on entry. The body-entry assertion was not the failing obligation.</p>
       <p>In general, split obligations at the marked entry. From function entry check the prefix through either its first mark or the real exit and continuation. From an arbitrary marked entry check every subsequent edge up to its next mark or through an actual exit. The guarded native loop is a compact encoding when a sufficient exit summary is expressible. Such a summary must be established on every corresponding edge, including the zero-trip path. If there is no suitable summary, check those continuations separately. Neither translation creates a new user precondition. A <code>continue</code> goes to the test, not straight to the mark; a <code>break</code> goes to its actual continuation without retesting. An early return must satisfy the enclosing method’s postcondition. For a range, consume the element exactly once, and do not bind one on exhaustion.</p>
     </section>
