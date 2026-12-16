@@ -341,7 +341,7 @@ func clientB(x: X) {
           <tbody>
             <tr><td>\(B(a)\)</td><td>\(\llbracket B(a)\rrbracket=B_{\mathrm V}(\llbracket a\rrbracket)\).</td></tr>
             <tr><td>Struct projection \(s.f\)</td><td>\(s.f\).</td></tr>
-            <tr><td>Struct copy \(t=s\)</td><td>\(t:=s\). Copies <code>Ref</code> components, not the referenced objects.</td></tr>
+            <tr><td>Struct copy \(t=s\)</td><td>\(t:=s\).</td></tr>
             <tr><td>\(\texttt{match }a\{B(x)\Rightarrow s;\;A\Rightarrow u\}\)</td><td>\(\texttt{if }(a.\texttt{isB}_{\mathrm V})\{x:=a.v;\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\). Arms in source order; unmatched → <code>assert false</code>.</td></tr>
             <tr><td>Unshared local \(s.f=e\)</td><td>\(t:=\llbracket e\rrbracket;\;s:=\mathsf{MkS}(s.f_1,\ldots,t,\ldots,s.f_n)\). Rebuild from leaf to root.</td></tr>
             <tr><td>\(r.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;\mathsf{store}(r.p,t)\). Destination already saved by normalization. Overloaded indexing uses resolved getter/setter <a href="#call-order">calls</a>, not a fresh heap slot.</td></tr>
