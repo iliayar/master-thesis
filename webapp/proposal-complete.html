@@ -324,8 +324,23 @@ func clientB(x: X) {
         <section id="viper">
         <h2>Translation from FormalCangjie to Viper</h2>
         <p>Each row pairs a <a href="#typed-source">normalized</a> FormalCangjie construct \(s\) with its Viper translation \(\llbracket s\rrbracket\). A missing rule leaves the program unverified.</p>
-        <p>\(T,R\) are types, \(a,b\) evaluated operands, \(e\) a pure expression, \(s,u\) statements, \(P,Q\) assertions. A bar denotes an ordered list: \(\bar a:\bar T\) pairs each name with its type. Brackets translate lists elementwise. \(P[x\mapsto a]\) substitutes \(a\) for free \(x\) in \(P\).</p>
+        <p>\(T,R\) are types, \(a,b\) evaluated operands, \(e\) a pure expression, \(s,u\) statements, \(P,Q\) assertions. A bar denotes an ordered list: \(\bar a:\bar T\) pairs each name with its type. Brackets translate lists elementwise.</p>
         <p>Operands keep their names. Generated names are fresh: \(t\) is a temporary, \(B_{\mathrm V}\) the Viper counterpart of \(B\), and \(C_m\) the method for \(C.m\). Omit the ordinary result for <code>Unit</code>.</p>
+        <h3 id="contract-translation">Contract clauses</h3>
+        <p>For every method or function, insert the translated contract after the signature and before the body. This applies to inherited contracts too. The rules below omit unchanged clauses.</p>
+        <table class="translation-table">
+          <caption>Assertions and annotation language</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td><code>@Requires[P]</code></td><td>\(\texttt{requires }\llbracket P\rrbracket\)</td></tr>
+            <tr><td><code>@Ensures[Q]</code></td><td>\(\texttt{ensures }\llbracket Q\rrbracket\)</td></tr>
+            <tr><td><code>this</code> in \(P\) or \(Q\)</td><td>The receiver parameter, except for the <a href="#mut-receiver"><code>mut</code> postcondition</a>.</td></tr>
+            <tr><td><code>result</code> in \(Q\)</td><td>The ordinary output \(r\) of a method, or <code>result</code> for a Viper function.</td></tr>
+            <tr><td><code>@Decreases</code></td><td><code>decreases</code></td></tr>
+            <tr><td><code>@Decreases</code> with measure \(\bar d\)</td><td>\(\texttt{decreases }\llbracket\bar d\rrbracket\)</td></tr>
+          </tbody>
+        </table>
+        <p>The <code>@Decreases</code> rules also apply to loops. A <a href="#per-call-termination">termination requirement</a> covers reachable loops, calls and recursive cycles, including dispatch. Otherwise check partial correctness.</p>
         <h3 id="heap"><mark class="discussion-label">To discuss</mark> Values and storage</h3>
         <p>For a reference \(x:C\), let \(F\) name the Viper field for the resolved declaration \(C.f\). A path \(p\) selects components inside a struct or tuple, stopping at references. The empty path \(\epsilon\) selects the whole value: \(v.\epsilon=v\).</p>
         <table class="translation-table">
@@ -371,7 +386,7 @@ func clientB(x: X) {
           </tbody>
         </table>
         <h4 id="mut-receiver"><span class="discussion-label">Discussed</span> Exclusive struct receiver</h4>
-        <p>Use the <a href="#call-order">ordinary method rule</a> with input \(\mathit{self}\) for the initial struct and output \(\mathit{next}\) for its final value. A call on \(x.f.p\) reserves all of \(x.f\), including sibling components. Only the translator may use \(\mathsf{reserved}_F\); it stays with the caller across calls and callbacks.</p>
+        <p>A call on \(x.f.p\) reserves all of \(x.f\), including sibling components. Only the translator may use \(\mathsf{reserved}_F\); it stays with the caller across calls and callbacks.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -491,7 +506,7 @@ method client(x: Ref)
           </tbody>
         </table>
         <h3 id="call-order"><mark class="discussion-label">To discuss</mark> Control flow and calls</h3>
-        <p>\(P,Q\) are the <code>@Requires</code> and <code>@Ensures</code> clauses of \(f\), \(r\) its result variable and <code>exit</code> the common normal exit. An instance method takes its receiver first.</p>
+        <p>An instance method takes its receiver first. All normal returns jump to <code>exit</code>.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -500,8 +515,6 @@ method client(x: Ref)
               \(\begin{aligned}
               &amp;\texttt{method }f(\bar a:\llbracket\bar T\rrbracket)\\
               &amp;\quad\texttt{returns }(r:\llbracket R\rrbracket)\\
-              &amp;\quad\texttt{requires }\llbracket P\rrbracket\\
-              &amp;\quad\texttt{ensures }\llbracket Q\rrbracket[\mathit{result}\mapsto r]\\
               &amp;\{\llbracket s\rrbracket;\;\texttt{label exit}\}
               \end{aligned}\)
             </td></tr>
@@ -534,17 +547,8 @@ method client(x: Ref)
             <tr><td>\(\texttt{return }e\) or implicit result \(e\)</td><td>\(r:=\llbracket e\rrbracket;\;\texttt{goto exit}\). Insert <a href="#ghost-outputs">witness assignments</a> before the jump.</td></tr>
           </tbody>
         </table>
-        <table class="translation-table">
-          <caption>Assertions and annotation language</caption>
-          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
-          <tbody>
-            <tr><td><code>@Decreases</code></td><td><code>decreases</code></td></tr>
-            <tr><td><code>@Decreases</code> with measure \(\bar d\)</td><td>\(\texttt{decreases }\llbracket\bar d\rrbracket\)</td></tr>
-          </tbody>
-        </table>
-        <p>A <a href="#per-call-termination">termination requirement</a> covers reachable loops, calls and recursive cycles, including dispatch. Otherwise check partial correctness.</p>
         <h3 id="ghost-lowering"><mark class="discussion-label">To discuss</mark> Specifications and proof code</h3>
-        <p>Use the same \(P,Q\) and termination measure \(\bar d\) as for methods. The <a href="#proof-edits">proof-code restrictions</a> apply transitively.</p>
+        <p>The <a href="#proof-edits">proof-code restrictions</a> apply transitively.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -553,12 +557,9 @@ method client(x: Ref)
             <tr><td>\(\texttt{@Pure }f(\bar a:\bar T):R\{e\}\)</td><td>
               <div>\(\begin{aligned}
               &amp;\texttt{function }f(\bar a:\llbracket\bar T\rrbracket):\llbracket R\rrbracket\\
-              &amp;\quad\texttt{requires }\llbracket P\rrbracket\\
-              &amp;\quad\texttt{ensures }\llbracket Q\rrbracket\\
-              &amp;\quad\texttt{decreases }\llbracket\bar d\rrbracket\\
               &amp;\{\llbracket e\rrbracket\}
               \end{aligned}\)</div>
-              Read permissions in \(P\); no ownership transfer.
+              Mandatory <code>decreases</code>. Read permissions belong in the precondition; no ownership transfer.
             </td></tr>
             <tr><td><code>@Lemma</code> procedure</td><td>Method with mandatory <code>decreases</code> and a checked proof body without state writes.</td></tr>
             <tr><td><code>@Ghost</code> enum, local or field</td><td>Use the ordinary declaration rule on the modeled owner, including field permissions.</td></tr>
@@ -581,17 +582,17 @@ method client(x: Ref)
           </tbody>
         </table>
         <h4 id="ghost-outputs">Ghost inputs and outputs</h4>
-        <p>For \(f(a:A):R\), let \(q:D\) be a ghost input and \(k:K\) a leading existential in the postcondition. Append one parameter or output per binder in declaration order. Keep the precondition unchanged. Do not lift an existential through a guard or a universal quantifier.</p>
+        <p>For \(f(a:A):R\), let \(q:D\) be a ghost input and \(k:K\) a leading existential in the postcondition. Append one parameter or output per binder in declaration order. Do not lift an existential through a guard or a universal quantifier.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>\(\texttt{@Given[}q:D\texttt{]}\) with postcondition \(\exists k:K.\,P(\mathit{result},q,k)\)</td><td>
-              \(\begin{aligned}
+            <tr><td>\(\texttt{@Given[}q:D\texttt{]}\) with postcondition \(\exists k:K.\,Q\)</td><td>
+              <div>\(\begin{aligned}
               &amp;\texttt{method }f(a:\llbracket A\rrbracket,q:\llbracket D\rrbracket)\\
-              &amp;\quad\texttt{returns }(r:\llbracket R\rrbracket,k:\llbracket K\rrbracket)\\
-              &amp;\quad\texttt{ensures }\llbracket P(r,q,k)\rrbracket
-              \end{aligned}\)
+              &amp;\quad\texttt{returns }(r:\llbracket R\rrbracket,k:\llbracket K\rrbracket)
+              \end{aligned}\)</div>
+              Translate \(Q\) with \(k\) bound to the new output.
             </td></tr>
           </tbody>
         </table>
@@ -604,7 +605,7 @@ method client(x: Ref)
           </tbody>
         </table>
         <h3 id="dispatch"><span class="discussion-label">Discussed</span> Interfaces, abstract bases and closures</h3>
-        <p>Let \(I\) be an interface or abstract base, \(C\) an implementation, and \(P_I,Q_I\) the contract of \(I.m\) with receiver \(\mathit{self}\) and result \(r\). The substitution \(\sigma_C\) replaces associated types, predicates and observations with \(C\)’s fixed definitions. \(\bar q,\bar k\) are the ghost inputs and outputs. Types below follow the translated signature of \(I.m\).</p>
+        <p>Let \(I\) be an interface or abstract base and \(C\) an implementation. The substitution \(\sigma_C\) replaces associated types, predicates and observations with \(C\)’s fixed definitions. \(\bar q,\bar k\) are the ghost inputs and outputs. Types below follow the translated signature of \(I.m\).</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -612,9 +613,7 @@ method client(x: Ref)
             <tr><td>Open method \(I.m\)</td><td>
               <div>\(\begin{aligned}
               &amp;\texttt{method }I_m(\mathit{self},\bar a,\bar q)\\
-              &amp;\quad\texttt{returns }(r,\bar k)\\
-              &amp;\quad\texttt{requires }\llbracket P_I\rrbracket\\
-              &amp;\quad\texttt{ensures }\llbracket Q_I\rrbracket
+              &amp;\quad\texttt{returns }(r,\bar k)
               \end{aligned}\)</div>
               Check every admitted target’s body, inherited contracts, laws, safety and promised termination.
             </td></tr>
@@ -622,11 +621,9 @@ method client(x: Ref)
               <div>\(\begin{aligned}
               &amp;\texttt{method }\mathsf{check}_{C,I,m}(\mathit{self},\bar a,\bar q)\\
               &amp;\quad\texttt{returns }(r,\bar k)\\
-              &amp;\quad\texttt{requires }\llbracket\sigma_C(P_I)\rrbracket\\
-              &amp;\quad\texttt{ensures }\llbracket\sigma_C(Q_I)\rrbracket\\
               &amp;\{r,\bar k:=C_m(\mathit{self},\bar a,\bar q)\}
               \end{aligned}\)</div>
-              Inside a base body, open calls use the base contract.
+              Use the contract of \(I.m\) after applying \(\sigma_C\). Inside a base body, open calls use the base contract.
             </td></tr>
             <tr><td>Type parameter \(T&lt;:I\) with associated type \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
             <tr><td>Opaque class invariant \(P\) of receiver \(x\)</td><td>\(\texttt{predicate }\mathsf{Inv}(x:\texttt{Ref})\{\llbracket P\rrbracket\}\). Constructors and public instance methods <code>fold Inv(x)</code> on return and <code>ensures Inv(x)</code>. Public instance methods also <code>requires Inv(x)</code> and <code>unfold Inv(x)</code> on entry. Private helpers use only explicit contracts.</td></tr>
