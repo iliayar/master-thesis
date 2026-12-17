@@ -100,8 +100,8 @@
         </dl>
         <h3 id="proof-edits"><span class="discussion-label">Discussed</span> Pure functions, lemmas and general ghost code</h3>
         <dl>
-          <dt><code>@Pure</code> — a value usable in assertions</dt>
-          <dd>Prove termination on its declared domain and absence of side effects. Reading a field requires read permission; evaluation preserves the caller’s permissions. Neither the result nor the postcondition can grant, consume or transfer ownership. Purity alone does not erase an existing executable function.</dd>
+          <dt><code>@Pure</code> — a verification-only function</dt>
+          <dd>Its body is a specification expression, erased with the declaration. Executable code cannot call it. Its only integer type is unbounded <a href="#machine-arithmetic"><code>Int</code></a>, including parameters and results. Reading a machine integer in a specification lifts its value to <code>Int</code> without changing it. Prove termination on the declared domain and absence of side effects. Field reads require read permission. Neither evaluation nor the postcondition can grant, consume or transfer ownership.</dd>
           <dt><code>@Lemma</code> — an erased proof procedure</dt>
           <dd>Call it as a statement in <code>@Proof(...)</code>, never as an assertion term. Prove the precondition at each call and the postcondition from the body. A lemma may repackage owned resources but cannot mint permissions or write mutable state. Require a checked <code>@Decreases</code> condition, including a well-founded decrease around every recursive cycle.</dd>
           <dt id="ghost-declarations"><code>@Ghost</code> — general, user-owned erased code and model types</dt>
@@ -139,7 +139,7 @@ conforms(function-expression, [Implements[I]])
 path    ::= parameter-name | return | path.ret | path.args[index] | path[index]</code></pre>
         <p id="callback-argument-contract"><strong>Paths select types, not values.</strong> Start at a parameter or the declaration’s <code>return</code> type. On a function, <code>.args[i]</code> selects an argument type (zero-based) and <code>.ret</code> its result type. Check that the selected arrow matches the instantiated <code>I.call</code> signature after erasing ghost inputs. The interface method names its own arguments. <code>Implements</code> names a proof obligation, not a cast or a change to overload resolution.</p>
         <p id="composite-closure-contract">On a tuple or generic type, <code>[i]</code> selects a component or type argument, not a runtime element. Each complete path must resolve to one function type; duplicate or invalid entries are errors. Storing a callback at a contracted element type requires conformance; extracting it recovers that guarantee. Writes through aliases must preserve it.</p>
-        <p id="curried-contract"><strong>Scope follows the call.</strong> Each method’s <code>old</code> and <code>result</code> refer to its own invocation. For <code>make: (Int64) → (Int64) → Int64</code>, select a factory interface at <code>make</code> and a <code>Floor</code> interface at <code>make.ret</code>. The factory’s <code>call(a)</code> ensures <code>result.bound() = a</code>. The returned interface declares the pure observation <code>bound()</code> and its <code>call(b)</code> ensures <code>result &gt;= bound() &amp;&amp; result &gt;= b</code>. Prove the bound from that instance’s immutable capture, not the most recent factory call. A pure read of mutable memory alone would not establish stability.</p>
+        <p id="curried-contract"><strong>Scope follows the call.</strong> Each method’s <code>old</code> and <code>result</code> refer to its own invocation. For <code>make: (Int64) → (Int64) → Int64</code>, select a factory interface at <code>make</code> and a <code>Floor</code> interface at <code>make.ret</code>. The factory’s <code>call(a)</code> ensures <code>result.bound() = a</code>. The returned interface declares <code>@Pure func bound(): Int</code> and its <code>call(b)</code> ensures <code>result &gt;= bound() &amp;&amp; result &gt;= b</code>. Prove the bound from that instance’s immutable capture, not the most recent factory call. A pure read of mutable memory alone would not establish stability.</p>
         <p><strong>Indirect calls keep the target’s rules.</strong> Ordinary callback contracts describe normal returns, not purity or termination. An effectful callback may exchange the permissions in its contract; using a callback in an assertion requires a checked <a href="#proof-edits">pure</a> specification and cannot transfer permissions. A lemma call belongs in a proof statement, never an executable callback slot. The agent cannot introduce a general ghost call through a closure. The <a href="#throwing">exception-free rule</a> applies inside the target. <a href="#call-evidence"><code>@CallProof</code></a> supplies evidence at the actual invocation; it cannot change the call, its user-owned contract or the captured values.</p>
         <h4 id="closure-interface">What the user writes</h4>
         <pre><code>interface Repeated {
@@ -501,27 +501,28 @@ method client(x: Ref)
           <summary>Why exclusivity? The compiler assumes <code>noalias</code> without enforcing it here.</summary>
           <p>Cangjie 1.2.1 (cjnative, x86-64 Linux) accepts <code>o.c.update(o)</code>. From zero, 100 iterations of <code>this.n += 1; o.c.n += 2</code> give 300 at <code>-O0</code>, 200 at <code>-O2</code>, and 300 at <code>-O2</code> without the receiver’s LLVM <code>noalias</code>. Either semantic checks must enforce exclusivity or the compiler must drop that assumption.</p>
         </details>
-        <h3 id="machine-arithmetic"><mark class="discussion-label">To discuss</mark> Machine integers</h3>
+        <h3 id="machine-arithmetic"><span class="discussion-label">Discussed</span> Machine integers</h3>
         <p>For \(T=\texttt{Int}_w\) or \(\texttt{UInt}_w\), \(w\in\{32,64\}\), let \(M=2^w\) and \(L=-M/2\) for signed types, \(0\) for unsigned. Define \(\mathsf{fits}_T(z)\iff L\le z\lt L+M\).</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>\(T\)</td><td>\(\texttt{Int}\)</td></tr>
+            <tr><td>Specification <code>Int</code></td><td>Unbounded <code>Int</code>, no range condition.</td></tr>
           </tbody>
         </table>
-        <p>\(\mathsf{put}_T(v,z)\) assigns the mathematical result \(z\) to \(v:T\) under the resolved overflow policy. For \(b\ne0\), \(\mathsf{quot}(a,b)\) rounds toward zero.</p>
+        <p>\(\mathsf{put}_T(v,z)\) is a statement macro, not a Viper call. Expand each occurrence using the operation’s resolved overflow policy. For \(b\ne0\), \(\mathsf{quot}(a,b)\) abbreviates an expression that rounds toward zero. Here \(\backslash\) is Viper integer division and \(|a|\) abbreviates \(a\lt0\;?\;-a:a\).</p>
         <div>\[
           \begin{aligned}
-          \mathsf{put}_T(v,z)&amp;=
-            \begin{cases}
-            \texttt{assert }\mathsf{fits}_T(z);\;v:=z&amp;\text{default}\\
-            v:=L+((z-L)\bmod M)&amp;\texttt{@OverflowWrapping}
+          &amp;\mathsf{put}_T(v,z)=\\
+          &amp;\quad\begin{cases}
+            \texttt{assert }\mathsf{fits}_T(z);\;v:=z&amp;\text{throwing}\\
+            v:=L+((z-L)\bmod M)&amp;\text{wrapping}
             \end{cases}\\
-          \mathsf{quot}(a,b)&amp;=
-            \begin{cases}
-            -\lfloor |a|/|b|\rfloor&amp;(a\lt0)\ne(b\lt0)\\
-            \lfloor |a|/|b|\rfloor&amp;\text{otherwise}
+          &amp;\mathsf{quot}(a,b)=\\
+          &amp;\quad\begin{cases}
+            -(|a|\mathbin{\backslash}|b|)&amp;(a\lt0)\ne(b\lt0)\\
+            |a|\mathbin{\backslash}|b|&amp;\text{otherwise}
             \end{cases}
           \end{aligned}
         \]</div>
@@ -537,13 +538,20 @@ method client(x: Ref)
             <tr><td>Built-in comparison \(a\circ b\)</td><td>\(a\circ b\) on the converted operands.</td></tr>
           </tbody>
         </table>
+        <p>In assertions and <code>@Pure</code> bodies, let \(x=\llbracket a\rrbracket\), \(y=\llbracket b\rrbracket\). All four division and remainder forms require \(y\ne0\) wherever evaluated. No overflow policy applies.</p>
         <table class="translation-table">
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>Integer arithmetic</td><td>Arithmetic over \(\mathbb Z\), without \(\mathsf{put}_T\).</td></tr>
+            <tr><td>Machine integer read as <code>Int</code></td><td>Identity on the translated value.</td></tr>
+            <tr><td>\(a+b,\;a-b,\;a\times b,\;-a\)</td><td>\(x+y,\;x-y,\;x\times y,\;-x\) over \(\mathbb Z\).</td></tr>
+            <tr><td><code>a / b</code></td><td>\(\mathsf{quot}(x,y)\)</td></tr>
+            <tr><td><code>a % b</code></td><td>\(x-y\cdot\mathsf{quot}(x,y)\)</td></tr>
+            <tr><td><code>div(a, b)</code></td><td>\(x\mathbin{\backslash}y\) (Euclidean quotient)</td></tr>
+            <tr><td><code>mod(a, b)</code></td><td>\(x\mathbin{\%}y\) (Euclidean remainder in \([0,|y|)\))</td></tr>
           </tbody>
         </table>
+        <p><code>-7 / 3 = -2</code> and <code>-7 % 3 = -1</code>, but <code>div(-7, 3) = -3</code> and <code>mod(-7, 3) = 2</code>. In a specification, <code>Int64.Min / -1</code> equals \(2^{63}\).</p>
         <h3 id="call-order"><mark class="discussion-label">To discuss</mark> Control flow and calls</h3>
         <p>An instance method takes its receiver first. All normal returns jump to <code>exit</code>.</p>
         <table class="translation-table">
@@ -599,7 +607,7 @@ method client(x: Ref)
               &amp;\texttt{function }f(\bar a:\llbracket\bar T\rrbracket):\llbracket R\rrbracket\\
               &amp;\{\llbracket e\rrbracket\}
               \end{aligned}\)</div>
-              Mandatory <code>decreases</code>. Read permissions belong in the precondition; no ownership transfer.
+              Translate \(e\) using <a href="#machine-arithmetic">specification arithmetic</a>. Mandatory <code>decreases</code>. Read permissions belong in the precondition; no ownership transfer.
             </td></tr>
             <tr><td><code>@Lemma</code> procedure</td><td>Method with mandatory <code>decreases</code> and a checked proof body without state writes.</td></tr>
             <tr><td><code>@Ghost</code> enum, local or field</td><td>Use the ordinary declaration rule on the modeled owner, including field permissions.</td></tr>
