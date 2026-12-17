@@ -327,7 +327,7 @@ func clientB(x: X) {
         <p>\(T,R\) are types, \(a,b\) evaluated operands, \(e\) a pure expression, \(s,u\) statements, \(P,Q\) assertions. A bar denotes an ordered list: \(\bar a:\bar T\) pairs each name with its type. Brackets translate lists elementwise.</p>
         <p>Operands keep their names. Generated names are fresh: \(t\) is a temporary, \(B_{\mathrm V}\) the Viper counterpart of \(B\), and \(C_m\) the method for \(C.m\). Omit the ordinary result for <code>Unit</code>.</p>
         <h3 id="type-validity"><span class="discussion-label">Discussed</span> Type validity</h3>
-        <p>For a source value \(v:T\), generate \(\mathsf{valid}_T(v)\) over its Viper representation. Never assert that every <code>Ref</code> is non-null: the <a href="#dispatch"><code>Unit</code> sentinel</a> is not a source reference.</p>
+        <p>Each operation producing a value \(v:T\) must establish \(\mathsf{valid}_T(v)\). Assignment preserves that fact without an extra assertion. The <a href="#dispatch"><code>Unit</code> sentinel</a> is not a source reference.</p>
         <table class="translation-table">
           <caption>Type refinements</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -347,8 +347,7 @@ func clientB(x: X) {
           <tbody>
             <tr><td>Method or function input \(x:T\), including receivers and ghost inputs</td><td>\(\texttt{requires }\mathsf{valid}_T(x)\)</td></tr>
             <tr><td>Output \(v:T\), including updated receivers and witnesses</td><td>\(\texttt{ensures }\mathsf{valid}_T(v)\). For a Viper function, \(v=\texttt{result}\).</td></tr>
-            <tr><td>Initialize or assign a local or field of type \(T\)</td><td>\(\texttt{assert }\mathsf{valid}_T(v)\) before storing the evaluated value \(v\), including rebuilt structs.</td></tr>
-            <tr><td>Initialized local \(x:T\) live at the loop head</td><td>\(\texttt{invariant }\mathsf{valid}_T(x)\), independent of the loop guard.</td></tr>
+            <tr><td>Initialized local \(x:T\) live at the loop head and assigned by the guard or body</td><td>\(\texttt{invariant }\mathsf{valid}_T(x)\), independent of the loop guard. Omit trivial conditions.</td></tr>
           </tbody>
         </table>
         <h3 id="contract-translation">Contract clauses</h3>
@@ -484,9 +483,7 @@ method client(x: Ref)
     fold reservedY(x)
     tmp := flip(tmp, x)
     unfold reservedY(x)
-    var rebuilt: Y := MkY(tmp, x.y.tag)
-    assert validY(rebuilt)
-    x.y := rebuilt
+    x.y := MkY(tmp, x.y.tag)
 }</code></pre>
           <p>Adding <code>requires acc(owner.y, 1/2)</code> to <code>flip</code> fails at the call. A caller holding only half of <code>x.y</code> fails at <code>fold</code>.</p>
         </details>
@@ -552,7 +549,7 @@ method client(x: Ref)
             </td></tr>
           </tbody>
         </table>
-        <p>In \(\mathsf{while}(c,b,I,s)\), block \(c\) computes the Boolean guard \(b\), \(I\) is the body-entry invariant over outer variables, and \(s\) is the body. Labels <code>test</code> and <code>after</code> are fresh for each loop.</p>
+        <p>In \(\mathsf{while}(c,b,I,s)\), block \(c\) computes the Boolean guard \(b\), \(I\) is the body-entry invariant over outer variables, and \(s\) is the body. \(V\) is the conjunction of the <a href="#type-validity">generated type invariants</a> for locals assigned in \(c\) or \(s\). Labels <code>test</code> and <code>after</code> are fresh for each loop.</p>
         <table class="translation-table">
           <caption>Executable code</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -566,6 +563,7 @@ method client(x: Ref)
             <tr><td>\(\mathsf{while}(c,b,I,s)\)</td><td>
               \(\begin{aligned}
               &amp;\llbracket c\rrbracket;\;\texttt{while }(b)\\
+              &amp;\quad\texttt{invariant }V\\
               &amp;\quad\texttt{invariant }b\Rightarrow\llbracket I\rrbracket\\
               &amp;\{\llbracket s\rrbracket;\;\texttt{label test};\;\llbracket c\rrbracket\}\\
               &amp;\texttt{label after}
