@@ -86,7 +86,8 @@
         </section>
         <section id="dialect">
         <h2>FormalCangjie: who can edit what?</h2>
-        <p>Keep three owners: user requirements, translator obligations, agent proof steps. The first two are not editable by the agent. The agent may add assertions, loop invariants and contracts for non-public helpers without user contracts <em>whose bodies are checked</em>. <a href="#trust">Foreign and intrinsic contracts</a> are never agent-editable, even on private declarations. Every caller, including another helper, must establish the callee’s precondition.</p>
+        <p>Authorize an agent edit by its kind and ownership. Only permitted proof constructs may be added, changed or removed. User-tagged annotations, executable code and translator obligations are fixed. The same typing and verification rules apply regardless of who wrote an annotation.</p>
+        <p>The agent may add assertions, loop invariants and contracts for non-public helpers without user contracts <em>whose bodies are checked</em>. <a href="#trust">Foreign and intrinsic contracts</a> are never agent-editable, even on private declarations. Every caller, including another helper, must establish the callee’s precondition.</p>
         <p>For <code>x / y</code>, the translator requires <code>!(y = 0)</code> as well as the applicable arithmetic checks. Moving that condition to a private helper obliges every caller to prove it; it does not discharge it.</p>
         <h3 id="inherited-contracts"><span class="discussion-label">Discussed</span> Add — an unannotated implementation still inherits the contract</h3>
         <dl>
@@ -314,7 +315,7 @@ func clientB(x: X) {
         <section id="typed-source">
         <h2>Translation from annotated Cangjie to FormalCangjie</h2>
         <p><span class="discussion-label">Discussed</span> <strong>Preserve annotations through compilation.</strong> The frontend recognizes verification annotations and retains their contents and targets through macro expansion, semantic analysis and desugaring. An ordinary macro that returns only its executable input loses that information. The frontend resolves and type-checks annotations; it does not prove them. Compiling the program does not run Viper.</p>
-        <p><strong>Resolve the executable program independently.</strong> Ghost declarations must not affect name lookup, overload selection or type inference in executable code. FormalCangjie makes the selected operations, generic arguments, implicit conversions and evaluation order explicit. Specifications can refer to these resolved declarations and values.</p>
+        <p><strong>Resolve the executable program independently.</strong> The compiler checks definite initialization of executable code before producing FormalCangjie. Ghost declarations and proof steps cannot initialize executable storage or affect name lookup, overload selection or type inference in executable code. FormalCangjie makes the selected operations, generic arguments, implicit conversions and evaluation order explicit. Specifications can refer to these resolved declarations and values.</p>
         <p><strong>Normalize evaluation here.</strong> Split effectful calls and potentially failing operations into explicit statements, with receiver and arguments evaluated once into stable temporaries in source order. For a struct’s <code>mut</code> call, save the receiver’s storage location (base and any evaluated index), not a copy of its value; retain that location for reservation and writeback. Keep short-circuit branches and repeated guard evaluations in their original control-flow paths. For example, <code>t = f(g(x))</code> becomes <code>u = g(x); t = f(u)</code>. Attach each call’s proof evidence to that call, not to the temporary.</p>
         <p>Bind each non-<code>Unit</code> <code>mut</code> result to a fresh temporary. Complete receiver writeback before assigning that result to its destination: <code>x = x.update()</code> becomes <code>let v = x.update(); x = v</code>.</p>
         <p>Resolve each struct construction to its ordinary, primary or <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/struct/define_struct.html">compiler-generated constructor</a>. Make field initializers, parameter-to-field assignments and delegated calls explicit in execution order, exactly once.</p>
@@ -331,7 +332,7 @@ func clientB(x: X) {
         <p>\(T,R\) are types, \(a,b\) evaluated operands, \(e\) a pure expression, \(s,u\) statements, \(P,Q\) assertions. A bar denotes an ordered list: \(\bar a:\bar T\) pairs each name with its type. Brackets translate lists elementwise.</p>
         <p>Operands keep their names. Generated names are fresh: \(t\) is a temporary, \(B_{\mathrm V}\) the Viper counterpart of \(B\), and \(C_m\) the method for \(C.m\). Omit the ordinary result for <code>Unit</code>.</p>
         <h3 id="type-validity"><span class="discussion-label">Discussed</span> Type validity</h3>
-        <p>Each operation producing a value \(v:T\) must establish \(\mathsf{valid}_T(v)\). Assignment preserves that fact without an extra assertion. The <a href="#dispatch"><code>Unit</code> sentinel</a> is not a source reference.</p>
+        <p>Each operation producing a value \(v:T\) must establish \(\mathsf{valid}_T(v)\). Assignment preserves that fact without an extra assertion. Unwritten Viper storage has an arbitrary value of its Viper type; no source validity fact is assumed. The <a href="#dispatch"><code>Unit</code> sentinel</a> is not a source reference.</p>
         <table class="translation-table">
           <caption>Type refinements</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -395,7 +396,7 @@ func clientB(x: X) {
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>\(t=S(\bar a)\)</td><td>\(t:=S_{\mathsf{init}}(\bar a)\)</td></tr>
-            <tr><td>Constructor body of \(S\)</td><td>Until initialization is complete, translate <code>this</code>.\(f_i\) to a local \(u_i:\llbracket T_i\rrbracket\). Reject reads before initialization. Once all fields are set, emit \(r:=\mathsf{MkS}(\bar u)\) in field order. A delegated call supplies \(r\) directly. Thereafter <code>this</code> denotes \(r\). Every normal exit must return a complete value.</td></tr>
+            <tr><td>Constructor body of \(S\)</td><td>Until initialization is complete, translate \(\texttt{this}.f_i\) to a local \(u_i:\llbracket T_i\rrbracket\). Once all fields are set, emit \(r:=\mathsf{MkS}(\bar u)\) in field order. A delegated call supplies \(r\) directly. Thereafter <code>this</code> denotes \(r\).</td></tr>
             <tr><td>Tuple \((a_1,\ldots,a_n)\) of type \(S\)</td><td>\(\mathsf{MkS}(\bar a)\)</td></tr>
             <tr><td>\(A\), \(B(a)\)</td><td>\(A_{\mathrm V}()\), \(B_{\mathrm V}(a)\)</td></tr>
             <tr><td>Struct projection \(v.f_i\)</td><td>\(v.f_i\)</td></tr>
@@ -404,7 +405,7 @@ func clientB(x: X) {
             <tr><td>\(v.p=e\), unshared local struct \(v\)</td><td>\(t:=\llbracket e\rrbracket;\;v:=v[p\gets t]\)</td></tr>
             <tr><td>\(x.f.p\)</td><td>\(x.F.p\)</td></tr>
             <tr><td>\(x.f.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;x.F:=x.F[p\gets t]\)</td></tr>
-            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). \(\bar F\) lists all fields of \(C\). The initializer receives raw full permissions, not validity facts. Initialize each field before reading it or transferring its typed permission.</td></tr>
+            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). \(\bar F\) lists all fields of \(C\). The initializer receives raw full permissions; transferring a typed permission requires proving the field’s validity.</td></tr>
           </tbody>
         </table>
         <p>Permissions cover whole class fields. For \(f:T\), a positive share \(q\) permits reading a valid \(T\); writing requires \(q=1\) (the default). \(\ast\) denotes separating conjunction (Viper <code>&amp;&amp;</code>).</p>
