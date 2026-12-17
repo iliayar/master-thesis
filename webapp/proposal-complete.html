@@ -326,6 +326,31 @@ func clientB(x: X) {
         <p>Each row pairs a <a href="#typed-source">normalized</a> FormalCangjie construct \(s\) with its Viper translation \(\llbracket s\rrbracket\). A missing rule leaves the program unverified.</p>
         <p>\(T,R\) are types, \(a,b\) evaluated operands, \(e\) a pure expression, \(s,u\) statements, \(P,Q\) assertions. A bar denotes an ordered list: \(\bar a:\bar T\) pairs each name with its type. Brackets translate lists elementwise.</p>
         <p>Operands keep their names. Generated names are fresh: \(t\) is a temporary, \(B_{\mathrm V}\) the Viper counterpart of \(B\), and \(C_m\) the method for \(C.m\). Omit the ordinary result for <code>Unit</code>.</p>
+        <h3 id="type-validity"><span class="discussion-label">Discussed</span> Type validity</h3>
+        <p>For a source value \(v:T\), generate \(\mathsf{valid}_T(v)\) over its Viper representation. Never assert that every <code>Ref</code> is non-null: the <a href="#dispatch"><code>Unit</code> sentinel</a> is not a source reference.</p>
+        <table class="translation-table">
+          <caption>Type refinements</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>Class or closure reference, including an upcast</td><td>\(v\mathbin{\texttt{!=}}\texttt{null}\)</td></tr>
+            <tr><td>Machine integer \(T\)</td><td><a href="#machine-arithmetic">\(\mathsf{fits}_T(v)\)</a></td></tr>
+            <tr><td>Boolean or mathematical integer</td><td>\(\texttt{true}\)</td></tr>
+            <tr><td>Struct or tuple with fields \(f_i:T_i\)</td><td>\(\displaystyle\bigwedge_i\mathsf{valid}_{T_i}(v.f_i)\)</td></tr>
+            <tr><td>Enum</td><td>For each constructor, its tag implies validity of each of its payload fields. A payload-free case needs no check.</td></tr>
+            <tr><td>Ghost sequence of \(U\)</td><td>\(\forall i:\texttt{Int}.\;0\le i\lt |v|\Rightarrow\mathsf{valid}_U(v[i])\)</td></tr>
+          </tbody>
+        </table>
+        <p>Recurse on components of the value, never through references. Validity grants no permissions. For abstract \(T\), keep \(\mathsf{valid}_T\) abstract and substitute the actual type’s condition at instantiation.</p>
+        <table class="translation-table">
+          <caption>Generated obligations</caption>
+          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
+          <tbody>
+            <tr><td>Method or function input \(x:T\), including receivers and ghost inputs</td><td>\(\texttt{requires }\mathsf{valid}_T(x)\)</td></tr>
+            <tr><td>Output \(v:T\), including updated receivers and witnesses</td><td>\(\texttt{ensures }\mathsf{valid}_T(v)\). For a Viper function, \(v=\texttt{result}\).</td></tr>
+            <tr><td>Initialize or assign a local or field of type \(T\)</td><td>\(\texttt{assert }\mathsf{valid}_T(v)\) before storing the evaluated value \(v\), including rebuilt structs.</td></tr>
+            <tr><td>Initialized local \(x:T\) live at the loop head</td><td>\(\texttt{invariant }\mathsf{valid}_T(x)\), independent of the loop guard.</td></tr>
+          </tbody>
+        </table>
         <h3 id="contract-translation">Contract clauses</h3>
         <p>For every method or function, insert the translated contract after the signature and before the body. This applies to inherited contracts too. The rules below omit unchanged clauses.</p>
         <table class="translation-table">
@@ -348,7 +373,7 @@ func clientB(x: X) {
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>\(\texttt{Bool}\)</td><td>\(\texttt{Bool}\)</td></tr>
-            <tr><td>Class or closure type \(C\)</td><td>\(\texttt{Ref}\), with \(r\mathbin{\texttt{!=}}\texttt{null}\) for each value \(r:C\).</td></tr>
+            <tr><td>Class or closure type \(C\)</td><td>\(\texttt{Ref}\)</td></tr>
             <tr><td>Struct \(S(f_1:T_1,\ldots,f_n:T_n)\) or tuple with numbered fields</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\)</td></tr>
             <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\)</td></tr>
             <tr><td>Instance field \(f:T\) of \(C\)</td><td>\(\texttt{field }F:\llbracket T\rrbracket\)</td></tr>
@@ -373,15 +398,15 @@ func clientB(x: X) {
             <tr><td>\(v.p=e\), unshared local struct \(v\)</td><td>\(t:=\llbracket e\rrbracket;\;v:=v[p\gets t]\)</td></tr>
             <tr><td>\(x.f.p\)</td><td>\(x.F.p\)</td></tr>
             <tr><td>\(x.f.p=e\)</td><td>\(t:=\llbracket e\rrbracket;\;x.F:=x.F[p\gets t]\)</td></tr>
-            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). \(\bar F\) lists all fields of \(C\). The selected initializer \(C_{\mathsf{init}}\) takes full permission to each and must initialize it before reading it.</td></tr>
+            <tr><td>\(r=C(\bar a)\)</td><td>\(r:=\texttt{new}(\bar F);\;C_{\mathsf{init}}(r,\bar a)\). \(\bar F\) lists all fields of \(C\). The initializer receives raw full permissions, not validity facts. Initialize each field before reading it or transferring its typed permission.</td></tr>
           </tbody>
         </table>
-        <p>Permissions cover whole class fields. A read needs a positive share \(q\); a write needs \(q=1\) (the default). \(\ast\) denotes separating conjunction (Viper <code>&amp;&amp;</code>).</p>
+        <p>Permissions cover whole class fields. For \(f:T\), a positive share \(q\) permits reading a valid \(T\); writing requires \(q=1\) (the default). \(\ast\) denotes separating conjunction (Viper <code>&amp;&amp;</code>).</p>
         <table class="translation-table">
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>\(\mathsf{acc}(x.f,q)\)</td><td>\(\mathsf{acc}(x.F,q)\)</td></tr>
+            <tr><td>\(\mathsf{acc}(x.f,q)\)</td><td>\(\mathsf{acc}(x.F,q)\ast(q&gt;\texttt{none}\Rightarrow\mathsf{valid}_T(x.F))\)</td></tr>
             <tr><td>\(\mathsf{acc}(x.f.p,q)\), \(p\ne\epsilon\) inside a struct or tuple</td><td>Reject. To access the component, require \(\mathsf{acc}(x.f,q)\). Fields of referenced objects have separate permissions.</td></tr>
           </tbody>
         </table>
@@ -392,7 +417,7 @@ func clientB(x: X) {
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>\(\texttt{mut func }m(\bar a:\bar T):R\)</td><td>\(\texttt{method }S_m(\mathit{self}:S,\bar a:\llbracket\bar T\rrbracket)\) \(\texttt{returns }(\mathit{next}:S,r:\llbracket R\rrbracket)\)</td></tr>
-            <tr><td>Instance field \(f:T\) of \(C\) used as or containing a <code>mut</code> receiver</td><td>\(\texttt{predicate }\mathsf{reserved}_F(x:\texttt{Ref})\) \(\{\mathsf{acc}(x.F)\}\)</td></tr>
+            <tr><td>Instance field \(f:T\) of \(C\) used as or containing a <code>mut</code> receiver</td><td>\(\texttt{predicate }\mathsf{reserved}_F(x:\texttt{Ref})\) \(\{\llbracket\mathsf{acc}(x.f)\rrbracket\}\)</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
@@ -467,8 +492,6 @@ method client(x: Ref)
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>\(T\)</td><td>\(\texttt{Int}\)</td></tr>
-            <tr><td>Parameter \(x:T\)</td><td>\(x:\texttt{Int}\), \(\texttt{requires }\mathsf{fits}_T(x)\)</td></tr>
-            <tr><td>Result \(r:T\)</td><td>\(r:\texttt{Int}\), \(\texttt{ensures }\mathsf{fits}_T(r)\)</td></tr>
           </tbody>
         </table>
         <p>\(\mathsf{put}_T(v,z)\) assigns the mathematical result \(z\) to \(v:T\) under the resolved overflow policy. For \(b\ne0\), \(\mathsf{quot}(a,b)\) rounds toward zero.</p>
@@ -574,8 +597,8 @@ method client(x: Ref)
             <tr><td>\(\texttt{old}(e)\)</td><td>\(\texttt{old}(\llbracket e\rrbracket)\) with mutable locals replaced by their method-entry snapshots.</td></tr>
             <tr><td>Logical \(e_1=e_2\)</td><td>\(\llbracket e_1\rrbracket\mathbin{\texttt{==}}\llbracket e_2\rrbracket\)</td></tr>
             <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Call the selected operator’s checked pure specification. Prove its precondition; reject if no specification exists.</td></tr>
-            <tr><td>\(\forall x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\). For machine integers, use \(\mathsf{fits}_T(x)\Rightarrow\llbracket P\rrbracket\).</td></tr>
-            <tr><td>\(\exists x:T.\,P\)</td><td>\(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\llbracket P\rrbracket\). For machine integers, use \(\mathsf{fits}_T(x)\ast\llbracket P\rrbracket\).</td></tr>
+            <tr><td>\(\forall x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\Rightarrow\llbracket P\rrbracket\)</td></tr>
+            <tr><td>\(\exists x:T.\,P\)</td><td>\(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\ast\llbracket P\rrbracket\)</td></tr>
             <tr><td>\(p(\bar a)\) for a predicate \(p\)</td><td>\(p(\bar a)\), without unfolding.</td></tr>
             <tr><td><code>@Proof(s)</code></td><td>\(\llbracket s\rrbracket\). Preserve <code>fold</code>, <code>unfold</code>, <code>package</code>, <code>apply</code> and <code>--*</code> with translated operands. Branches require pure guards. No agent <code>inhale</code> or <code>assume</code>.</td></tr>
             <tr><td>Lemma call \(L(\bar a)\) in <code>@Proof</code></td><td>\(L(\bar a)\)</td></tr>
@@ -641,7 +664,7 @@ method client(x: Ref)
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>\(a.\mathsf{Context}\) for \(a:\texttt{Callable}\)</td><td>Only the <a href="#conditional-callback">two-target example</a>: encode the context and dispatch tag as \((c,\texttt{true})\) for \(A\) with \(c:\texttt{Ref}\), or \((\texttt{null},\texttt{false})\) for \(B\). Pass the same pair to <code>callPre</code>, <code>invoke</code> and <code>callPost</code> with receiver \(a\). No general receiver-dependent encoding yet.</td></tr>
+            <tr><td>\(a.\mathsf{Context}\) for \(a:\texttt{Callable}\)</td><td>Only the <a href="#conditional-callback">two-target example</a>: encode the context and dispatch tag as \((c,\texttt{true})\) with \(c\ne\texttt{null}\) for \(A\), or \((\texttt{null},\texttt{false})\) for \(B\)’s <code>Unit</code>. Pass the same pair to <code>callPre</code>, <code>invoke</code> and <code>callPost</code> with receiver \(a\). No general receiver-dependent encoding yet.</td></tr>
           </tbody>
         </table>
         <h3 id="trust"><mark class="discussion-label">To discuss</mark> Library assumptions and composition</h3>
