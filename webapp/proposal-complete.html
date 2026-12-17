@@ -455,9 +455,14 @@ adt Y { MkY(z: Z, tag: Int) }
 field y: Y
 field seen: Bool
 
-predicate reservedY(x: Ref) { acc(x.y) }
+function validY(value: Y): Bool {
+    -9223372036854775808 &lt;= value.tag &amp;&amp; value.tag &lt; 9223372036854775808
+}
+
+predicate reservedY(x: Ref) { acc(x.y) &amp;&amp; validY(x.y) }
 
 method flip(self: Z, owner: Ref) returns (updated: Z)
+    requires owner != null
     requires acc(owner.seen)
     ensures acc(owner.seen) &amp;&amp; owner.seen
     ensures updated.flag == !self.flag
@@ -467,8 +472,10 @@ method flip(self: Z, owner: Ref) returns (updated: Z)
 }
 
 method client(x: Ref)
-    requires acc(x.y) &amp;&amp; acc(x.seen)
-    ensures acc(x.y) &amp;&amp; x.y.z.flag == !old(x.y.z.flag)
+    requires x != null
+    requires acc(x.y) &amp;&amp; validY(x.y) &amp;&amp; acc(x.seen)
+    ensures acc(x.y) &amp;&amp; validY(x.y)
+    ensures x.y.z.flag == !old(x.y.z.flag)
     ensures x.y.tag == old(x.y.tag)
     ensures acc(x.seen) &amp;&amp; x.seen
 {
@@ -477,7 +484,9 @@ method client(x: Ref)
     fold reservedY(x)
     tmp := flip(tmp, x)
     unfold reservedY(x)
-    x.y := MkY(tmp, x.y.tag)
+    var rebuilt: Y := MkY(tmp, x.y.tag)
+    assert validY(rebuilt)
+    x.y := rebuilt
 }</code></pre>
           <p>Adding <code>requires acc(owner.y, 1/2)</code> to <code>flip</code> fails at the call. A caller holding only half of <code>x.y</code> fails at <code>fold</code>.</p>
         </details>
