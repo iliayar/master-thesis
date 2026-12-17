@@ -316,7 +316,7 @@ func clientB(x: X) {
         <section id="typed-source">
         <h2>Translation from annotated Cangjie to FormalCangjie</h2>
         <p><span class="discussion-label">Discussed</span> <strong>Preserve annotations through compilation.</strong> The frontend recognizes verification annotations and retains their contents and targets through macro expansion, semantic analysis and desugaring. An ordinary macro that returns only its executable input loses that information. The frontend resolves and type-checks annotations; it does not prove them. Compiling the program does not run Viper.</p>
-        <p><strong>Resolve the executable program independently.</strong> We trust Cangjie’s definite-initialization checks to prevent reads of uninitialized locals and fields in safe executable code. This does not cover <a href="#raw-initialization">storage produced by unsafe primitives</a>. Ghost declarations and proof steps cannot initialize executable storage or affect name lookup, overload selection or type inference in executable code. FormalCangjie makes the selected operations, generic arguments, implicit conversions and evaluation order explicit. Specifications can refer to these resolved declarations and values.</p>
+        <p><strong>Resolve the executable program independently.</strong> We trust Cangjie’s definite-initialization checks to prevent reads of uninitialized locals and fields in safe executable code. For unsafe primitives, rely on their <a href="#trust">approved contracts</a>. Ghost declarations and proof steps cannot initialize executable storage or affect name lookup, overload selection or type inference in executable code. FormalCangjie makes the selected operations, generic arguments, implicit conversions and evaluation order explicit. Specifications can refer to these resolved declarations and values.</p>
         <p><strong>Normalize evaluation here.</strong> Split effectful calls and potentially failing operations into explicit statements, with receiver and arguments evaluated once into stable temporaries in source order. For a struct’s <code>mut</code> call, save the receiver’s storage location (base and any evaluated index), not a copy of its value; retain that location for reservation and writeback. Keep short-circuit branches and repeated guard evaluations in their original control-flow paths. For example, <code>t = f(g(x))</code> becomes <code>u = g(x); t = f(u)</code>. Attach each call’s proof evidence to that call, not to the temporary.</p>
         <p>Bind each non-<code>Unit</code> <code>mut</code> result to a fresh temporary. Complete receiver writeback before assigning that result to its destination: <code>x = x.update()</code> becomes <code>let v = x.update(); x = v</code>.</p>
         <p>Resolve each struct construction to its ordinary, primary or <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/struct/define_struct.html">compiler-generated constructor</a>. Make field initializers, parameter-to-field assignments and delegated calls explicit in execution order, exactly once.</p>
@@ -352,7 +352,7 @@ func clientB(x: X) {
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>Method or function input \(x:T\), including receivers and ghost inputs</td><td>\(\texttt{requires }\mathsf{valid}_T(x)\)</td></tr>
-            <tr><td>Ordinary output \(v:T\), including updated receivers and witnesses</td><td>\(\texttt{ensures }\mathsf{valid}_T(v)\). For a Viper function, \(v=\texttt{result}\). <a href="#raw-initialization">Raw outputs</a> use the primitive’s contract instead.</td></tr>
+            <tr><td>Output \(v:T\), including updated receivers and witnesses</td><td>\(\texttt{ensures }\mathsf{valid}_T(v)\). For a Viper function, \(v=\texttt{result}\). For <a href="#trust">trusted primitives</a>, use only the guarantees in the approved contract.</td></tr>
             <tr><td>Initialized local \(x:T\) live at the loop head and assigned by the guard or body</td><td>\(\texttt{invariant }\mathsf{valid}_T(x)\), independent of the loop guard. Omit trivial conditions.</td></tr>
           </tbody>
         </table>
@@ -699,21 +699,6 @@ method client(x: Ref)
           \frac{H \vdash P_f \ast F \qquad Q_f \ast F \vdash P_g \ast G}
           {\{H\}\; f();\,g()\; \{Q_g \ast G\}}
         \]</p>
-        <h4 id="raw-initialization"><mark class="discussion-label">To discuss</mark> Unsafe initialization</h4>
-        <p><a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/libs/std/core/core_package_api/core_package_funcs.html#func-zerovaluet"><code>zeroValue&lt;T&gt;()</code></a> gives zeroed storage, not a readable \(T\). Omit \(\texttt{ensures }\mathsf{valid}_T(\mathit{result})\). Validity alone cannot distinguish an unwritten slot from an initialized one: \(\mathsf{valid}_{\texttt{Bool}}\) is always true.</p>
-        <p>For storage that can contain a raw result, use \(\texttt{adt }\mathsf{Slot}_T\{\mathsf{Raw}()\;\mathsf{Init}(v:\llbracket T\rrbracket)\}\). The tag follows the stored value across control-flow joins and is shared by aliases of the same slot. It is not agent-editable.</p>
-        <p>Approved contract: \(\texttt{method }\mathsf{zeroValue}_T()\;\texttt{returns }(s:\mathsf{Slot}_T)\) \(\texttt{ensures }s.\texttt{isRaw}\).</p>
-        <table class="translation-table">
-          <caption>Executable code</caption>
-          <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
-          <tbody>
-            <tr><td><code>t = zeroValue&lt;T&gt;()</code></td><td>\(t:=\mathsf{zeroValue}_T()\)</td></tr>
-            <tr><td>Raw allocation or copy under an approved contract</td><td>Repeat or copy the complete slot, including its tag. Copying \(\mathsf{Raw}()\) never initializes a destination.</td></tr>
-            <tr><td>Write an ordinary value \(a:T\) to slot \(s\)</td><td>\(s:=\mathsf{Init}(a)\)</td></tr>
-            <tr><td>Use slot \(s\) as a \(T\)</td><td>\(\texttt{assert }s.\texttt{isInit};\;t:=s.v\). The same condition guards projections in specifications and publication as readable storage.</td></tr>
-          </tbody>
-        </table>
-        <p>For raw-capable storage, substitute \(s.\texttt{isInit}\Rightarrow\mathsf{valid}_T(s.v)\) for the ordinary validity condition in contracts, permissions and loop invariants. In <a href="/research-stdlib.html#core-array"><code>Array.clone</code></a>, allocation supplies writable slots; the bulk copy from initialized elements makes the destination readable.</p>
         </section>
         <section id="pipeline-replay">
         <h2>Proof maintenance</h2>
