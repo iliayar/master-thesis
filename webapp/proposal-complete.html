@@ -72,6 +72,7 @@
             <p><strong>Without:</strong> direct interface implementation excludes an inherited <code>read()</code> that calls an abstract <code>value()</code>. <strong>With:</strong> verify <code>read</code> once against the base contract of <code>value</code>; each concrete override must meet that contract.</p>
         <h3 id="generics"><span class="discussion-label">Discussed</span> Add — generic code</h3>
         <p>Check generic bodies using only the operations and contracts promised by their type bounds. The <a href="#two-flips">two-flip example</a> uses an interface’s abstract state without knowing its representation.</p>
+        <p><mark class="discussion-label">To discuss</mark> <strong>Generic field representation.</strong> How should one declaration <code>Box&lt;T&gt;.value: T</code> map to Viper fields when <code>Box&lt;Bool&gt;</code> and <code>Box&lt;Int64&gt;</code> coexist? The encoding must preserve field types and permission identity across generic and concrete accesses.</p>
             <p><strong>Logical equality:</strong> <code>first&lt;T>(x,y) { x }</code> guarantees <code>@Ensures[result = x]</code> for every <code>T</code>. Inside an assertion, <code>=</code> compares values and never assigns; for a class it means the same reference. Adding <code>T &lt;: Equatable&lt;T&gt;</code> does not change the postcondition. Its negation is <code>!(result = x)</code>.</p>
             <p><strong>Overloaded equality:</strong> <code>x == y</code> and <code>x != y</code> select the same operators in assertions as in executable Cangjie. For example, with <code>T &lt;: Equatable&lt;T&gt;</code>, <code>@Ensures[result == x]</code> says the result compares equal to <code>x</code>, not that it is the same value. Executable code invokes the operator, as when <code>Option&lt;T&gt;</code> compares two <code>Some</code> payloads. An assertion instead uses the selected operator’s pure specification, provided its precondition holds and the operator is verified against it. If no such specification is available, reject the assertion; do not fall back to logical equality. Likewise, <code>x != y</code> uses its own operator contract, not an assumed negation of <code>x == y</code>.</p>
         <h3 id="function-values"><span class="discussion-label">Discussed</span> Add — function values</h3>
@@ -168,6 +169,7 @@ func client(c: Counter) {
         <p>The attachment makes <code>f.state</code> available in specifications, not in executable Cangjie. Passing <code>inc</code> to <code>twice</code> already identifies the required interface. The user need not annotate the lambda, define its state, or write a proof. An explicit <code>@Closure[Implements[I]]</code> can name a requirement at the definition instead. If several uses require different interfaces, check each against the same target and captures. Do not copy the closure or its permissions.</p>
         <h4 id="closure-conversion">What the translator fixes and the agent proves</h4>
         <p>The frontend represents the lambda by an explicit class in FormalCangjie. It fixes the creation site, capture bindings, initialization and <code>call</code> body. Desugaring must preserve copies versus shared locations, aliasing, argument evaluation order and the original resolved operations. The class represents the existing closure; attaching a contract must not create another object or change dispatch. The agent cannot substitute a different receiver, rewrite the body or choose a weaker interface.</p>
+        <p>Enforce Cangjie’s <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/function/closure.html">direct-call restriction</a> on closures capturing a local <code>var</code>, even transitively, before conversion. For each execution of the captured binding, allocate one instance of a generated class with a mutable <code>value</code> field. The enclosing scope and all captures use the same field for reads, writes and <code>mut</code> calls. Specifications refer to that field too. Capture grants no permission. By-value captures remain copies.</p>
         <pre><code>class Inc &lt;: Repeated {
     private let target: Counter
 
@@ -314,6 +316,8 @@ func clientB(x: X) {
         <p><span class="discussion-label">Discussed</span> <strong>Preserve annotations through compilation.</strong> The frontend recognizes verification annotations and retains their contents and targets through macro expansion, semantic analysis and desugaring. An ordinary macro that returns only its executable input loses that information. The frontend resolves and type-checks annotations; it does not prove them. Compiling the program does not run Viper.</p>
         <p><strong>Resolve the executable program independently.</strong> Ghost declarations must not affect name lookup, overload selection or type inference in executable code. FormalCangjie makes the selected operations, generic arguments, implicit conversions and evaluation order explicit. Specifications can refer to these resolved declarations and values.</p>
         <p><strong>Normalize evaluation here.</strong> Split effectful calls and potentially failing operations into explicit statements, with receiver and arguments evaluated once into stable temporaries in source order. For a struct’s <code>mut</code> call, save the receiver’s storage location (base and any evaluated index), not a copy of its value; retain that location for reservation and writeback. Keep short-circuit branches and repeated guard evaluations in their original control-flow paths. For example, <code>t = f(g(x))</code> becomes <code>u = g(x); t = f(u)</code>. Attach each call’s proof evidence to that call, not to the temporary.</p>
+        <p>Bind each non-<code>Unit</code> <code>mut</code> result to a fresh temporary. Complete receiver writeback before assigning that result to its destination: <code>x = x.update()</code> becomes <code>let v = x.update(); x = v</code>.</p>
+        <p>Resolve each struct construction to its ordinary, primary or <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/struct/define_struct.html">compiler-generated constructor</a>. Make field initializers, parameter-to-field assignments and delegated calls explicit in execution order, exactly once.</p>
         <p><strong>Attach each annotation to its target.</strong> Carry it to the corresponding declaration, loop, call, type occurrence or return point. Reject an unbound, ambiguous or lost annotation. Resolve each closure contract path against the typed declaration. Reject unknown roots, invalid steps, out-of-range indices, paths ending at non-function types and duplicate entries for one occurrence.</p>
         <p><strong>Example:</strong> In <a href="#closure-conversion"><code>twice</code></a>, both calls in <code>f(f(x))</code> resolve to the same callable. Evidence for the inner call belongs to <code>f.call(x)</code>, not the outer invocation. A declaration ID alone cannot distinguish them.</p>
         <h3 id="extraction">What erasure must recover</h3>
@@ -358,15 +362,15 @@ func clientB(x: X) {
           <tbody>
             <tr><td><code>@Requires[P]</code></td><td>\(\texttt{requires }\llbracket P\rrbracket\)</td></tr>
             <tr><td><code>@Ensures[Q]</code></td><td>\(\texttt{ensures }\llbracket Q\rrbracket\)</td></tr>
-            <tr><td><code>this</code> in \(P\) or \(Q\)</td><td>The receiver parameter, except for the <a href="#mut-receiver"><code>mut</code> postcondition</a>.</td></tr>
+            <tr><td><code>this</code> in \(P\) or \(Q\)</td><td>The receiver parameter, except for <a href="#heap">struct constructors</a> and <a href="#mut-receiver"><code>mut</code> methods</a>.</td></tr>
             <tr><td><code>result</code> in \(Q\)</td><td>The ordinary output \(r\) of a method, or <code>result</code> for a Viper function.</td></tr>
             <tr><td><code>@Decreases</code></td><td><code>decreases</code></td></tr>
             <tr><td><code>@Decreases</code> with measure \(\bar d\)</td><td>\(\texttt{decreases }\llbracket\bar d\rrbracket\)</td></tr>
           </tbody>
         </table>
         <p>The <code>@Decreases</code> rules also apply to loops. A <a href="#per-call-termination">termination requirement</a> covers reachable loops, calls and recursive cycles, including dispatch. Otherwise check partial correctness.</p>
-        <h3 id="heap"><mark class="discussion-label">To discuss</mark> Values and storage</h3>
-        <p>For a reference \(x:C\), let \(F\) name the Viper field for the resolved declaration \(C.f\). A path \(p\) selects components inside a struct or tuple, stopping at references. The empty path \(\epsilon\) selects the whole value: \(v.\epsilon=v\).</p>
+        <h3 id="heap"><span class="discussion-label">Discussed</span> Values and storage</h3>
+        <p>For a reference \(x:C\), let \(F\) name the Viper field for the resolved declaration \(C.f\) with a fixed field type. <a href="#generics">Generic field representation</a> remains open. A path \(p\) selects components inside a struct or tuple, stopping at references. The empty path \(\epsilon\) selects the whole value: \(v.\epsilon=v\).</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -374,6 +378,7 @@ func clientB(x: X) {
             <tr><td>\(\texttt{Bool}\)</td><td>\(\texttt{Bool}\)</td></tr>
             <tr><td>Class or closure type \(C\)</td><td>\(\texttt{Ref}\)</td></tr>
             <tr><td>Struct \(S(f_1:T_1,\ldots,f_n:T_n)\) or tuple with numbered fields</td><td>\(\texttt{adt }S\{\mathsf{MkS}(\bar f:\llbracket\bar T\rrbracket)\}\)</td></tr>
+            <tr><td>Resolved constructor \(\texttt{init}(\bar a:\bar T)\) of \(S\)</td><td>\(\texttt{method }S_{\mathsf{init}}(\bar a:\llbracket\bar T\rrbracket)\) \(\texttt{returns }(r:S)\). One method per constructor, with no incoming receiver.</td></tr>
             <tr><td>Enum \(E=A\mid B(v:T)\)</td><td>\(\texttt{adt }E_{\mathrm V}\{A_{\mathrm V}()\;B_{\mathrm V}(v:\llbracket T\rrbracket)\}\)</td></tr>
             <tr><td>Instance field \(f:T\) of \(C\)</td><td>\(\texttt{field }F:\llbracket T\rrbracket\)</td></tr>
           </tbody>
@@ -389,7 +394,9 @@ func clientB(x: X) {
           <caption>Executable code</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>\(S(\bar a)\)</td><td>\(\mathsf{MkS}(\bar a)\)</td></tr>
+            <tr><td>\(t=S(\bar a)\)</td><td>\(t:=S_{\mathsf{init}}(\bar a)\)</td></tr>
+            <tr><td>Constructor body of \(S\)</td><td>Until initialization is complete, translate <code>this</code>.\(f_i\) to a local \(u_i:\llbracket T_i\rrbracket\). Reject reads before initialization. Once all fields are set, emit \(r:=\mathsf{MkS}(\bar u)\) in field order. A delegated call supplies \(r\) directly. Thereafter <code>this</code> denotes \(r\). Every normal exit must return a complete value.</td></tr>
+            <tr><td>Tuple \((a_1,\ldots,a_n)\) of type \(S\)</td><td>\(\mathsf{MkS}(\bar a)\)</td></tr>
             <tr><td>\(A\), \(B(a)\)</td><td>\(A_{\mathrm V}()\), \(B_{\mathrm V}(a)\)</td></tr>
             <tr><td>Struct projection \(v.f_i\)</td><td>\(v.f_i\)</td></tr>
             <tr><td>Struct copy \(x=v\)</td><td>\(x:=v\)</td></tr>
@@ -405,12 +412,13 @@ func clientB(x: X) {
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
+            <tr><td><code>this</code> in a struct constructor</td><td>\(r\) in the postcondition. No entry receiver: reject <code>this</code> in preconditions and inside <code>old</code>.</td></tr>
             <tr><td>\(\mathsf{acc}(x.f,q)\)</td><td>\(\mathsf{acc}(x.F,q)\ast(q&gt;\texttt{none}\Rightarrow\mathsf{valid}_T(x.F))\)</td></tr>
             <tr><td>\(\mathsf{acc}(x.f.p,q)\), \(p\ne\epsilon\) inside a struct or tuple</td><td>Reject. To access the component, require \(\mathsf{acc}(x.f,q)\). Fields of referenced objects have separate permissions.</td></tr>
           </tbody>
         </table>
         <h4 id="mut-receiver"><span class="discussion-label">Discussed</span> Exclusive struct receiver</h4>
-        <p>A call on \(x.f.p\) reserves all of \(x.f\), including sibling components. Only the translator may use \(\mathsf{reserved}_F\); it stays with the caller across calls and callbacks.</p>
+        <p>In the <a href="#typed-source">normalized calls</a> below, \(v\) is a fresh result temporary, distinct from the receiver and its storage. A call on \(x.f.p\) reserves all of \(x.f\), including sibling components. Only the translator may use \(\mathsf{reserved}_F\); it stays with the caller across calls and callbacks.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -424,9 +432,9 @@ func clientB(x: X) {
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>Method entry</td><td>\(\texttt{var }\mathit{current}:S:=\mathit{self}\)</td></tr>
-            <tr><td><code>this</code> in the body</td><td>\(\mathit{current}\)</td></tr>
+            <tr><td><code>this</code> in executable statements</td><td>\(\mathit{current}\)</td></tr>
             <tr><td>Normal exit</td><td>\(\mathit{next}:=\mathit{current}\)</td></tr>
-            <tr><td>\(v=x.m(\bar a)\), unshared local \(x\)</td><td>\(x,v:=S_m(x,\bar a)\)</td></tr>
+            <tr><td>\(v=x.m(\bar a)\), unshared local \(x\)</td><td>\(x,v:=S_m(x,\bar a)\). For <code>x = x.update()</code>: \(x,v:=S_{\mathsf{update}}(x);\;x:=v\).</td></tr>
             <tr><td>\(v=x.p.m(\bar a)\), unshared local struct \(x\)</td><td>\(t,v:=S_m(x.p,\bar a);\;x:=x[p\gets t]\)</td></tr>
             <tr><td>\(v=x.f.p.m(\bar a)\), class reference \(x\)</td><td>
               \(\begin{aligned}
@@ -443,8 +451,8 @@ func clientB(x: X) {
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td><code>this</code> in a precondition, <code>old(this)</code> in a postcondition</td><td>\(\mathit{self}\)</td></tr>
-            <tr><td><code>this</code> in a postcondition</td><td>\(\mathit{next}\)</td></tr>
+            <tr><td><code>this</code> in a precondition or anywhere inside <code>old(e)</code></td><td>\(\mathit{self}\). Preserve <code>old</code> around the translated operand: <code>old(this.ref.f)</code> becomes <code>old(self.ref.f)</code>.</td></tr>
+            <tr><td><code>this</code> outside <code>old</code></td><td>\(\mathit{current}\) in body assertions, \(\mathit{next}\) in postconditions.</td></tr>
           </tbody>
         </table>
         <details>
@@ -601,7 +609,7 @@ method client(x: Ref)
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td><code>@Assert[P]</code></td><td>\(\texttt{assert }\llbracket P\rrbracket\)</td></tr>
-            <tr><td>\(\texttt{old}(e)\)</td><td>\(\texttt{old}(\llbracket e\rrbracket)\) with mutable locals replaced by their method-entry snapshots.</td></tr>
+            <tr><td>\(\texttt{old}(e)\)</td><td>\(\texttt{old}(\llbracket e\rrbracket)\) with mutable locals replaced by their entry snapshots and <a href="#mut-receiver"><code>mut</code> receivers</a> by their entry values throughout \(e\).</td></tr>
             <tr><td>Logical \(e_1=e_2\)</td><td>\(\llbracket e_1\rrbracket\mathbin{\texttt{==}}\llbracket e_2\rrbracket\)</td></tr>
             <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Call the selected operator’s checked pure specification. Prove its precondition; reject if no specification exists.</td></tr>
             <tr><td>\(\forall x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\Rightarrow\llbracket P\rrbracket\)</td></tr>
