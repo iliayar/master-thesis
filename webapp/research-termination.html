@@ -9,12 +9,12 @@
   <script src="/katex.min.js" defer></script>
   <script src="/katex-auto-render.min.js" defer></script>
   <script src="/math.js" defer></script>
-  <title>Requiring termination of specific functions · Thesis</title>
+  <title>Follow-up: executable termination and dynamic dispatch · Thesis</title>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to findings</a>
   <header class="masthead">
-    <div><p class="eyebrow">THESIS / RESEARCH / FORMALCANGJIE</p><h1>Requiring termination of specific functions</h1><p class="subtitle">The proposal reuses <code>@Decreases</code> for executable code. Partial correctness remains the default.</p></div>
+    <div><p class="eyebrow">THESIS / FOLLOW-UP</p><h1>Executable termination and dynamic dispatch</h1><p class="subtitle">User-facing <code>@Decreases</code> is outside the main work. Viper’s proof termination checks remain mandatory.</p></div>
     <a class="button button-quiet" href="/research.html">All research</a>
   </header>
   <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a><a class="tab active" href="/research.html">Research</a></nav>
@@ -22,11 +22,14 @@
     <article class="research-article">
       <header class="research-intro">
         <p class="eyebrow">QUESTION</p>
-        <h2>What does FormalCangjie need so a user can require that a function terminates?</h2>
-        <p>The working draft requires termination for lemmas, not executable functions (R1.10). The <a href="/proposal-complete.html#per-call-termination">agreed extension</a> uses the same <code>@Decreases</code> annotation on an executable method to require that one call returns. No new annotation is needed.</p>
+        <h2>Can a caller rely on an unknown implementation returning?</h2>
+        <p>Not from a postcondition alone. The <a href="/proposal-complete.html#partial-correctness">main proposal</a> checks executable safety and normal returns. It separately requires <a href="/proposal-complete.html#proof-termination">termination of proof computations</a>. This note considers a stronger requirement: one executable call must return on every input satisfying its precondition.</p>
       </header>
       <nav class="research-contents" aria-label="Contents">
         <ol>
+          <li><a href="#dispatch">The missing dispatch edge</a></li>
+          <li><a href="#evidence">Which cycles need justification?</a></li>
+          <li><a href="#options">Options and maintenance costs</a></li>
           <li><a href="#ownership">Requirement versus measure</a></li>
           <li><a href="#measures">Measures and wrapping integers</a></li>
           <li><a href="#transitive">Termination is transitive</a></li>
@@ -35,9 +38,47 @@
         </ol>
       </nav>
 
+      <section id="dispatch">
+        <h2>The missing dispatch edge</h2>
+        <pre><code>interface I {
+    @Decreases
+    func step(): Unit
+}
+
+@Decreases
+func run(x: I) { x.step() }
+
+class A &lt;: I {
+    public func step(): Unit { run(this) }
+}</code></pre>
+        <p>Calling <code>run</code> on an <code>A</code> repeats the same call indefinitely. With a bodyless <code>I_step</code>, Viper sees <code>A_step → run → I_step</code>. A separate conformance check calls <code>A_step</code>; it does not add the missing dependency from <code>I_step</code> back to <code>A_step</code>.</p>
+        <p><a href="https://viper.ethz.ch/tutorial/termination-statement.html#term_methods">Viper identifies recursive methods by call-graph analysis</a>. Here <code>run</code> relies on the interface promise, the implementation relies on <code>run</code>, and the interface promise is justified by that implementation. A new implementation can close this cycle without changing any public contract. Stored callbacks and separately verified packages can hide the same dependency.</p>
+      </section>
+      <section id="evidence">
+        <h2>Which cycles need justification?</h2>
+        <dl>
+          <dt>Executable partial correctness</dt>
+          <dd>Recursive calls can use their contracts by induction on finite executions. A postcondition is not evidence that a call returns.</dd>
+          <dt>Proof computations</dt>
+          <dd>Erasing a diverging lemma could let executable code continue after a purported proof of <code>false</code>. The equations <code>f() = !g()</code> and <code>g() = f()</code> cannot define total Boolean functions. Require checked termination for these computations even without executable termination claims.</dd>
+          <dt>Refinements and shared laws</dt>
+          <dd>Two proofs that assume each other do not establish either claim. Check each <a href="/proposal-complete.html#arrow-refinement">refinement</a> using the source contract, not the conclusion or another proof depending on it. Keep abstract hypotheses local to the generic proof; justify them at instantiation. Terminating bodies alone do not discharge these obligations.</dd>
+        </dl>
+      </section>
+      <section id="options">
+        <h2>Options and maintenance costs</h2>
+        <ol>
+          <li><strong>Reject unsupported cycles.</strong> Record proof dependencies, including dispatch, refinements and imports. Reject a cycle without a checked induction argument. This is conservative: it can exclude terminating callbacks when their decrease is hidden.</li>
+          <li><strong>Expose dispatch to Viper.</strong> The <a href="https://ethz.ch/content/dam/ethz/special-interest/infk/chair-program-method/pm/documents/Education/Theses/Cheng_Xuan_BA_Report.pdf#page=28">Gobra termination study, §§3.2 and 4.2</a>, adds artificial edges to known implementations and bounds their measures by the interface measure. A recursive call must satisfy \(\mu_{\mathrm{caller}} &gt; \mu_{\mathrm{interface}} \geq \mu_{\mathrm{implementation}}\). Adding a target can change which calls are recursive.</li>
+          <li><strong>Check progress at abstraction boundaries.</strong> Require a common well-founded order and a decrease at every potentially recursive boundary without enumerating targets. New implementations can be checked independently, but the public contract must expose enough information to compare measures.</li>
+          <li><strong>Use call permissions.</strong> <a href="https://doi.org/10.4230/LIPIcs.ECOOP.2015.664">Jacobs, Bošnački and Kuiper</a> consume a permission at each call and allow replacement by finitely many strictly smaller permissions. This supports higher-order calls but requires additional proof resources and rules.</li>
+          <li><strong>Restrict the assumptions visible to each proof.</strong> Allow justified facts, explicit hypotheses and recursive hypotheses licensed by the induction rule. This addresses circular evidence independently of executable termination.</li>
+        </ol>
+        <p>A possible combination is to isolate proof assumptions, expose known dispatch edges and reject termination cycles across packages unless their measures can be checked together. Revisit affected termination proofs when targets change, without discarding unrelated partial-correctness proofs. No executable termination strategy is selected for the main proposal.</p>
+      </section>
       <section id="ownership">
         <h2>Requirement versus measure</h2>
-        <p><strong>The user owns the requirement; the agent may fill in the measure.</strong> A bare <code>@Decreases</code> first translates to Viper’s bare <code>decreases</code>. This is an empty tuple, not a request for Viper to invent a ranking function. If verification fails for lack of a measure, the agent may supply one in FormalCangjie: for example, <code>@Decreases[n]</code> on a recursive method, or <code>@Decreases[n - i]</code> on a loop. A user-supplied measure stays protected.</p>
+        <p><strong>Proposed extension:</strong> the user owns the requirement; the agent may fill in the measure. A bare <code>@Decreases</code> translates to Viper’s bare <code>decreases</code>. This is an empty tuple, not a request for Viper to invent a ranking function. Examples of explicit measures are <code>@Decreases[n]</code> on a recursive method and <code>@Decreases[n - i]</code> on a loop. A user-supplied measure stays protected.</p>
         <p>The expressions translate directly to Viper’s <a href="https://viper.ethz.ch/tutorial/termination-measures.html"><code>decreases</code> clause</a>. Viper must prove the decrease. The agent cannot omit the clause, restrict the inputs on which termination is required, or substitute <code>decreases _</code> (assume termination) or <code>decreases *</code> (withdraw the promise).</p>
         <p><a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#total-correctness">Gobra</a> uses the same split: partial correctness by default, a <code>decreases</code> clause on a function to request total correctness, and mandatory termination for pure and ghost functions. Gobra does not separate who may write the clause; FormalCangjie needs that because the clause is both the requirement and the place where the measure goes.</p>
       </section>
@@ -46,7 +87,7 @@
         <h2>Measures and wrapping integers</h2>
         <p>Viper provides well-founded orders for non-negative <code>Int</code>, <code>Bool</code>, sequence/set/multiset size, predicate instances, ADT values, and lexicographic tuples. Two cases specific to the subset:</p>
         <ul>
-          <li><strong>Wrapping arithmetic.</strong> Measures must be mathematical expressions over source values. For <code>while (i &lt; n) { i += 1 }</code>, \(n - i\) works because \(i \lt n\) rules out wrapping. <code>while (x != 0) { x += 1 }</code> on <code>UInt64</code> terminates <em>only because</em> the increment wraps to zero, after up to \(2^{64} - 1\) steps; its measure is \(2^{64} - x\). The measure language needs an explicit conversion from machine to mathematical integers.</li>
+          <li><strong>Wrapping arithmetic.</strong> Measures use <a href="/proposal-complete.html#machine-arithmetic">specification arithmetic</a>. For <code>while (i &lt; n) { i += 1 }</code>, \(n - i\) works because \(i \lt n\) rules out wrapping. With wrapping enabled, <code>while (x != 0) { x += 1 }</code> on <code>UInt64</code> reaches zero after up to \(2^{64} - 1\) steps. Its measure at each nonzero loop entry is \(2^{64} - x\).</li>
           <li><strong>Heap traversal.</strong> <code>while (p != null) { p = p.next }</code> has no integer to decrease. Use a predicate instance (<code>decreases list(p)</code>, as in Gobra's <code>contains</code> example) or a ghost length maintained by the invariant. The second needs ghost state from the <a href="/research-proof-constructs.html">proof constructs</a> set.</li>
         </ul>
       </section>
@@ -66,7 +107,6 @@
         <ul>
           <li><strong>Opted-out packages and released libraries.</strong> A caller may rely on termination without a checked body only if the user-authorized library contract guarantees it (R1.3). The agent cannot add that guarantee.</li>
           <li><strong>Interfaces.</strong> A bare <code>@Decreases</code> on an interface method binds every implementation, even if the override omits the annotation. Each implementation must prove the inherited obligation; it can use its own measure. Compare <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#interfaces">Gobra’s <code>stream.hasNext</code></a>.</li>
-          <li><strong>Open: recursion through an interface.</strong> A terminating <code>A.run</code> calls <code>i.step()</code>, and the implementation calls <code>A.run</code> again. If an interface call lowers to a bodyless method, its decreases clause is a promise checked only at the implementation, and the cycle through <code>A.run</code> is not in any single call graph. Options: a measure that also decreases across interface calls, or a rule that implementations of an interface used by a terminating function must not call back into it. How Gobra handles this case was not tested.</li>
         </ul>
       </section>
 
@@ -77,7 +117,7 @@
           <li><strong>Resource limits:</strong> deep recursion can still exhaust the stack.</li>
           <li><strong>Liveness beyond “this call returns.”</strong></li>
         </ul>
-        <p>The extension changes where <code>@Decreases</code> may be used, not how lemma termination is proved. Executable methods without a declared or inherited requirement still need no termination proof unless another proof relies on them returning.</p>
+        <p>Even the stronger contract in the <a href="/research-classified-cursor.html">classified cursor experiment</a> distinguishes termination of each poll from eventual exhaustion of a traversal.</p>
       </section>
     </article>
   </main>

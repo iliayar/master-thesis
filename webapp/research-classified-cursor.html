@@ -20,7 +20,7 @@
       <article class="research-article">
         <header class="research-intro">
           <h2>One terminating poll is not a terminating traversal.</h2>
-          <p><code>isInfinite()</code> answers without polling. A verified client can drain a cursor that answers <code>false</code>, or take a bounded prefix from one that answers <code>true</code>. A forwarding wrapper can give the same guarantees without knowing the element type or how the cursor represents its position.</p>
+          <p><strong>Follow-up experiment.</strong> Unlike the <a href="/proposal-complete.html#partial-correctness">main proposal</a>, this example requires each query and poll to return. Under that extra guarantee, a client can drain a cursor that answers <code>false</code> to <code>isInfinite()</code>, or take a bounded prefix from one that answers <code>true</code>. Partial correctness alone constrains only the polls that return.</p>
           <nav aria-label="In this note"><a href="#contract">What the answer guarantees</a> · <a href="#source">FormalCangjie listing</a> · <a href="#lowering">Viper listing and proof boundary</a></nav>
         </header>
         <section id="contract">
@@ -35,7 +35,7 @@
               <tr><th scope="row"><code>Infinite</code></th><td><code>Some(x), Some(x)</code></td><td>Allowed: each poll yields and leaves an infinite state. Repetition is not exhaustion.</td></tr>
             </tbody>
           </table>
-          <p>The interface’s bare <a href="/proposal-complete.html#per-call-termination"><code>@Decreases</code></a> requires one query or poll to return. Implementations inherit that obligation; they need not use the same measure. A lazy filter that searches forever for its next match cannot implement this contract merely because its input is infinite. An ordinary SDK <code>Iterator&lt;T></code> need not support classification at all.</p>
+          <p>The experimental <a href="/research-termination.html#ownership"><code>@Decreases</code></a> requires one query or poll to return. A lazy filter that searches forever for its next match cannot meet this requirement just because its input is infinite. The wrapper assumes the target’s termination; the listing does not rule out <a href="/research-termination.html#dispatch">recursive dispatch through an unknown target</a>.</p>
         </section>
         <section id="source">
           <h2>FormalCangjie listing</h2>

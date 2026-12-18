@@ -42,6 +42,7 @@
             <li><a href="#viper">From FormalCangjie to Viper</a></li>
             <li><a href="#pipeline-replay">Proof maintenance</a> · <a href="#two-flips">Worked generic example</a></li>
             <li><a href="#evaluation">Evaluation and evidence limits</a></li>
+            <li><a href="#per-call-termination">Follow-up: executable termination</a></li>
           </ol>
         </nav>
         <section id="motivation">
@@ -58,10 +59,8 @@
           <li>The agent edits only permitted proof constructs in FormalCangjie. Translate the result to Viper and return failed obligations to the agent.</li>
           <li id="verification-verdict"><span class="discussion-label">Discussed</span> Report the requested scope as verified only if translation covered that scope and Viper returned success.</li>
         </ol>
-        <p id="partial-correctness">The draft already requires partial correctness: from a state satisfying the precondition, admitted operations must not raise a modeled runtime error, and every normal return must satisfy the postcondition. Termination is not required. The draft excludes exception constructs; <a href="#throwing">admitting an unreachable <code>throw</code></a> extends the subset, not the guarantee.</p>
+        <p id="partial-correctness"><strong>Partial correctness for executable code.</strong> From a state satisfying the precondition, admitted operations must not raise a modeled runtime error, and every normal return must satisfy the postcondition. No executable call or loop is required to terminate. <a href="#proof-termination">Proof computations must terminate</a> because erasure must not turn a diverging proof into an executable path. The draft excludes exception constructs; <a href="#throwing">admitting an unreachable <code>throw</code></a> extends the subset, not the guarantee.</p>
         <p id="runtime-assumptions"><span class="discussion-label">Discussed</span> <strong>Runtime assumptions.</strong> Assume allocation succeeds; exclude fatal runtime failures from the model.</p>
-        <p id="per-call-termination"><span class="discussion-label">Discussed</span> <strong>Extend <code>@Decreases</code> to executable functions, methods and loops.</strong> A postcondition alone does not require a call to return. A user’s <code>@Decreases</code> on a function or method requires it to return from every permitted entry state. Implementations inherit the interface’s promise, not its choice of measure. One call returning does not guarantee eventual exhaustion.</p>
-        <p>A <a href="https://viper.ethz.ch/tutorial/termination-statement.html#term_loops">loop measure</a> rules out infinitely many iterations. By itself it does not prove that a call or nested loop within one iteration terminates. The agent may supply checked measures, such as <code>@Decreases[n]</code> for recursion or <code>@Decreases[i]</code> for a countdown loop. It cannot remove a termination requirement or replace it with an assumption.</p>
         <p><span class="discussion-label">Discussed</span> The long-term target is the standard-library data structures <strong>as shipped</strong>: add specifications and proof annotations, not replacement implementations. Preserve each executable declaration, branch, callback and intrinsic call. A separately reviewed bug fix changes the source baseline; restricting the input to hide the bug does not. Specifying an API, proving its Cangjie wrappers, and trusting its runtime primitives are three different results.</p>
         </section>
         <section id="subset">
@@ -107,7 +106,7 @@
           <dt><code>@Pure</code> — a verification-only function</dt>
           <dd>Its body is a specification expression, erased with the declaration. Executable code cannot call it. In a <code>@Pure</code> signature, contract and body, <a href="#machine-arithmetic">all integer types denote the same mathematical integers</a>. For example, <code>UInt32</code> neither restricts an input nor bounds a result. State any required range in the contract. Prove termination on the declared domain and absence of side effects. Field reads require read permission. Neither evaluation nor the postcondition can grant, consume or transfer ownership.</dd>
           <dt><code>@Lemma</code> — an erased proof procedure</dt>
-          <dd>Call it as a statement in <code>@Proof(...)</code>, never as an assertion term. Prove the precondition at each call and the postcondition from the body. A lemma may repackage owned resources and update its own <a href="#ghost-writes">proof locals</a>, but cannot mint permissions or write to the heap. Require a checked <code>@Decreases</code> condition, including a well-founded decrease around every recursive cycle.</dd>
+          <dd>Call it as a statement in <code>@Proof(...)</code>, never as an assertion term. Prove the precondition at each call and the postcondition from the body. A lemma may repackage owned resources and update its own <a href="#ghost-writes">proof locals</a>, but cannot mint permissions or write to the heap. Its <a href="#proof-termination">termination check</a> is automatic and mandatory.</dd>
           <dt id="ghost-declarations"><code>@Ghost</code> — erased declarations</dt>
           <dd>Ghost procedures, calls, fields and model types are user-owned. The agent may not introduce, edit, move or remove them. Ghost code may maintain mutable ghost state but cannot change executable memory. Every <code>@Ghost</code> procedure must provably terminate on every input satisfying its precondition, even if the caller uses no postcondition. A ghost annotation is not an axiom.</dd>
         </dl>
@@ -139,11 +138,11 @@
 func name(parameters): type { body }
 
 @Closure[Implements[I]](lambda-expression)
-conforms(function-expression, [Implements[I]])
 
-path    ::= parameter-name | return | path.ret | path.args[index] | path[index]</code></pre>
-        <p id="callback-argument-contract"><strong>Paths select types, not values.</strong> Start at a parameter or the declaration’s <code>return</code> type. On a function, <code>.args[i]</code> selects an argument type (zero-based) and <code>.ret</code> its result type. Check that the selected arrow matches the instantiated <code>I.call</code> signature after erasing ghost inputs. The interface method names its own arguments. <code>Implements</code> names a proof obligation, not a cast or a change to overload resolution.</p>
-        <p id="composite-closure-contract">On a tuple or generic type, <code>[i]</code> selects a component or type argument, not a runtime element. Each complete path must resolve to one function type; duplicate or invalid entries are errors. Storing a callback at a contracted element type requires conformance; extracting it recovers that guarantee. Writes through aliases must preserve it.</p>
+path    ::= parameter-name | field-name | local-name | return
+          | path.ret | path.args[index] | path[index]</code></pre>
+        <p id="callback-argument-contract"><strong>Paths select types, not values.</strong> Start at a parameter, field, local or the declaration’s <code>return</code> type. On a function, <code>.args[i]</code> selects an argument type (zero-based) and <code>.ret</code> its result type. The selected arrow must match the executable signature of <code>I.call</code>. Nested paths must also agree with its fully translated argument and result types. For example, <code>make.ret</code> cannot add a <code>Floor</code> guarantee missing from <code>Factory.call</code>.</p>
+        <p id="composite-closure-contract">On a tuple or generic type, <code>[i]</code> selects a component or type argument, not a runtime element. Each complete path must resolve to one function type. Reject duplicate, invalid or conflicting paths. <code>Implements</code> names a proof obligation, not a cast or a change to executable overload resolution.</p>
         <p id="curried-contract"><strong>Scope follows the call.</strong> Each method’s <code>old</code> and <code>result</code> refer to its own invocation. For <code>make: (Int64) → (Int64) → Int64</code>, select a factory interface at <code>make</code> and a <code>Floor</code> interface at <code>make.ret</code>. The factory’s <code>call(a)</code> ensures <code>result.bound() = a</code>. The returned interface declares <code>@Pure func bound(): Int</code> and its <code>call(b)</code> ensures <code>result &gt;= bound() &amp;&amp; result &gt;= b</code>. Prove the bound from that instance’s immutable capture, not the most recent factory call. A pure read of mutable memory alone would not establish stability.</p>
         <p><strong>Indirect calls keep the target’s rules.</strong> Ordinary callback contracts describe normal returns, not purity or termination. An effectful callback may exchange the permissions in its contract; using a callback in an assertion requires a checked <a href="#proof-edits">pure</a> specification and cannot transfer permissions. A lemma call belongs in a proof statement, never an executable callback slot. The agent cannot introduce a general ghost call through a closure. The <a href="#throwing">exception-free rule</a> applies inside the target. <a href="#call-evidence"><code>@CallProof</code></a> supplies evidence at the actual invocation; it cannot change the call, its user-owned contract or the captured values.</p>
         <h4 id="closure-interface">What the user writes</h4>
@@ -153,14 +152,12 @@ path    ::= parameter-name | return | path.ret | path.args[index] | path[index]<
     @Given[i: Int]
     @Requires[0 &lt;= i &amp;&amp; i &lt; 2 &amp;&amp; state(i)]
     @Ensures[state(i + 1) &amp;&amp; result = x]
-    @Decreases
     func call(x: Int64): Int64
 }
 
 @ClosureContracts[f: [Implements[Repeated]]]
 @Requires[f.state(0)]
 @Ensures[f.state(2) &amp;&amp; result = x]
-@Decreases
 func twice(f: (Int64) -&gt; Int64, x: Int64): Int64 {
     f(f(x))
 }
@@ -195,27 +192,48 @@ func client(c: Counter) {
         x
     }
 }</code></pre>
-        <p>Only the open predicate definition and proof steps above are agent work. Apply the <a href="#inherited-contracts">ordinary implementation rules</a>: inherit the whole contract, check the increment for overflow and prove the successor state, result and termination. A user-supplied definition stays fixed. The generated constructor establishes the capture binding, not permission to the counter.</p>
+        <p>Only the open predicate definition and proof steps above are agent work. Apply the <a href="#inherited-contracts">ordinary implementation rules</a>: inherit the whole contract, check the increment for overflow and prove the successor state and result on normal return. A user-supplied definition stays fixed. The generated constructor establishes the capture binding, not permission to the counter.</p>
         <p>In FormalCangjie, <code>twice</code> sees <code>f: Repeated</code>. The agent supplies <code>i = 0</code> to the inner <code>f.call(x)</code> and <code>i = 1</code> to the outer call using <a href="#call-evidence"><code>@CallProof</code></a>. Neither proof opens <code>state</code>. At the concrete call site the agent folds <code>inc.state(0)</code> before the call and unfolds <code>inc.state(2)</code> afterwards. The client keeps half the permission to <code>inc.target</code>, preserving its equality to <code>c</code>. This proves <code>c.calls = 2</code> for the original counter. An empty predicate would not establish that claim.</p>
-        <h4 id="conforms">Stored callbacks: keep the evidence, not the call permissions</h4>
-        <p><code>conforms(f, [Implements[I]])</code> records the checked implementation for a readable function value and its actual captures. Forwarding that evidence does not require or grant <code>call</code>’s precondition. The supplier proves conformance for an input; the factory proves it for a returned value. Check the required resources separately at every invocation.</p>
-        <p>For <code>Iterator.inspect</code>, <code>return[0]</code> selects the element type, not the private action. With a user-declared <code>Action&lt;T&gt;</code> interface, keep <code>acc(this.action) &amp;&amp; conforms(this.action, [Implements[Action&lt;T&gt;]])</code> in the wrapper’s cursor predicate. The constructor stores the evidence; <code>next()</code> recovers it. Only the <code>Some(x)</code> branch invokes the action. Its state must be available on that path. Replacing the action requires fresh evidence for the replacement, even through an alias.</p>
+        <h4 id="conforms">Stored callbacks: the field type carries the contract</h4>
+        <pre><code>@ClosureContracts[action: [Implements[Action&lt;T&gt;]]]
+private var action: (T) -&gt; Unit</code></pre>
+        <p>For <code>Iterator.inspect</code>, this becomes <code>private var action: Action&lt;T&gt;</code> in FormalCangjie. The cursor predicate needs <code>acc(this.action)</code> to own the field. Reading it yields an <code>Action&lt;T&gt;</code> without a separate conformance assertion. Only the <code>Some(x)</code> branch calls the action and must supply its precondition. Storing, loading or converting a callback transfers no invocation permissions.</p>
+        <p>Fix the element contract when mutable storage is created. Every alias must preserve it. Even if each <code>A</code> can be used as a <code>B</code>, treating an <code>Array&lt;A&gt;</code> as an <code>Array&lt;B&gt;</code> would let another alias write a <code>B</code> that is not an <code>A</code>. Convert individual values, not the shared storage.</p>
+        <h4 id="arrow-refinement"><span class="discussion-label">Discussed</span> Refinement between callable interfaces</h4>
+        <p>When an argument of type <code>A</code> is stored in a field of type <code>B</code>, the check is whether <em>every</em> call allowed by <code>B</code> can be served by <code>A</code>. The closure implementation need not be known. Use the same rule for initialization, assignment, arguments and returns.</p>
+        <p>For example, both interfaces have <code>call(): Unit</code> with ghost input <code>q: Q</code>, require <code>state(q)</code> and return <code>state(p)</code> for a witness <code>p: Q</code>. <code>A</code> promises <code>count(p) = count(q) + 1</code>; <code>B</code> promises <code>even(p) = !even(q)</code>. Interpret the abstract members of <code>B</code> using only the public model of <code>A</code>:</p>
+        <pre><code>@Model[A, B.Q]
+@Ghost type BState = A.Q
+
+@Model[A, B.state]
+@Predicate func bState(self: A, q: BState) { self.state(q) }
+
+@Model[A, B.even]
+@Pure func bEven(q: BState): Bool { mod(A.count(q), 2) = 0 }
+
+@Model[A, B]
+public func check_A_as_B(self: A): Unit {
+    @Proof(unfold bState(self, q))
+    @CallProof[given q = q; bind p as next](self.call())
+    @Proof(fold bState(self, next))
+}</code></pre>
+        <p>The <a href="#refinement-check">refinement function</a> is a verification obligation, not a callable lemma or a runtime adapter. The translator takes the contract and ghost binders from <code>B.call</code>, fixes the single call to <code>A.call</code> on the same receiver and arguments, and returns its result and witness. The agent may supply proof steps and call evidence, not change the required interfaces, the call or the contract. The model must satisfy <code>B</code>’s laws. An effectful source cannot implement a pure destination. For an executable call, prove the destination postcondition on normal return; the surrounding proof steps must terminate.</p>
+        <p><strong>One refinement per ordered pair.</strong> Resolve by instantiated source and destination interfaces, not function name. Within the verification scope, including imported dependencies, reject two distinct refinements for the same pair. Importing the same declaration twice is not a conflict. Direct implementations and refinements reaching the same receiver as <code>B</code> must agree on one <code>B</code> model; reject conflicting views.</p>
+        <p><strong>Check on demand.</strong> Visibility controls where the refinement can be used. A <code>public</code> function lets another package reuse its checked proof and model bindings. The first conversion needs a proof for that pair or matching <a href="#trust">imported evidence</a>; subsequent uses share it. A declaration alone proves nothing. Missing, circular or failed evidence leaves every dependent conversion unverified. Unused refinements need no proof.</p>
         <p id="function-lowering"><strong>Viper lowering.</strong> Use the ordinary <a href="#dispatch">interface dispatch</a> checks on the explicit classes. The library sees only the declared contract. The verified implementation must justify it for every permitted input and capture environment; a bodyless method is not that proof. Use a Viper <code>method</code> for effectful calls and a checked <code>function</code> for pure expressions. <code>experiments/expressiveness/closure-contracts.vpr</code> includes a hand translation of <code>twice</code>, not an automatic closure converter. See also the <a href="/research-stdlib.html#callback-protocols">comparison with predicate parameters</a>.</p>
         <details>
           <summary id="callback-path-requirements">Earlier syntax trial: inline clauses (not part of the interface design)</summary>
           <p>The macro and path trial in <code>experiments/stdlib/closures</code> uses this earlier spelling to test erasure and nested paths. Cangjie rejects nested <code>@</code> tokens inside macro attributes. In the named interface design the ordinary annotations go directly on <code>call</code>, outside that attribute.</p>
         <pre><code>@ClosureContracts[return: [args(b); Pure; Ensures[result &gt;= a &amp;&amp; result &gt;= b]]]
-@Decreases
 func makeFloor(a: Int64): (Int64) -&gt; Int64 {
     { b: Int64 =&gt; if (a &gt; b) { a } else { b } }
 }
 
 @ClosureContracts[
-    make:     [args(a); Decreases];
+    make:     [args(a)];
     make.ret: [args(b); Pure; Ensures[result &gt;= a &amp;&amp; result &gt;= b]]
 ]
 @Ensures[result &gt;= x &amp;&amp; result &gt;= y]
-@Decreases
 func useFloor(x: Int64, y: Int64, make: (Int64) -&gt; (Int64) -&gt; Int64): Int64 {
     let floor = make(x)
     let z = floor(y)
@@ -274,7 +292,7 @@ func foo(x: X, a: Callable) {
         @Proof(fold target(c); fold post(c))
     }
 
-    @Lemma @Decreases
+    @Lemma
     @Requires[target(t)]
     @Ensures[(acc(t.v) --* pre(t)) &amp;&amp; (post(t) --* acc(t.v))]
     public func prepare(t: X): Unit {
@@ -327,6 +345,8 @@ func clientB(x: X) {
         <p>Resolve each struct construction to its ordinary, primary or <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/struct/define_struct.html">compiler-generated constructor</a>. Make field initializers, parameter-to-field assignments and delegated calls explicit in execution order, exactly once.</p>
         <p><strong>Attach each annotation to its target.</strong> Carry it to the corresponding declaration, loop, call, type occurrence or return point. Reject an unbound, ambiguous or lost annotation. Resolve each closure contract path against the typed declaration. Reject unknown roots, invalid steps, out-of-range indices, paths ending at non-function types and duplicate entries for one occurrence.</p>
         <p><strong>Example:</strong> In <a href="#closure-conversion"><code>twice</code></a>, both calls in <code>f(f(x))</code> resolve to the same callable. Evidence for the inner call belongs to <code>f.call(x)</code>, not the outer invocation. A declaration ID alone cannot distinguish them.</p>
+        <p><strong>Translate contracted arrows.</strong> After executable semantic checks, replace each user-contracted arrow with its named interface, recursively through signatures, fields, locals, tuples and type arguments. Infer unambiguous local types from initializers. Fix these types, closure implementations and conversion obligations before agent edits. Uncontracted values can be stored and forwarded; an indirect call needs a contract unless the target is statically known.</p>
+        <p>Check every write against the destination type, including through aliases. Accept the same interface directly. For a known closure, require its <a href="#closure-conversion">implementation proof</a>; for a different interface, require the unique visible <a href="#arrow-refinement">refinement</a>. A matching arrow shape alone never suffices. Erasure preserves the original value and storage location.</p>
         <h3 id="class-invariants"><span class="discussion-label">Discussed</span> Class invariants as default contracts</h3>
         <p>On a class, <code>@Invariant[P]</code> generates an opaque <code>@Predicate func inv() { P }</code>. Clients can pass <code>inv()</code> but cannot unfold it. The assertion cannot mention public fields of the receiver. The generated predicate, contracts and proof steps are user-owned. The loop annotation <a href="#loop-invariants"><code>@Invariant(P)</code></a> is unchanged.</p>
         <table class="translation-table">
@@ -382,11 +402,8 @@ func clientB(x: X) {
             <tr><td><code>@Ensures[Q]</code></td><td>\(\texttt{ensures }\llbracket Q\rrbracket\)</td></tr>
             <tr><td><code>this</code> in \(P\) or \(Q\)</td><td>The receiver parameter, except for <a href="#heap">struct constructors</a> and <a href="#mut-receiver"><code>mut</code> methods</a>.</td></tr>
             <tr><td><code>result</code> in \(Q\)</td><td>The ordinary output \(r\) of a method, or <code>result</code> for a Viper function.</td></tr>
-            <tr><td><code>@Decreases</code></td><td><code>decreases</code></td></tr>
-            <tr><td><code>@Decreases</code> with measure \(\bar d\)</td><td>\(\texttt{decreases }\llbracket\bar d\rrbracket\)</td></tr>
           </tbody>
         </table>
-        <p>Place a loop’s <code>decreases</code> clause alongside its invariants. Check the decrease when another iteration starts. A <a href="#per-call-termination">function or method termination requirement</a> also covers reachable calls, nested loops and recursive cycles, including dispatch. Otherwise check partial correctness and any explicit loop measures.</p>
         <h3 id="heap"><span class="discussion-label">Discussed</span> Values and storage</h3>
         <p>For a reference \(x:C\), let \(F\) name the Viper field for the resolved declaration \(C.f\) with a fixed field type. <a href="#generics">Generic field representation</a> remains open. A path \(p\) selects components inside a struct or tuple, stopping at references. The empty path \(\epsilon\) selects the whole value: \(v.\epsilon=v\).</p>
         <table class="translation-table">
@@ -613,6 +630,8 @@ method client(x: Ref)
         </table>
         <h3 id="ghost-lowering"><span class="discussion-label">Discussed</span> Specifications and proof code</h3>
         <p>The <a href="#proof-edits">proof-code restrictions</a> apply transitively.</p>
+        <p id="proof-termination"><strong>Generated termination checks.</strong> Emit Viper <code>decreases</code> for every <code>@Pure</code> definition, <code>@Lemma</code> and <code>@Ghost</code> procedure, and alongside the invariants of loops in erased code. Use the empty tuple for nonrecursive definitions. For recursion or a loop, the agent may supply a measure \(\bar d\) as proof evidence; emit \(\texttt{decreases }\llbracket\bar d\rrbracket\). The agent cannot disable the check or substitute <code>decreases _</code> or <code>decreases *</code>.</p>
+        <p>Check all proof calls, including pure expressions used in methods. A loop measure alone does not cover its callees. If a recursive cycle crosses a dispatch or package boundary and its decrease cannot be checked, leave the proof unverified. An executable loop containing a proof step needs no measure merely because of that step.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -623,12 +642,12 @@ method client(x: Ref)
               &amp;\texttt{function }f(\bar a:\llbracket\bar T\rrbracket):\llbracket R\rrbracket\\
               &amp;\{\llbracket e\rrbracket\}
               \end{aligned}\)</div>
-              Use <a href="#machine-arithmetic">specification arithmetic</a> throughout. A result used where a machine value is required must satisfy the destination’s range; its <code>@Pure</code> type spelling is not evidence. Mandatory <code>decreases</code>. Read permissions belong in the precondition; no ownership transfer.
+              Use <a href="#machine-arithmetic">specification arithmetic</a> throughout. A result used where a machine value is required must satisfy the destination’s range; its <code>@Pure</code> type spelling is not evidence. Read permissions belong in the precondition; no ownership transfer.
             </td></tr>
-            <tr><td><code>@Lemma</code> procedure</td><td>Method with mandatory <code>decreases</code>. Only its own mutable proof locals may be assigned.</td></tr>
+            <tr><td><code>@Lemma</code> procedure</td><td>Method. Only its own mutable proof locals may be assigned.</td></tr>
             <tr><td><code>@Ghost</code> enum or field</td><td>Use the ordinary declaration rule on the modeled owner, including field permissions.</td></tr>
             <tr><td>Local <code>@Ghost var</code> or <code>@Ghost let</code> \(x:T=e\)</td><td>\(\texttt{var }x:\llbracket T\rrbracket:=\llbracket e\rrbracket\) in the enclosing block. Evaluate the pure initializer once. No later assignment to a <code>let</code>.</td></tr>
-            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method with ghost writes only and mandatory <a href="#per-call-termination"><code>decreases</code></a>. Check termination of the entire body, including calls and nested loops. No agent calls.</td></tr>
+            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method with ghost writes only. No agent calls.</td></tr>
           </tbody>
         </table>
         <p id="proof-quantifiers"><span class="discussion-label">Discussed</span> <strong><a href="https://viper.ethz.ch/tutorial/quantifiers.html">Quantifiers.</a></strong> First lower <a href="#ghost-outputs">leading existential method postconditions</a> to ghost outputs. Remaining quantifiers follow Viper’s rules, including triggers. A <code>forall</code> may carry <a href="https://viper.ethz.ch/tutorial/quantified-permissions-injectivity.html">quantified permissions</a>: for a field permission, prove that distinct indices with positive shares select distinct receivers. An <code>exists</code> must have a pure Boolean body and cannot claim resources.</p>
@@ -692,7 +711,7 @@ while (remaining &gt; 0) {
               &amp;\texttt{method }I_m(\mathit{self},\bar a,\bar q)\\
               &amp;\quad\texttt{returns }(r,\bar k)
               \end{aligned}\)</div>
-              Check every admitted target’s body, inherited contracts, laws, safety and promised termination.
+              Check every admitted target’s body, inherited contracts, laws and safety. Executable postconditions apply on normal return.
             </td></tr>
             <tr><td>Override or inherited body \(C.m\), once per inherited contract</td><td>
               <div>\(\begin{aligned}
@@ -702,6 +721,7 @@ while (remaining &gt; 0) {
               \end{aligned}\)</div>
               Use the contract of \(I.m\) after applying \(\sigma_C\). Pass ghost inputs and return witnesses by position using the <a href="#ghost-signature">shared signature</a>. Inside a base body, open calls use the base contract.
             </td></tr>
+            <tr id="refinement-check"><td><a href="#arrow-refinement"><code>@Model[A, B]</code></a> on a refinement function</td><td>Use the override check with \(I=B\), \(C=A\), \(m=\mathsf{call}\) and the declared model substitution. Prove the translated precondition of \(A\) from \(B\)’s, then \(B\)’s postcondition from the call and retained resources. Include the proof steps around that call. Check nested callable types and the <a href="#ghost-signature">ghost signature</a> after substitution.</td></tr>
             <tr><td>Type parameter \(T&lt;:I\) with associated type \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
           </tbody>
         </table>
@@ -711,6 +731,7 @@ while (remaining &gt; 0) {
           <tbody>
             <tr><td>\(t=x.m(\bar a)\) through \(x:I\)</td><td>\(t,\bar k:=I_m(x,\bar a,\bar q)\)</td></tr>
             <tr><td>\(t=f.\mathsf{call}(\bar a)\) for a <a href="#closure-conversion">converted closure</a> \(f:I\)</td><td>\(t,\bar k:=I_{\mathsf{call}}(f,\bar a,\bar q)\). Check the generated class against \(I\) with its actual captures. Conformance grants no permissions.</td></tr>
+            <tr><td>Store \(f:A\) in \(x.F:B\) with checked \(A\to B\); load into \(g:B\)</td><td>\(x.F:=f;\;g:=x.F\). Ordinary field permissions apply. No refinement call, allocation or dynamic test.</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
@@ -738,7 +759,7 @@ while (remaining &gt; 0) {
         </section>
         <section id="pipeline-replay">
         <h2>Proof maintenance</h2>
-        <p><mark class="discussion-label">To discuss</mark> <strong>Add — reuse rule.</strong> Recheck a changed body. Keep an unchanged caller’s proof only if its assumptions still hold: all previous calls remain valid and all promised results, heap effects, permissions and termination guarantees still follow. Track callback contracts, model definitions used in proofs, dispatch conformance and trusted dependencies. If compatibility cannot be proved, recheck affected callers. Retaining an old hint is not retaining a proof.</p>
+        <p><mark class="discussion-label">To discuss</mark> <strong>Add — reuse rule.</strong> Recheck a changed body. Keep an unchanged caller’s proof only if its assumptions still hold: all previous calls remain valid and all promised results, heap effects and permissions still follow on normal return. Track callback contracts, model definitions used in proofs, <a href="#proof-termination">proof termination</a>, dispatch conformance and trusted dependencies. If compatibility cannot be proved, recheck affected callers. Retaining an old hint is not retaining a proof.</p>
         <p><strong>Without:</strong> the new body can verify while rejecting an old caller. <strong>With:</strong> verify \(\{\mathrm{Pre}_{\mathrm{old}}\}\;\mathsf{call\ new}\;\{\mathrm{Post}_{\mathrm{old}}\}\) separately from the changed body. A stronger result may pass this check; an input requirement that excludes a previously legal call does not.</p>
         <h3 id="two-flips">Worked example: what survives two calls to an unknown implementation?</h3>
         <p>Suppose a <code>Switch</code> interface declares a ghost state type <code>Q</code>, an observation <code>on(q): Bool</code> and an ownership predicate <code>state(s,q)</code> for receiver <code>s</code>. Its user-owned contract for <code>flip()</code> says what a client can observe on normal return, not how the switch stores its value:</p>
@@ -760,8 +781,12 @@ ensures  exists r :: state(s, r) &amp;&amp; on(r) = !on(q)</code></pre>
         <h2>Evaluation</h2>
         <p><mark class="discussion-label">To discuss</mark> <strong>Add — comparison.</strong> On the same upstream edit, compare repair using prior proof work against proof generation from scratch. Give both runs the same revised source, public requirements, trusted assumptions, tools and budget. To isolate contract reuse, also run repair without the prior inferred contracts. Record verified repairs, human interventions, caller proofs rechecked and cost. A weaker requirement, a new assumption or a source fix does not count as a proof repair.</p>
         <p><mark class="discussion-label">To discuss</mark> <strong>Add — library-independence check.</strong> <strong>Without:</strong> dispatch over a fixed list of implementations proves nothing about a new implementation. <strong>With:</strong> add a user-defined subtype satisfying the same abstract contract and verify an unchanged base-typed client without modifying the verifier. For language constructs that invoke this protocol, preserve call order, stopping conditions and early exits; do not assume purity or termination.</p>
-        <p><strong>Evidence boundary.</strong> Native runs and hand-written verification models test individual rules, not a general frontend or library independence. See the <a href="/research-iterators.html">annotated Iterator and ArrayIterator</a>, the <a href="/research-classified-cursor.html">classified cursor translation</a> and <a href="/research-stdlib.html">other library examples and trial evidence</a>.</p>
+        <p><strong>Evidence boundary.</strong> Native runs and hand-written verification models test individual rules, not a general frontend or library independence. See the <a href="/research-iterators.html">annotated Iterator and ArrayIterator</a> and <a href="/research-stdlib.html">other library examples and trial evidence</a>.</p>
         <p><mark class="discussion-label">To discuss</mark> <strong>Unchanged-library acceptance.</strong> For a pinned build, enumerate members (including extensions), reachable bodies and primitive dependencies. Count a member as body-verified only when <a href="#extraction">erasure recovers the pinned build’s desugared executable program</a> for that member, its public contract covers the intended exception-free domain, and every safety and normal-return obligation is proved. A narrower domain is not a successful repair. Publish unresolved members and versioned assumptions separately. See <a href="/research-stdlib.html#unchanged">annotation-only examples and the alternative of specifying exceptional exits</a>.</p>
+        </section>
+        <section id="per-call-termination">
+        <h2>Follow-up: executable termination</h2>
+        <p>Outside this work, a user could request termination of a function, method or loop with <code>@Decreases</code>. A bodyless interface method can hide a recursive call back into its caller, so checking each implementation separately is not enough. See the <a href="/research-termination.html#dispatch">dispatch example and possible solutions</a> and the <a href="/research-classified-cursor.html">classified cursor experiment</a>, which distinguishes a returning poll from a terminating traversal.</p>
         </section>
       </article>
     </main>
