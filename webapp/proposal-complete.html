@@ -95,6 +95,8 @@
         <dl>
           <dt>Fixed by the interface</dt>
           <dd>A method inherits <em>each</em> contract declared by the interface methods it implements. An empty annotation list does not mean an empty contract. The agent cannot edit or replace those requirements, guarantees or shared laws.</dd>
+          <dt id="ghost-signature">One ghost signature per implementation</dt>
+          <dd>For now, reject a method that inherits incompatible ghost signatures. After substituting type arguments and associated types, compare the ordered FormalCangjie types of <a href="#ghost-outputs">ghost inputs and outputs</a> separately, before translating to Viper. Both lists must match across contracts. Binder names may differ. For example, one <code>update()</code> cannot inherit both <code>@Given[n: Int]</code> and <code>@Given[b: Bool]</code>.</dd>
           <dt>Chosen once per implementation</dt>
           <dd>The user owns the interface’s <code>@Ghost</code> declarations, including associated state types. For a fixed state type, the agent may supply an implementation-specific <code>@Predicate</code> or <code>@Pure</code> observation left abstract by the interface, unless the user already supplied it. Defining the model does not prove that a method establishes it.</dd>
           <dt>Checked before dispatch</dt>
@@ -698,7 +700,7 @@ while (remaining &gt; 0) {
               &amp;\quad\texttt{returns }(r,\bar k)\\
               &amp;\{r,\bar k:=C_m(\mathit{self},\bar a,\bar q)\}
               \end{aligned}\)</div>
-              Use the contract of \(I.m\) after applying \(\sigma_C\). Inside a base body, open calls use the base contract.
+              Use the contract of \(I.m\) after applying \(\sigma_C\). Pass ghost inputs and return witnesses by position using the <a href="#ghost-signature">shared signature</a>. Inside a base body, open calls use the base contract.
             </td></tr>
             <tr><td>Type parameter \(T&lt;:I\) with associated type \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
           </tbody>
