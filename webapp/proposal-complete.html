@@ -60,7 +60,8 @@
         </ol>
         <p id="partial-correctness">The draft already requires partial correctness: from a state satisfying the precondition, admitted operations must not raise a modeled runtime error, and every normal return must satisfy the postcondition. Termination is not required. The draft excludes exception constructs; <a href="#throwing">admitting an unreachable <code>throw</code></a> extends the subset, not the guarantee.</p>
         <p id="runtime-assumptions"><span class="discussion-label">Discussed</span> <strong>Runtime assumptions.</strong> Assume allocation succeeds; exclude fatal runtime failures from the model.</p>
-        <p id="per-call-termination"><span class="discussion-label">Discussed</span> <strong>Extend <code>@Decreases</code> to executable methods and loops.</strong> Without a termination requirement, a postcondition says nothing about whether a call returns. A user’s bare <code>@Decreases</code> on a method requires the call to return from every permitted entry state. Try Viper’s bare <code>decreases</code> first. If that does not prove termination, the agent may supply a measure, e.g. <code>@Decreases[n]</code> on a recursive method or <code>@Decreases[i]</code> on a loop; these translate to <code>decreases n</code> and <code>decreases i</code>. Viper must check the measure. The agent cannot remove the requirement or replace it with an assumption. Implementations inherit the interface’s promise, not its choice of measure. Check reachable loops and calls, including recursion through dispatch. One call returning does not guarantee eventual exhaustion.</p>
+        <p id="per-call-termination"><span class="discussion-label">Discussed</span> <strong>Extend <code>@Decreases</code> to executable functions, methods and loops.</strong> A postcondition alone does not require a call to return. A user’s <code>@Decreases</code> on a function or method requires it to return from every permitted entry state. Implementations inherit the interface’s promise, not its choice of measure. One call returning does not guarantee eventual exhaustion.</p>
+        <p>A <a href="https://viper.ethz.ch/tutorial/termination-statement.html#term_loops">loop measure</a> rules out infinitely many iterations. By itself it does not prove that a call or nested loop within one iteration terminates. The agent may supply checked measures, such as <code>@Decreases[n]</code> for recursion or <code>@Decreases[i]</code> for a countdown loop. It cannot remove a termination requirement or replace it with an assumption.</p>
         <p><span class="discussion-label">Discussed</span> The long-term target is the standard-library data structures <strong>as shipped</strong>: add specifications and proof annotations, not replacement implementations. Preserve each executable declaration, branch, callback and intrinsic call. A separately reviewed bug fix changes the source baseline; restricting the input to hide the bug does not. Specifying an API, proving its Cangjie wrappers, and trusting its runtime primitives are three different results.</p>
         </section>
         <section id="subset">
@@ -372,7 +373,7 @@ func clientB(x: X) {
             <tr><td><code>@Decreases</code> with measure \(\bar d\)</td><td>\(\texttt{decreases }\llbracket\bar d\rrbracket\)</td></tr>
           </tbody>
         </table>
-        <p>The <code>@Decreases</code> rules also apply to loops. A <a href="#per-call-termination">termination requirement</a> covers reachable loops, calls and recursive cycles, including dispatch. Otherwise check partial correctness.</p>
+        <p>Place a loop’s <code>decreases</code> clause alongside its invariants. Check the decrease when another iteration starts. A <a href="#per-call-termination">function or method termination requirement</a> also covers reachable calls, nested loops and recursive cycles, including dispatch. Otherwise check partial correctness and any explicit loop measures.</p>
         <h3 id="heap"><span class="discussion-label">Discussed</span> Values and storage</h3>
         <p>For a reference \(x:C\), let \(F\) name the Viper field for the resolved declaration \(C.f\) with a fixed field type. <a href="#generics">Generic field representation</a> remains open. A path \(p\) selects components inside a struct or tuple, stopping at references. The empty path \(\epsilon\) selects the whole value: \(v.\epsilon=v\).</p>
         <table class="translation-table">
@@ -554,7 +555,7 @@ method client(x: Ref)
           </tbody>
         </table>
         <p><code>-7 / 3 = -2</code> and <code>-7 % 3 = -1</code>, but <code>div(-7, 3) = -3</code> and <code>mod(-7, 3) = 2</code>. In a specification, <code>Int64.Min / -1</code> equals \(2^{63}\).</p>
-        <h3 id="call-order"><mark class="discussion-label">To discuss</mark> Control flow and calls</h3>
+        <h3 id="call-order"><span class="discussion-label">Discussed</span> Control flow and calls</h3>
         <p>An instance method takes its receiver first. All normal returns jump to <code>exit</code>.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
