@@ -103,7 +103,7 @@
         <h3 id="proof-edits"><span class="discussion-label">Discussed</span> Pure functions, lemmas and general ghost code</h3>
         <dl>
           <dt><code>@Pure</code> — a verification-only function</dt>
-          <dd>Its body is a specification expression, erased with the declaration. Executable code cannot call it. Its only integer type is unbounded <a href="#machine-arithmetic"><code>Int</code></a>, including parameters and results. Reading a machine integer in a specification lifts its value to <code>Int</code> without changing it. Prove termination on the declared domain and absence of side effects. Field reads require read permission. Neither evaluation nor the postcondition can grant, consume or transfer ownership.</dd>
+          <dd>Its body is a specification expression, erased with the declaration. Executable code cannot call it. In a <code>@Pure</code> signature, contract and body, <a href="#machine-arithmetic">all integer types denote the same mathematical integers</a>. For example, <code>UInt32</code> neither restricts an input nor bounds a result. State any required range in the contract. Prove termination on the declared domain and absence of side effects. Field reads require read permission. Neither evaluation nor the postcondition can grant, consume or transfer ownership.</dd>
           <dt><code>@Lemma</code> — an erased proof procedure</dt>
           <dd>Call it as a statement in <code>@Proof(...)</code>, never as an assertion term. Prove the precondition at each call and the postcondition from the body. A lemma may repackage owned resources and update its own <a href="#ghost-writes">proof locals</a>, but cannot mint permissions or write to the heap. Require a checked <code>@Decreases</code> condition, including a well-founded decrease around every recursive cycle.</dd>
           <dt id="ghost-declarations"><code>@Ghost</code> — erased declarations</dt>
@@ -342,14 +342,14 @@ func clientB(x: X) {
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>Class or closure reference, including an upcast</td><td>\(v\mathbin{\texttt{!=}}\texttt{null}\)</td></tr>
-            <tr><td>Machine integer \(T\)</td><td><a href="#machine-arithmetic">\(\mathsf{fits}_T(v)\)</a></td></tr>
-            <tr><td>Boolean or mathematical integer</td><td>\(\texttt{true}\)</td></tr>
+            <tr><td>Machine integer \(T\) outside <code>@Pure</code>, including machine-typed binders</td><td><a href="#machine-arithmetic">\(\mathsf{fits}_T(v)\)</a></td></tr>
+            <tr><td>Boolean, specification <code>Int</code> or any integer in <code>@Pure</code></td><td>\(\texttt{true}\)</td></tr>
             <tr><td>Struct or tuple with fields \(f_i:T_i\)</td><td>\(\displaystyle\bigwedge_i\mathsf{valid}_{T_i}(v.f_i)\)</td></tr>
             <tr><td>Enum</td><td>For each constructor, its tag implies validity of each of its payload fields. A payload-free case needs no check.</td></tr>
             <tr><td>Ghost sequence of \(U\)</td><td>\(\forall i:\texttt{Int}.\;0\le i\lt |v|\Rightarrow\mathsf{valid}_U(v[i])\)</td></tr>
           </tbody>
         </table>
-        <p>Recurse on components of the value, never through references. Validity grants no permissions. For abstract \(T\), keep \(\mathsf{valid}_T\) abstract and substitute the actual type’s condition at instantiation.</p>
+        <p>Recurse on components of the value, never through references. Validity grants no permissions. For abstract \(T\), keep \(\mathsf{valid}_T\) abstract and substitute the actual type’s condition at instantiation. In <code>@Pure</code>, use \(\texttt{true}\) for integer components, including those introduced by substitution. This does not change the declared type or validity of a field read from the executable heap.</p>
         <table class="translation-table">
           <caption>Generated obligations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -511,7 +511,7 @@ method client(x: Ref)
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
             <tr><td>\(T\)</td><td>\(\texttt{Int}\)</td></tr>
-            <tr><td>Specification <code>Int</code></td><td>Unbounded <code>Int</code>, no range condition.</td></tr>
+            <tr><td>Any integer type in <code>@Pure</code>, including generic instantiations</td><td>Unbounded <code>Int</code>. Width and signedness do not distinguish <code>@Pure</code> overloads or generate range conditions.</td></tr>
           </tbody>
         </table>
         <p>\(\mathsf{put}_T(v,z)\) is a statement macro, not a Viper call. Expand each occurrence using the operation’s resolved overflow policy. For \(b\ne0\), \(\mathsf{quot}(a,b)\) abbreviates an expression that rounds toward zero. Here \(\backslash\) is Viper integer division and \(|a|\) abbreviates \(a\lt0\;?\;-a:a\).</p>
@@ -546,7 +546,7 @@ method client(x: Ref)
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
           <tbody>
-            <tr><td>Machine integer read as <code>Int</code></td><td>Identity on the translated value.</td></tr>
+            <tr><td>Read a machine integer in a specification</td><td>Use the stored mathematical value unchanged.</td></tr>
             <tr><td>\(a+b,\;a-b,\;a\times b,\;-a\)</td><td>\(x+y,\;x-y,\;x\times y,\;-x\) over \(\mathbb Z\).</td></tr>
             <tr><td><code>a / b</code></td><td>\(\mathsf{quot}(x,y)\)</td></tr>
             <tr><td><code>a % b</code></td><td>\(x-y\cdot\mathsf{quot}(x,y)\)</td></tr>
@@ -610,7 +610,7 @@ method client(x: Ref)
               &amp;\texttt{function }f(\bar a:\llbracket\bar T\rrbracket):\llbracket R\rrbracket\\
               &amp;\{\llbracket e\rrbracket\}
               \end{aligned}\)</div>
-              Translate \(e\) using <a href="#machine-arithmetic">specification arithmetic</a>. Mandatory <code>decreases</code>. Read permissions belong in the precondition; no ownership transfer.
+              Use <a href="#machine-arithmetic">specification arithmetic</a> throughout. A result used where a machine value is required must satisfy the destination’s range; its <code>@Pure</code> type spelling is not evidence. Mandatory <code>decreases</code>. Read permissions belong in the precondition; no ownership transfer.
             </td></tr>
             <tr><td><code>@Lemma</code> procedure</td><td>Method with mandatory <code>decreases</code>. Only its own mutable proof locals may be assigned.</td></tr>
             <tr><td><code>@Ghost</code> enum or field</td><td>Use the ordinary declaration rule on the modeled owner, including field permissions.</td></tr>

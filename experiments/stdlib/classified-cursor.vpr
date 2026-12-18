@@ -205,8 +205,8 @@ method forwardClient(x: Ref, q: State) returns (s: State)
 }
 
 // CJ:80-83 `private var seed: UInt32` and `@Ghost type Q = UInt32`:
-// represent both with Viper Int; isU32 is the source type's range, not a
-// user precondition. A UInt32 parameter or stored seed must be in that range.
+// Viper Int represents both. Machine values such as the stored seed are
+// bounded; a @Pure parameter spelled Q does not imply a range.
 field seed: Int
 function isU32(n: Int): Bool
   decreases
@@ -218,9 +218,9 @@ predicate randomCursor(x: Ref, q: Int) {
   acc(x.seed) && x.seed == q && isU32(q)
 }
 
-// CJ:88-90 `UInt32((1664525 * Int(s) + 1013904223) % 4294967296)`:
-// Int(s) is already the mathematical value q. Keep the arithmetic and modulus;
-// the cast back to UInt32 requires the proved isU32(result), not a new axiom.
+// CJ:88-89 `advance(s: Q): UInt32`: both types denote mathematical integers.
+// The explicit postcondition gives isU32(result). Euclidean mod translates
+// to Viper %, so the bound holds even for negative inputs.
 function advance(q: Int): Int
   ensures isU32(result)
   decreases

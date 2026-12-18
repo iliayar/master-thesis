@@ -1,4 +1,4 @@
-// Proposed FormalCangjie. @Ghost declarations are erased; Int is mathematical.
+// Proposed FormalCangjie. @Ghost declarations are erased; @Pure arithmetic is mathematical.
 // Relevant SDK declarations with proposed annotations. iterator() below is
 // inherited by both classes, not an additional ClassifiedCursor requirement.
 public interface Iterable<E> {
@@ -85,9 +85,9 @@ public class RandomNumbers <: Iterator<UInt32> & ClassifiedCursor<UInt32> {
 
     @Pure static func extent(s: Q): Extent { Infinite }
 
-    @Pure static func advance(s: Q): UInt32 {
-        UInt32((1664525 * Int(s) + 1013904223) % 4294967296)
-    }
+    @Pure @Ensures[0 <= result && result < 4294967296]
+    static func advance(s: Q): UInt32 { mod(1664525 * s + 1013904223, 4294967296) }
+
     @Pure static func step(s: Q, r: Option<UInt32>, p: Q): Bool {
         p == advance(s) && r == Some(p)
     }
