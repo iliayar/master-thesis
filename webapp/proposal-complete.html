@@ -119,7 +119,7 @@
         </section>
         <section id="language-trial">
         <h2>FormalCangjie</h2>
-        <p>Keep <code>@Requires</code>, <code>@Ensures</code>, <code>@Assert</code>, <code>old</code>, <code>result</code> and explicit <code>acc</code> permissions. Assertion arithmetic is mathematical. Constructors establish the opaque class invariant; public instance methods open it on entry and restore it on return.</p>
+        <p>Keep <code>@Requires</code>, <code>@Ensures</code>, <code>@Assert</code>, <code>old</code>, <code>result</code> and explicit <code>acc</code> permissions. Assertion arithmetic is mathematical. The frontend expands <a href="#class-invariants">class invariants</a> into ordinary predicates, contracts and proof statements.</p>
         <p id="loop-invariants"><span class="discussion-label">Discussed</span> <strong>Change — <a href="https://viper.ethz.ch/tutorial/statements-control.html">Viper loop invariants</a>.</strong> A leading <code>@Invariant(I)</code> annotates the <a href="#call-order">normalized loop head</a>. Prove \(I\) initially, even for zero iterations, and on every edge back to the head. The body starts with \(I\) and the guard; a failed test gives \(I\) and the negated guard. A <code>break</code> carries its own state to the exit without re-establishing \(I\). Use <code>@Assert</code> for a fact needed only on <a href="/research-loop-entry.html">body entry</a>.</p>
         <p>Permission to write <code>c.n</code> does not specify what to write. A postcondition such as <code>acc(c.n) &amp;&amp; c.n = old(c.n) + 1</code> both returns the permission and rules out a no-op.</p>
         <p>A <code>@Predicate</code> body may refer to itself. Use <code>fold</code> and <code>unfold</code> as proof statements. In an assertion or <code>@Pure</code> body, <a href="https://viper.ethz.ch/tutorial/predicates.html"><code>unfolding state() in this.value</code></a> temporarily opens <code>state()</code> just for that read. Both forms of unfolding require permission to the predicate and access to its definition. Neither lets a client inspect an opaque invariant.</p>
@@ -325,6 +325,17 @@ func clientB(x: X) {
         <p>Resolve each struct construction to its ordinary, primary or <a href="https://docs.cangjie-lang.cn/en/docs/1.0.0/user_manual/source_en/struct/define_struct.html">compiler-generated constructor</a>. Make field initializers, parameter-to-field assignments and delegated calls explicit in execution order, exactly once.</p>
         <p><strong>Attach each annotation to its target.</strong> Carry it to the corresponding declaration, loop, call, type occurrence or return point. Reject an unbound, ambiguous or lost annotation. Resolve each closure contract path against the typed declaration. Reject unknown roots, invalid steps, out-of-range indices, paths ending at non-function types and duplicate entries for one occurrence.</p>
         <p><strong>Example:</strong> In <a href="#closure-conversion"><code>twice</code></a>, both calls in <code>f(f(x))</code> resolve to the same callable. Evidence for the inner call belongs to <code>f.call(x)</code>, not the outer invocation. A declaration ID alone cannot distinguish them.</p>
+        <h3 id="class-invariants"><span class="discussion-label">Discussed</span> Class invariants as default contracts</h3>
+        <p>On a class, <code>@Invariant[P]</code> generates an opaque <code>@Predicate func inv() { P }</code>. Clients can pass <code>inv()</code> but cannot unfold it. The assertion cannot mention public fields of the receiver. The generated predicate, contracts and proof steps are user-owned. The loop annotation <a href="#loop-invariants"><code>@Invariant(P)</code></a> is unchanged.</p>
+        <table class="translation-table">
+          <thead><tr><th>Annotated Cangjie</th><th>FormalCangjie expansion</th></tr></thead>
+          <tbody>
+            <tr><td>Constructor without an explicit contract</td><td>Add <code>@Ensures[inv()]</code> and <code>@Proof(fold inv())</code> on every normal return, including fallthrough.</td></tr>
+            <tr><td>Public instance method without an explicit or inherited contract</td><td>Add <code>@Requires[inv()]</code> and <code>@Proof(unfold inv())</code> on entry. Add the same postcondition and exit proof as for a constructor.</td></tr>
+            <tr><td>Constructor or method with an explicit or inherited contract; private helper or static method</td><td>No implicit contract or proof steps.</td></tr>
+          </tbody>
+        </table>
+        <p>An explicit <code>@Requires</code> or <code>@Ensures</code> replaces the whole default, not just one clause. For example, if <code>state(q)</code> already owns <code>inv()</code>, a constructor promising <code>state(q)</code> returns that permission once. An override can use it through the inherited state predicate without strengthening the interface precondition.</p>
         <h3 id="extraction">What erasure must recover</h3>
         <p>For annotated source \(P\), let \(T(P)\) be its FormalCangjie translation and \(D(P)\) the desugared executable Cangjie program for the same build, independent of verification annotations. Let \(E\) remove specifications, ghost declarations and proof steps while retaining executable code.</p>
         <p><strong>Extraction invariant: \(E(T(P)) = D(P)\).</strong> Equality is between typed programs, not source text. In <code>twice</code>, erasure removes the <code>Repeated</code> contract from the callback but keeps the executable closure representation, captures and calls. It need not reconstruct the lambda syntax. The design requires that we could extract valid Cangjie, not that we implement a source generator.</p>
@@ -690,7 +701,6 @@ while (remaining &gt; 0) {
               Use the contract of \(I.m\) after applying \(\sigma_C\). Inside a base body, open calls use the base contract.
             </td></tr>
             <tr><td>Type parameter \(T&lt;:I\) with associated type \(T.Q\)</td><td>\(\texttt{domain }T\{\}\), \(\texttt{domain }T_Q\{\}\). Use only bound contracts. At \(T:=C\), substitute \(C.Q\) for \(T.Q\).</td></tr>
-            <tr><td>Opaque class invariant \(P\) of receiver \(x\)</td><td>\(\texttt{predicate }\mathsf{Inv}(x:\texttt{Ref})\{\llbracket P\rrbracket\}\). Constructors and public instance methods <code>fold Inv(x)</code> on return and <code>ensures Inv(x)</code>. Public instance methods also <code>requires Inv(x)</code> and <code>unfold Inv(x)</code> on entry. Private helpers use only explicit contracts.</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
