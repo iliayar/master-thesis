@@ -12,10 +12,10 @@
   <header class="masthead"><div><p class="eyebrow">THESIS / RESEARCH / R2.5</p><h1>What does a body-entry invariant prove?</h1><p class="subtitle">A failed guard is not a visit to the first line of the body.</p></div><a class="button button-quiet" href="/research.html">All research</a></header>
   <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a><a class="tab active" href="/research.html">Research</a></nav>
   <main id="main-content" class="research-main" tabindex="-1"><article class="research-article">
-    <header class="research-intro"><p class="eyebrow">R2.5 · Complete proposal</p><h2>The assertion belongs to a program point, not to the loop as a whole.</h2><p>The draft fixes the point: after a successful guard or range step, before the first body instruction. This note compares two proof rules and specifies the translation used by the <a href="/proposal-complete.html">completed proposal</a>.</p></header>
+    <header class="research-intro"><p class="eyebrow">R2.5 · Complete proposal</p><h2>At which point must the invariant hold?</h2><p>The draft chose the first line of the body so an invariant could rely on a successful test. The <a href="/proposal-complete.html#loop-invariants">complete proposal</a> instead uses Viper’s loop head. This lets one invariant carry facts and permissions through a failed test without a separate exit annotation.</p></header>
     <section id="alternatives"><h2>Two conventions; neither is a spelling change</h2>
-      <p><a href="https://docs.adacore.com/spark2014-docs/html/ug/en/source/assertion_pragmas.html#loop-invariants">The SPARK User’s Guide, Loop Invariants</a>, explicitly requires the invariant when the program reaches its pragma. It need not hold on an empty traversal or when leaving the loop. SPARK allows a choice of point; FormalCangjie fixes it and permits only variables declared outside the loop. The comparison is about the proof point, not a claim that SPARK has Viper’s heap model.</p>
-      <p>A conventional head invariant is established before testing the guard, preserved by an iteration and available on normal exit together with the failed guard. <a href="https://dafny.org/latest/OnlineTutorial/guide#loop-invariants">Dafny’s loop tutorial</a> uses that rule to derive an equality after a counting loop. It is often easier to use directly. Choosing it here would change the source contract: a condition true only on actual body entry could fail even before the first iteration.</p>
+      <p>The <a href="https://docs.adacore.com/spark2014-docs/html/ug/en/source/assertion_pragmas.html#loop-invariants">SPARK User’s Guide</a> requires the invariant when execution reaches its pragma. The draft fixed that point at body entry and allowed only variables declared outside the loop. This avoided having to name a current element on an empty or exhausted traversal.</p>
+      <p>Under <a href="https://viper.ethz.ch/tutorial/statements-control.html">Viper’s rule</a>, prove the invariant initially and on every back edge. Its variables must be in scope at the normalized head. For example, an iterator created before the loop is available there, but an element bound only inside the body is not.</p>
     </section>
     <section id="example"><h2>One loop separates the two rules</h2>
       <pre><code>requires x &gt;= 0
@@ -26,7 +26,21 @@ while y &gt; 0:
 assert y == 0</code></pre>
       <p>At \(x = 0\), the invariant is never reached. At \(x = 1\), it holds on entry and fails immediately after the body. Both executions meet the postcondition. Moving <code>y &gt; 0</code> unchanged to a native Viper loop head rejects the first; exporting it as an exit fact could verify the false assertion <code>y &gt; 0</code> after the second.</p>
     </section>
-    <section id="encoding"><h2>Guard the entry assertion; check the exit demand separately</h2>
+    <section id="encoding"><h2>Keep a pure, total guard inline</h2>
+      <pre><code>method countdown(x: Int) returns (y: Int)
+  requires x &gt;= 0
+  ensures y == 0
+{
+  y := x
+  while (y &gt; 0)
+    invariant y &gt;= 0
+  {
+    y := y - 1
+  }
+}</code></pre>
+      <p>The body can use <code>y &gt; 0</code> directly. On normal exit, <code>y &gt;= 0</code> and <code>!(y &gt; 0)</code> give <code>y == 0</code>, even if the body never ran.</p>
+      <h2>When the test needs statements</h2>
+      <p>Run them once before each visit to the normalized head. The agent can relate the saved Boolean to the resulting state using ordinary invariants. The same countdown with an explicitly saved test illustrates the extra proof work:</p>
       <pre><code>method countdown(x: Int) returns (y: Int)
   requires x &gt;= 0
   ensures  y == 0
@@ -41,13 +55,13 @@ assert y == 0</code></pre>
     more := y &gt; 0
   }
 }</code></pre>
-      <p><code>more</code> stores the result of the actual test; do not evaluate an effectful guard again to obtain proof evidence. The first conditional is the source assertion. The second comes from the actual continuation, not from changing the sign of the first. Its initialization uses <code>x &gt;= 0</code>. Its preservation uses the integer fact that a positive \(y\) minus one is nonnegative. Delete the input bound: \(x = -1\) now refutes the exit demand without ever reaching a body entry.</p>
+      <p>The first implication expresses the earlier body-entry condition. The second carries the exit fact. Both are ordinary head invariants, not extra clauses generated by the translator. If the test has side effects, use its saved result rather than running it again.</p>
       <p><strong>Checked example.</strong> Silicon <code>6b540aa4</code> with Z3 4.16.0 verified the method above. Removing only <code>requires x &gt;= 0</code> produced one error: the exit-side invariant <code>!more ==&gt; y == 0</code> might not hold on entry. The body-entry assertion was not the failing obligation.</p>
-      <p>In general, split obligations at the marked entry. From function entry check the prefix through either its first mark or the real exit and continuation. From an arbitrary marked entry check every subsequent edge up to its next mark or through an actual exit. The guarded native loop is a compact encoding when a sufficient exit summary is expressible. Such a summary must be established on every corresponding edge, including the zero-trip path. If there is no suitable summary, check those continuations separately. Neither translation creates a new user precondition. A <code>continue</code> goes to the test, not straight to the mark; a <code>break</code> goes to its actual continuation without retesting. An early return must satisfy the enclosing method’s postcondition. For a range, consume the element exactly once, and do not bind one on exhaustion.</p>
+      <p>A <code>continue</code> goes to the next test and must re-establish the invariant at the head. A <code>break</code> bypasses both, so the continuation must also verify from the state at each break. An early return must satisfy the method’s postcondition.</p>
     </section>
     <section id="heap"><h2>Permission to enter is not permission to leave</h2>
       <p><a href="https://viper.ethz.ch/tutorial/permissions-inhale-exhale.html">Viper’s permission-transfer rule</a> transfers the invariant’s resources into the loop and back out. <code>more ==&gt; acc(c.n)</code> can make a body write legal. Alone it promises no permission on the false branch. If the continuation reads <code>c.n</code>, preserve a sufficient fraction across the loop, frame it outside if the body does not need it, or prove an exit summary returning it. Do not copy the same permission into the body and its frame. Checking only the arithmetic projection would miss this error.</p>
-      <p><strong>Decision.</strong> Keep the first-line rule. Its useful consequence is that entry facts may rely on a successful test. Its cost is that every exit needs its own proof. Test initialization, preservation and exit separately: use an empty range, a one-step countdown, an effectful guard and a loop that fails to return a needed permission. The examples describe proof obligations, not a verified Cangjie frontend.</p>
+      <p>For example, use the unconditional invariant <code>acc(c.n)</code> if the loop needs to write the field and the caller needs it back. A fact needed only after a successful test can instead be an <code>@Assert</code> at the start of the body.</p>
     </section>
   </article></main>
   <footer class="site-footer"><span>Research notes · R2.5</span><a href="/proposal-complete.html">Read the complete proposal</a></footer>

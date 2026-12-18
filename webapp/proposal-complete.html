@@ -118,7 +118,8 @@
         </section>
         <section id="language-trial">
         <h2>FormalCangjie</h2>
-        <p>Keep <code>@Requires</code>, <code>@Ensures</code>, <code>@Assert</code>, <code>old</code>, <code>result</code> and explicit <code>acc</code> permissions. Assertion arithmetic is mathematical. A loop invariant holds on each actual entry to the body, not automatically on exit. Constructors establish the opaque class invariant; public instance methods open it on entry and restore it on return.</p>
+        <p>Keep <code>@Requires</code>, <code>@Ensures</code>, <code>@Assert</code>, <code>old</code>, <code>result</code> and explicit <code>acc</code> permissions. Assertion arithmetic is mathematical. Constructors establish the opaque class invariant; public instance methods open it on entry and restore it on return.</p>
+        <p id="loop-invariants"><span class="discussion-label">Discussed</span> <strong>Change — <a href="https://viper.ethz.ch/tutorial/statements-control.html">Viper loop invariants</a>.</strong> A leading <code>@Invariant(I)</code> annotates the <a href="#call-order">normalized loop head</a>. Prove \(I\) initially, even for zero iterations, and on every edge back to the head. The body starts with \(I\) and the guard; a failed test gives \(I\) and the negated guard. A <code>break</code> carries its own state to the exit without re-establishing \(I\). Use <code>@Assert</code> for a fact needed only on <a href="/research-loop-entry.html">body entry</a>.</p>
         <p>Permission to write <code>c.n</code> does not specify what to write. A postcondition such as <code>acc(c.n) &amp;&amp; c.n = old(c.n) + 1</code> both returns the permission and rules out a no-op.</p>
         <p>A <code>@Predicate</code> body may refer to itself. Folding and unfolding preserve the permissions it describes.</p>
             <p><span class="discussion-label">Discussed</span> <strong>Erased parameters and local witnesses.</strong> Without a local witness, <code>old(x)</code> names method entry, not the start of a later phase. <strong>With:</strong> bind an erased local <code>k = x</code> at that point and use <code>k</code> in subsequent assertions.</p>
@@ -568,7 +569,7 @@ method client(x: Ref)
             </td></tr>
           </tbody>
         </table>
-        <p>In \(\mathsf{while}(c,b,I,s)\), block \(c\) computes the Boolean guard \(b\), \(I\) is the body-entry invariant over outer variables, and \(s\) is the body. \(V\) is the conjunction of the <a href="#type-validity">generated type invariants</a> for locals assigned in \(c\) or \(s\). Labels <code>test</code> and <code>after</code> are fresh for each loop.</p>
+        <p>In \(\mathsf{while}(c,b,I,s)\), \(s\) is the body and \(I\) the invariants over variables in scope at the head. For a pure, total guard \(b\), leave \(c\) empty. Otherwise \(c\) evaluates the guard once per test into a fresh Boolean \(b\) before reaching the head. An invariant in FormalCangjie can refer to this saved result. \(V\) contains the <a href="#type-validity">generated type invariants</a>. Labels <code>test</code> and <code>after</code> are fresh for each loop.</p>
         <table class="translation-table">
           <caption>Executable code</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -581,9 +582,9 @@ method client(x: Ref)
             <tr><td>\(\texttt{if }b\{s\}\;\texttt{else }\{u\}\)</td><td>\(\texttt{if }(b)\{\llbracket s\rrbracket\}\;\texttt{else }\{\llbracket u\rrbracket\}\)</td></tr>
             <tr><td>\(\mathsf{while}(c,b,I,s)\)</td><td>
               \(\begin{aligned}
-              &amp;\llbracket c\rrbracket;\;\texttt{while }(b)\\
+              &amp;\llbracket c\rrbracket;\;\texttt{while }(\llbracket b\rrbracket)\\
               &amp;\quad\texttt{invariant }V\\
-              &amp;\quad\texttt{invariant }b\Rightarrow\llbracket I\rrbracket\\
+              &amp;\quad\texttt{invariant }\llbracket I\rrbracket\\
               &amp;\{\llbracket s\rrbracket;\;\texttt{label test};\;\llbracket c\rrbracket\}\\
               &amp;\texttt{label after}
               \end{aligned}\)
