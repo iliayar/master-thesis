@@ -122,7 +122,7 @@
         <p>Keep <code>@Requires</code>, <code>@Ensures</code>, <code>@Assert</code>, <code>old</code>, <code>result</code> and explicit <code>acc</code> permissions. Assertion arithmetic is mathematical. Constructors establish the opaque class invariant; public instance methods open it on entry and restore it on return.</p>
         <p id="loop-invariants"><span class="discussion-label">Discussed</span> <strong>Change — <a href="https://viper.ethz.ch/tutorial/statements-control.html">Viper loop invariants</a>.</strong> A leading <code>@Invariant(I)</code> annotates the <a href="#call-order">normalized loop head</a>. Prove \(I\) initially, even for zero iterations, and on every edge back to the head. The body starts with \(I\) and the guard; a failed test gives \(I\) and the negated guard. A <code>break</code> carries its own state to the exit without re-establishing \(I\). Use <code>@Assert</code> for a fact needed only on <a href="/research-loop-entry.html">body entry</a>.</p>
         <p>Permission to write <code>c.n</code> does not specify what to write. A postcondition such as <code>acc(c.n) &amp;&amp; c.n = old(c.n) + 1</code> both returns the permission and rules out a no-op.</p>
-        <p>A <code>@Predicate</code> body may refer to itself. Folding and unfolding preserve the permissions it describes.</p>
+        <p>A <code>@Predicate</code> body may refer to itself. Use <code>fold</code> and <code>unfold</code> as proof statements. In an assertion or <code>@Pure</code> body, <a href="https://viper.ethz.ch/tutorial/predicates.html"><code>unfolding state() in this.value</code></a> temporarily opens <code>state()</code> just for that read. Both forms of unfolding require permission to the predicate and access to its definition. Neither lets a client inspect an opaque invariant.</p>
             <p><span class="discussion-label">Discussed</span> <strong>Erased parameters and local witnesses.</strong> Without a local witness, <code>old(x)</code> names method entry, not the start of a later phase. <strong>With:</strong> bind an erased local <code>k = x</code> at that point and use <code>k</code> in subsequent assertions.</p>
         <h3 id="ghost-fields"><span class="discussion-label">Discussed</span> Add — ghost fields on an existing type</h3>
         <p><code>@Ghost var</code> declares an erased instance field, either on the source type or inside its external model. The same owner and type parameters are in scope in both places. The declaration neither changes the runtime layout nor grants permission.</p>
@@ -617,6 +617,8 @@ method client(x: Ref)
             <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method with ghost writes only and mandatory <a href="#per-call-termination"><code>decreases</code></a>. Check termination of the entire body, including calls and nested loops. No agent calls.</td></tr>
           </tbody>
         </table>
+        <p id="proof-quantifiers"><span class="discussion-label">Discussed</span> <strong><a href="https://viper.ethz.ch/tutorial/quantifiers.html">Quantifiers.</a></strong> First lower <a href="#ghost-outputs">leading existential method postconditions</a> to ghost outputs. Remaining quantifiers follow Viper’s rules, including triggers. A <code>forall</code> may carry <a href="https://viper.ethz.ch/tutorial/quantified-permissions-injectivity.html">quantified permissions</a>: for a field permission, prove that distinct indices with positive shares select distinct receivers. An <code>exists</code> must have a pure Boolean body and cannot claim resources.</p>
+        <p>Use the <a href="#type-validity">validity guard</a> below only when it selects exactly the values of the source type. Non-nullness alone does not distinguish classes erased to <code>Ref</code>. Without an exact domain, leave the quantifier unverified. This also applies to nested types and generic instantiations.</p>
         <table class="translation-table">
           <caption>Assertions and annotation language</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
@@ -626,14 +628,15 @@ method client(x: Ref)
             <tr><td>Logical \(e_1=e_2\)</td><td>\(\llbracket e_1\rrbracket\mathbin{\texttt{==}}\llbracket e_2\rrbracket\)</td></tr>
             <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Call the selected operator’s checked pure specification. Prove its precondition; reject if no specification exists.</td></tr>
             <tr><td>\(\forall x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\Rightarrow\llbracket P\rrbracket\)</td></tr>
-            <tr><td>\(\exists x:T.\,P\)</td><td>\(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\ast\llbracket P\rrbracket\)</td></tr>
+            <tr><td>\(\exists x:T.\,e\) with pure \(e\)</td><td>\(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\land\llbracket e\rrbracket\)</td></tr>
             <tr><td>\(p(\bar a)\) for a predicate \(p\)</td><td>\(p(\bar a)\), without unfolding.</td></tr>
+            <tr><td>\(\texttt{unfolding }p(\bar a)\texttt{ in }e\) with pure \(e\)</td><td>\(\texttt{unfolding }p(\bar a)\texttt{ in }\llbracket e\rrbracket\). The predicate stays folded outside \(e\).</td></tr>
             <tr><td><code>@Proof(s)</code></td><td>\(\llbracket s\rrbracket\). Preserve <code>fold</code>, <code>unfold</code>, <code>package</code>, <code>apply</code> and <code>--*</code> with translated operands. Branches require pure guards. No <code>inhale</code> or <code>assume</code> in proof blocks.</td></tr>
             <tr><td>Lemma call \(L(\bar a)\) in <code>@Proof</code></td><td>\(L(\bar a)\)</td></tr>
           </tbody>
         </table>
         <h4 id="ghost-outputs">Ghost inputs and outputs</h4>
-        <p>For \(f(a:A):R\), let \(q:D\) be a ghost input and \(k:K\) a leading existential in the postcondition. Append one parameter or output per binder in declaration order. Do not lift an existential through a guard or a universal quantifier.</p>
+        <p>For a method \(f(a:A):R\), let \(q:D\) be a ghost input and \(k:K\) a leading existential in the postcondition. Append one parameter or output per binder in declaration order. The remaining postcondition may claim resources, as in <a href="#two-flips"><code>state(s, r)</code></a>: the witness is now a method output, not a Viper <code>exists</code>. Do not lift an existential through a guard or a universal quantifier.</p>
         <table class="translation-table">
           <caption>Declarations</caption>
           <thead><tr><th>FormalCangjie</th><th>Viper</th></tr></thead>
