@@ -107,7 +107,7 @@
           <dt><code>@Lemma</code> — an erased proof procedure</dt>
           <dd>Call it as a statement in <code>@Proof(...)</code>, never as an assertion term. Prove the precondition at each call and the postcondition from the body. A lemma may repackage owned resources but cannot mint permissions or write mutable state. Require a checked <code>@Decreases</code> condition, including a well-founded decrease around every recursive cycle.</dd>
           <dt id="ghost-declarations"><code>@Ghost</code> — general, user-owned erased code and model types</dt>
-          <dd>All <code>@Ghost</code> declarations and calls are user-owned. The agent may not introduce, edit, move or remove them. Ghost code may maintain mutable ghost state, but cannot change executable memory or use divergence to discard a reachable executable continuation. A ghost annotation is not an axiom.</dd>
+          <dd>All <code>@Ghost</code> declarations and calls are user-owned. The agent may not introduce, edit, move or remove them. Ghost code may maintain mutable ghost state but cannot change executable memory. Every <code>@Ghost</code> procedure must provably terminate on every input satisfying its precondition, even if the caller uses no postcondition. A ghost annotation is not an axiom.</dd>
         </dl>
         <p>FormalCangjie forbids mutable ghost assignments and calls to <code>@Ghost</code> procedures in <code>@Pure</code>, <code>@Lemma</code> and <code>@Proof</code> for all authors. The restriction applies through aliases, helpers and dispatch, even if a particular <code>@Ghost</code> procedure writes nothing.</p>
         <p>The agent may define and use checked <code>@Pure</code> proof helpers and <code>@Lemma</code>s in proof-owned code. Every such definition needs a body; check termination, effects, permissions and postconditions transitively before crediting a caller. New helpers cannot change executable resolution or weaken a user contract. A failed check is a failed proof; a bodyless declaration is not evidence outside the explicit <a href="#trust">trust boundary</a>.</p>
@@ -614,7 +614,7 @@ method client(x: Ref)
             </td></tr>
             <tr><td><code>@Lemma</code> procedure</td><td>Method with mandatory <code>decreases</code> and a checked proof body without state writes.</td></tr>
             <tr><td><code>@Ghost</code> enum, local or field</td><td>Use the ordinary declaration rule on the modeled owner, including field permissions.</td></tr>
-            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method with ghost writes only. Prove termination before using its postcondition on an executable path. No agent calls.</td></tr>
+            <tr><td>User <code>@Ghost</code> procedure</td><td>Checked method with ghost writes only and mandatory <a href="#per-call-termination"><code>decreases</code></a>. Check termination of the entire body, including calls and nested loops. No agent calls.</td></tr>
           </tbody>
         </table>
         <table class="translation-table">
