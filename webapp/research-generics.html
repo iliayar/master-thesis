@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Generic libraries without clients · FormalCangjie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/katex.min.js" defer></script>
+  <script src="/katex-auto-render.min.js" defer></script>
+  <script src="/math.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to findings</a>
+  <header class="masthead">
+    <div><p class="eyebrow">FormalCangjie / Generic code</p><h1>Generic libraries without clients</h1></div>
+    <a class="button button-quiet" href="/proposal-complete.html#generics">Proposal: generic code</a>
+  </header>
+  <nav class="tabs research-nav" aria-label="Workspace"><a class="tab" href="/">Workspace</a> <a class="tab" href="/research.html">Research</a></nav>
+  <main id="main-content" class="research-main" tabindex="-1">
+    <article class="research-article">
+      <header class="research-intro">
+        <h2>Can we prove a generic body before any type arguments are known?</h2>
+        <p>Yes for the examples below. Pass type arguments as ordinary Viper values and use one Viper field per source field. The library proof needs neither a client nor a list of implementations. The remaining question is how to justify importing that proof for a new type, especially when an interface predicate hides heap permissions.</p>
+        <nav aria-label="Contents"><a href="#choice">Alternatives</a> · <a href="#storage">Aliasing</a> · <a href="#bounds">Bounds</a> · <a href="#import">Import rule</a> · <a href="#results">Checks</a> · <a href="#source">FormalCangjie</a> · <a href="#proof">Viper</a></nav>
+      </header>
+      <section id="choice">
+        <h2>Which proof survives a new client?</h2>
+        <p><a href="https://viper.ethz.ch/tutorial/print.html#domains">Viper</a> has parameterized domains and ADTs, but no type parameters on ordinary methods. A declaration <code>domain T {}</code> introduces a fixed sort. It does not let a caller pass an <code>Int</code> to a method taking <code>T</code>.</p>
+        <dl>
+          <dt>Generate a body for each concrete instantiation</dt>
+          <dd>Simple, with native Viper types. An unused declaration generates no proof. A later client requires another body check.</dd>
+          <dt>Generate one fresh sort per type parameter</dt>
+          <dd>Useful for isolated proofs such as the <a href="/research-raw-array.html#proof">RawArray client</a>. But <code>T</code> and <code>U</code> may both become <code>Bool</code>. Giving them different Viper fields makes two accesses to the same location look independent. Splitting on equality must also cover <code>T = Option&lt;U&gt;</code> and associated types.</dd>
+          <dt>Use a common value type at generic boundaries</dt>
+          <dd>Keep concrete locals in their normal Viper types. Pass a descriptor <code>t: Ty</code> for <code>T</code>, represent an unknown <code>x: T</code> by <code>x: Val</code> with <code>valid(t,x)</code>, and prove every conversion. The price is extra terms and validity obligations. No source-level boxing or new user annotation.</dd>
+        </dl>
+        <p><a href="https://leino.science/papers/krml199.pdf">Leino and Rümmer, §3</a> compare guarded formulas with an encoding that relies on solver matching. Use explicit guards here: the meaning of a contract must not depend on which instantiations a solver happens to try. <a href="https://github.com/dafny-lang/dafny/blob/master/Source/DafnyCore/DafnyPrelude.bpl#L184-L215">Dafny’s prelude</a> separates boxes, type descriptors and membership. <a href="https://pm.inf.ethz.ch/publications/Wolf2024.pdf#page=32">Gobra, Fig. 2.13</a> pairs a dynamic type with a boxed interface value. Neither comparison supplies a rule for transferring Viper permissions between our units.</p>
+      </section>
+      <section id="storage">
+        <h2>One field, even when the type arguments coincide</h2>
+        <pre><code>let a = Box&lt;Int32&gt;(0)
+readBoth&lt;Int32, Int32&gt;(a, a)</code></pre>
+        <p>Both arguments require half of <code>a.value</code>. Together they give the callee full write permission. Returning both halves does <em>not</em> imply that the value stayed zero. The <a href="#cj-17">postcondition</a> must say so if the caller relies on it.</p>
+        <p>Use one field <code>boxValue: Slot</code>, where <code>Slot = Entry(Ty, Val)</code>. Every access, including a concrete one, names the same receiver and field. A typed share is:</p>
+        <p>\[\mathsf{acc}(a.F,q) * a.F.\mathit{tag}=t * \mathsf{valid}(t,a.F.\mathit{payload})\]</p>
+        <p>The permission covers the whole slot. Initialization sets the tag. A write proves the old tag matches, requires full permission, checks the new payload and preserves the tag. If \(a=b\), both shares read the same tag, hence \(t=u\). Equal tags do not imply equal receivers.</p>
+        <p><strong>Why store the tag?</strong> Zero fits both <code>Int32</code> and <code>Int64</code>. A payload check alone would let a proof use <code>replace&lt;Int64&gt;</code> to write \(2^{31}\) into that <code>Int32</code> box. The translator fixes the descriptor from the resolved type, not from an agent-supplied witness. The tag is proof data, not a runtime test. For a generic sequence field, keep one owner tag and one <code>Seq[Val]</code>; an empty sequence cannot identify its element type either.</p>
+      </section>
+      <section id="bounds">
+        <h2>What does a bound supply?</h2>
+        <p>In <a href="#cj-35"><code>twice&lt;C&gt;</code></a>, <code>Object</code> fixes the receiver representation to <code>Ref</code>. The <code>Switch</code> bound supplies a state type <code>stateType(t)</code>, an observation <code>on(t,q)</code>, a resource <code>state(t,s,q)</code> and the contract of <code>flip</code>. All use the same descriptor. The first call returns a witness and the permission at that witness. The second consumes them. We can prove the observation is restored, not that the witness is unchanged.</p>
+        <p>For a concrete bit switch, the state type is <code>Bool</code>, <code>on</code> reads the Boolean witness, and <code>state</code> owns the bit and relates it to that witness. Prove the body against the imported bound with these definitions. Boxing the reference preserves its identity but gives no permission to the bit.</p>
+        <p><strong>Limit.</strong> A bound on a type parameter is not a dynamic type test. If <code>C</code> itself is an interface, two values of that type may have different implementations. One <code>stateType(C)</code> cannot select both private models. A candidate is to package each receiver with its implementation descriptor and index its witnesses by that descriptor. Copies and upcasts must preserve the same resource. This case and mutable value receivers are not checked below.</p>
+      </section>
+      <section id="import">
+        <h2>What must a later import justify?</h2>
+        <p>The library uses abstract <code>Ty</code>, <code>Val</code> and <code>valid</code> with no user axioms. The client gives concrete definitions. A successful client check alone cannot justify importing bodyless methods: it already assumes their contracts.</p>
+        <ol>
+          <li><strong>Values.</strong> For each type \(T\), encode every legal value and prove \(\mathsf{decode}_T(\mathsf{encode}_T(x))=x\). Conversely, every valid box must decode to a legal value and re-encode to that box. Require the converse only on valid boxes. Otherwise a Boolean decoder would have to represent every integer box too. Use constructors and checked selectors where possible.</li>
+          <li><strong>Quantifiers.</strong> Translate \(\forall x:T.\ P\) to \(\forall v:\mathit{Val}.\ \mathsf{valid}(t,v)\Rightarrow P'\), and use conjunction for an existential. This requires exact membership. Non-nullness suffices for copying a known class reference, not for quantification over that class. Executable integer storage keeps its width; <a href="/proposal-complete.html#machine-arithmetic">pure arithmetic</a> ranges over mathematical integers. Do not use the latter to justify a machine write.</li>
+          <li><strong>Resources.</strong> Substitution must preserve locations, shares, framing and the meaning of every bound operation. The same source predicate reached directly or through a bound must not turn into two separately obtainable resources. Check the concrete implementation without assuming its own conformance.</li>
+          <li><strong>Reuse.</strong> Import only the contract proved under those hypotheses. Record the bound contracts and representation rules it depends on. A new conforming implementation owes its own proof, not another proof of the generic body. If the translation cannot justify the substitution, report the instantiation as unverified.</li>
+        </ol>
+        <p>The open proof is that every admitted client interpretation preserves the library’s verification conditions, including resource assertions. For example, the library’s abstract predicate is opaque, while a client can unfold its concrete definition. The experiment checks one interpretation, not a theorem about all substitutions.</p>
+      </section>
+      <section id="results">
+        <h2>What Silicon checks</h2>
+        <p>Run <code>python3 experiments/generics/replay.py</code> with <code>VIPER_JAR</code> set to the ViperServer jar and Java and Z3 on <code>PATH</code>. The script first verifies the <a href="#proof">library</a> alone. It then copies the layout and method signatures, not the library bodies, into <code>clients.vpr</code>. The concrete types in that file restrict only this second run.</p>
+        <ul>
+          <li>Library: constructor, replacement, two reads and two calls through a bound. Removing the write, writing with only one guaranteed half, or reusing the consumed witness must fail.</li>
+          <li>Clients: distinct integer and Boolean boxes, two aliases of one box, a nested option and a stored switch reference. The second call to <code>replace</code> needs both halves back. Dropping the unchanged-value guarantee must break the alias proof.</li>
+          <li>Reject a width mismatch even when the old value fits both types, an integer inside a Boolean option, a write through a boxed reference without pointee permission, and a switch implementation that does nothing.</li>
+        </ul>
+        <p>These are hand translations, not a Cangjie compiler or a checked proof importer. The concrete <code>BitSwitch</code> model has only one reference class; the study does not claim exact membership for general class hierarchies.</p>
+      </section>
+      <section id="source">
+        <h2>FormalCangjie: a library with no uses</h2>
+        <pre tabindex="0" aria-label="Proposed FormalCangjie"><code><!-- source listing --></code></pre>
+      </section>
+      <section id="proof">
+        <h2>Viper: the library proof</h2>
+        <p>Only <code>flip</code> is a method without a body. Its contract is a hypothesis, not a verified implementation. The <code>CJ:</code> links point back to the source.</p>
+        <pre tabindex="0" aria-label="Generic Viper library"><code><!-- proof listing --></code></pre>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

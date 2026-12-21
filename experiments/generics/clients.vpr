@@ -1,0 +1,79 @@
+// An interpretation of the library's abstract symbols, not a closed list of
+// types in the library proof. replay.py inserts the exact exported signatures.
+adt Ty { I64() I32() Truth() BitSwitch() Maybe(elem: Ty) }
+adt Val { Num(n: Int) Flag(b: Bool) Obj(id: Ref) Empty() Present(item: Val) }
+
+function valid(t: Ty, v: Val): Bool
+  decreases t
+{
+  t.isI64 ? v.isNum && -9223372036854775808 <= v.n && v.n < 9223372036854775808 :
+  t.isI32 ? v.isNum && -2147483648 <= v.n && v.n < 2147483648 :
+  t.isTruth ? v.isFlag :
+  t.isBitSwitch ? v.isObj && v.id != null :
+  t.isMaybe && (v.isEmpty || (v.isPresent && valid(t.elem,v.item)))
+}
+
+// One class with a private Boolean representation, Q = Bool. The model's
+// operations are used only under this bound and with well-typed arguments.
+field bit: Bool
+function switchType(t: Ty): Bool decreases { t.isBitSwitch }
+function stateType(t: Ty): Ty decreases { Truth() }
+function on(t: Ty, q: Val): Bool decreases { q.isFlag && q.b }
+predicate state(t: Ty, s: Ref, q: Val) {
+  t.isBitSwitch && acc(s.bit) && q == Flag(s.bit)
+}
+
+// Import slot layout and flip obligation
+{
+  unfold state(t,s,q)
+  s.bit := !s.bit
+  p := Flag(s.bit)
+  fold state(t,s,p)
+}
+
+// Import proved library contracts
+
+method mixed(x: Int, y: Bool)
+  requires -9223372036854775808 <= x && x < 9223372036854775808
+{
+  var a: Ref
+  var b: Ref
+  var pair: Pair
+  var previous: Val
+  a := makeBox(I64(),Num(x))
+  b := makeBox(Truth(),Flag(y))
+  pair := readBoth(I64(),Truth(),a,b)
+  assert pair == Both(Num(x),Flag(y))
+  var alias: Ref := a
+  previous := replace(I64(),alias,Num(42))
+  assert previous == Num(x) && a.boxValue.payload == Num(42)
+  pair := readBoth(I64(),I64(),a,alias)
+  assert pair == Both(Num(42),Num(42))
+  previous := replace(I64(),a,Num(0))
+  assert previous == Num(42)
+}
+
+method nested(b: Bool) {
+  var a: Ref
+  var previous: Val
+  // Expose the inner validity fact before unfolding the outer check.
+  assert valid(Truth(),Flag(b))
+  a := makeBox(Maybe(Truth()),Present(Flag(b)))
+  previous := replace(Maybe(Truth()),a,Empty())
+  assert previous == Present(Flag(b))
+}
+
+method bitClient(initial: Bool) {
+  var s: Ref
+  var a: Ref
+  var p: Val
+  s := new(bit)
+  s.bit := initial
+  a := makeBox(BitSwitch(),Obj(s))
+  var storedRef: Ref := a.boxValue.payload.id
+  assert storedRef == s
+  fold state(BitSwitch(),s,Flag(initial))
+  p := twice(BitSwitch(),storedRef,Flag(initial))
+  unfold state(BitSwitch(),s,p)
+  assert s.bit == initial
+}

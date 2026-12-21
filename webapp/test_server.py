@@ -320,7 +320,7 @@ class ClientAddressAllowlistTests(unittest.TestCase):
                             ("/research-overflow.html", None),
                             ("/proposal-complete.html", None), ("/research-contract-reuse.html", None),
                             ("/research-loop-entry.html", None), ("/research-stdlib.html", None),
-                            ("/research-iterators.html", None),
+                            ("/research-iterators.html", None), ("/research-generics.html", None),
                             ("/katex.min.js", None), ("/katex-auto-render.min.js", None), ("/math.js", None),
                             ("/research-classified-cursor.html", None), ("/research-raw-array.html", None),
                             ("/assets/10.1007@s10703-016-0243-x.pdf", None),

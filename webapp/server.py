@@ -51,6 +51,7 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js",
           "/research-r1-11.html": "research-r1-11.html",
           "/research-r1-12.html": "research-r1-12.html"}
 WORKED_EXAMPLES = {
+    "/research-generics.html": ("experiments/generics/library.cj", "experiments/generics/library.vpr"),
     "/research-iterators.html": ("research/stdlib/iterators.cj", "experiments/stdlib/iterators.vpr"),
     "/research-classified-cursor.html": ("research/stdlib/classified-cursor.cj", "experiments/stdlib/classified-cursor.vpr"),
     "/research-raw-array.html": ("experiments/stdlib/raw-array.cj", "experiments/stdlib/raw-array.vpr"),

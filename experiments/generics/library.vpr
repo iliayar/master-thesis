@@ -1,0 +1,66 @@
+// Arbitrary carriers and interpretations. No axiom, concrete tag or client.
+domain Ty {}
+domain Val {}
+domain Model {
+  function valid(t: Ty, v: Val): Bool
+  function switchType(t: Ty): Bool
+  function stateType(t: Ty): Ty
+  function on(t: Ty, q: Val): Bool
+}
+// CJ:24-27 The receiver is a Ref because C is bounded by Object.
+predicate state(t: Ty, s: Ref, q: Val)
+
+// CJ:2-3 One declaration, one field. The tag is part of the proof value,
+// not a second permission or a runtime field. Only initialization chooses it.
+adt Slot { Entry(tag: Ty, payload: Val) }
+field boxValue: Slot
+adt Pair { Both(left: Val, right: Val) }
+
+// CJ:29-32 The sole imported method is the hypothesis of the Switch bound.
+method flip(t: Ty, s: Ref, q: Val) returns (p: Val)
+  requires s != null && switchType(t) && valid(stateType(t), q) && state(t,s,q)
+  ensures valid(stateType(t), p) && state(t,s,p) && on(t,p) == !on(t,q)
+
+// CJ:5-6 The constructor receives a valid T and establishes typed ownership.
+method makeBox(t: Ty, x: Val) returns (a: Ref)
+  requires valid(t,x)
+  ensures a != null && acc(a.boxValue) && a.boxValue == Entry(t,x)
+{
+  a := new(boxValue)
+  a.boxValue := Entry(t,x)
+}
+
+// CJ:8-14 The caller must own this exact field at this type argument.
+method replace(t: Ty, a: Ref, x: Val) returns (previous: Val)
+  requires a != null && acc(a.boxValue) && a.boxValue.tag == t
+  requires valid(t,a.boxValue.payload) && valid(t,x)
+  ensures acc(a.boxValue) && a.boxValue == Entry(t,x)
+  ensures valid(t,previous) && previous == old(a.boxValue.payload)
+{
+  previous := a.boxValue.payload
+  a.boxValue := Entry(t,x)
+}
+
+// CJ:17-22 Do not assume t != u or a != b. In the alias case both shares
+// describe the same Slot; returning them does not create another write right.
+method readBoth(t: Ty, u: Ty, a: Ref, b: Ref) returns (r: Pair)
+  requires a != null && acc(a.boxValue,1/2) && a.boxValue.tag == t && valid(t,a.boxValue.payload)
+  requires b != null && acc(b.boxValue,1/2) && b.boxValue.tag == u && valid(u,b.boxValue.payload)
+  ensures acc(a.boxValue,1/2) && a.boxValue.tag == t && valid(t,a.boxValue.payload)
+  ensures acc(b.boxValue,1/2) && b.boxValue.tag == u && valid(u,b.boxValue.payload)
+  ensures a.boxValue == old(a.boxValue) && b.boxValue == old(b.boxValue)
+  ensures r == Both(a.boxValue.payload,b.boxValue.payload)
+{
+  assert a == b ==> t == u
+  r := Both(a.boxValue.payload,b.boxValue.payload)
+}
+
+// CJ:35-40 The type parameter fixes the model throughout both calls.
+method twice(t: Ty, s: Ref, q: Val) returns (p: Val)
+  requires s != null && switchType(t) && valid(stateType(t),q) && state(t,s,q)
+  ensures valid(stateType(t),p) && state(t,s,p) && on(t,p) == on(t,q)
+{
+  var first: Val
+  first := flip(t,s,q)
+  p := flip(t,s,first)
+}
