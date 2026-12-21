@@ -21,7 +21,7 @@
       <header class="research-intro">
         <h2>Can we prove a generic body before any type arguments are known?</h2>
         <p>Yes for the examples below. Pass type arguments as ordinary Viper values and use one Viper field per source field. The library proof needs neither a client nor a list of implementations. The remaining question is how to justify importing that proof for a new type, especially when an interface predicate hides heap permissions.</p>
-        <nav aria-label="Contents"><a href="#choice">Alternatives</a> · <a href="#storage">Aliasing</a> · <a href="#bounds">Bounds</a> · <a href="#import">Import rule</a> · <a href="#results">Checks</a> · <a href="#source">FormalCangjie</a> · <a href="#proof">Viper</a></nav>
+        <nav aria-label="Contents"><a href="#choice">Alternatives</a> · <a href="#storage">Aliasing</a> · <a href="#boxing">Boxing into Ref</a> · <a href="#boxing-checks">Boxing checks</a> · <a href="#bounds">Bounds</a> · <a href="#import">Import rule</a> · <a href="#results">Library checks</a> · <a href="#source">FormalCangjie</a> · <a href="#proof">Viper</a></nav>
       </header>
       <section id="choice">
         <h2>Which proof survives a new client?</h2>
@@ -45,6 +45,41 @@ readBoth&lt;Int32, Int32&gt;(a, a)</code></pre>
         <p>\[\mathsf{acc}(a.F,q) * a.F.\mathit{tag}=t * \mathsf{valid}(t,a.F.\mathit{payload})\]</p>
         <p>The permission covers the whole slot. Initialization sets the tag. A write proves the old tag matches, requires full permission, checks the new payload and preserves the tag. If \(a=b\), both shares read the same tag, hence \(t=u\). Equal tags do not imply equal receivers.</p>
         <p><strong>Why store the tag?</strong> Zero fits both <code>Int32</code> and <code>Int64</code>. A payload check alone would let a proof use <code>replace&lt;Int64&gt;</code> to write \(2^{31}\) into that <code>Int32</code> box. The translator fixes the descriptor from the resolved type, not from an agent-supplied witness. The tag is proof data, not a runtime test. For a generic sequence field, keep one owner tag and one <code>Seq[Val]</code>; an empty sequence cannot identify its element type either.</p>
+      </section>
+      <section id="boxing">
+        <h2>Can every generic value be a Ref?</h2>
+        <p><strong>Yes as a payload, not as evidence that the value is an object.</strong> Keep class references unchanged. Encode each value type by a pure, canonical code of type <code>Ref</code>. No allocation, field permission or runtime change. The resolved type tells us what the code means. If we need to recover the type from the payload alone, this scheme is insufficient.</p>
+        <p><strong>Why not allocate a box?</strong> Two independent evaluations of <code>box(3)</code> must compare equal under logical <code>=</code>. Two <code>new</code> objects with the same contents have different identities. Comparing their fields instead would require read permissions even for pure logical equality.</p>
+        <p><strong>Encoding rules.</strong> Let \(E_T,D_T\) encode and decode at source type \(T\). For a class, both are the identity. For a value type, require the following on legal inputs:</p>
+        <p>\[D_T(E_T(x))=x,\qquad E_T(x)\ne\texttt{null}.\]</p>
+        <p>For an arbitrary payload, check membership rather than assuming a second inverse:</p>
+        <p>\[\mathsf{ok}_T(r) \iff r=E_T(D_T(r)) \land \mathsf{valid}_T(D_T(r)).\]</p>
+        <p>Thus \(E_T(x)=E_T(y)\) iff \(x=y\) for legal values of the same type. This is not a call to overloaded <code>==</code>. Use the appropriate <a href="/proposal-complete.html#type-validity">validity rule</a> for executable or pure values. For structs and tuples encode the components; for enums include the constructor and just its active payload. A class component contributes its reference, never a snapshot of its fields.</p>
+        <pre><code>domain CounterCode {
+  function pack(n: Int, cell: Ref): Ref
+  function countOf(code: Ref): Int
+  function cellOf(code: Ref): Ref
+  axiom projections {
+    forall n: Int, c: Ref :: { pack(n,c) }
+      pack(n,c) != null &amp;&amp; countOf(pack(n,c)) == n &amp;&amp; cellOf(pack(n,c)) == c
+  }
+}</code></pre>
+        <p>This example encodes a struct with an <code>Int32</code> and a cell reference. The projections are total mathematical functions. The storage guard also checks the count’s range and the cell’s non-nullness. A <code>mut</code> call returns a new code and writes it back to the original location under the <a href="/proposal-complete.html#heap">ordinary exclusivity rule</a>. A saved copy keeps the old count. Both copies still name the same cell; neither supplies permission to write it.</p>
+        <p><strong>Why these axioms can coexist.</strong> For this fragment, take a countably infinite reference set. Reserve null, infinitely many object identities and a separate infinite set of codes. The pairs \(\mathbb Z\times\mathit{Ref}\) are countable, so inject them into the codes. Use the inverse projections on that image and any values elsewhere. This gives a model of the displayed axiom with room for allocations. It is not a proof of the whole translation. As in <a href="https://viper.ethz.ch/tutorial/print.html#encoding-an-array-datatype">Viper’s array encoding</a>, inverse projections establish injectivity. Unlike array slots, our codes are not heap locations.</p>
+      </section>
+      <section id="boxing-checks">
+        <h2>Does allocation keep objects separate from boxes?</h2>
+        <p>No such separation follows from <code>new</code>. Give <code>true</code> and <code>false</code> distinct non-null codes. Compare two methods that differ only by the first line:</p>
+        <pre><code>var saved: Ref := code(true)
+var r: Ref
+r := new()
+assert r != code(true)</code></pre>
+        <p>Silicon proves the assertion with <code>saved</code> and rejects it without. Its <a href="https://github.com/viperproject/silicon/blob/master/src/main/scala/rules/Executor.scala#L493-L524">allocation rule</a> excludes <a href="https://github.com/viperproject/silicon/blob/master/src/main/scala/state/Utils.scala#L16-L87">references collected from the current store and heap</a>, not the whole range of every domain function. The rejected assertion is a missing guarantee, not an observed collision in Cangjie.</p>
+        <p><strong>Do not add an axiom that every non-null reference is a non-box object.</strong> Instantiate it at <code>code(true)</code>: since the code is non-null and a box, this would <a href="https://viper.ethz.ch/tutorial/domains-axiomatising.html#axiom-caused-unsoundness">prove false</a>. Nor should a proof author be able to assume a fresh object has a particular tag.</p>
+        <p><strong>Where overlap is harmless.</strong> Use <code>Entry(t, r)</code> in the <a href="#storage">shared field</a>, with <code>r: Ref</code> instead of <code>Val</code>. Check the slot tag even if the payload passes both validity guards. Compare codes only at the same resolved type. Never dispatch, select a field or infer permission from a code’s non-nullness. The tag is fixed by the translator, not inferred from <code>r</code>.</p>
+        <p><strong>Where a tag must travel with the value.</strong> If a class and a struct both implement the same interface, its static type does not tell us which one we have. Keep the concrete implementation descriptor with the payload through storage, copies and upcasts. Use it for dispatch and model selection. A bare <code>Ref</code> is not enough. For quantification, a storage guard is not a substitute for exact membership.</p>
+        <p><strong>Recommendation.</strong> Use a separate generic value type with an explicit object case unless raw <code>Ref</code> codes show a practical advantage. It keeps object identities distinct from value constructors without allocation assumptions. The same canonical boxing rules apply. Neither choice proves that a concrete predicate implements an abstract resource.</p>
+        <p><strong>Replay.</strong> Run <code>python3 experiments/generics/boxing.py</code> with the <a href="#results">same verifier setup</a>. The two-type model in <code>boxing.vpr</code> checks replacement through an alias, struct writeback, preserved copies and shared cell identity. Controls reject the wrong slot type, a write without cell permission, overflow, omitted writeback and equality of separately allocated boxes. An <code>assert false</code> after allocation must fail too. This last test can catch a contradiction, not establish consistency.</p>
       </section>
       <section id="bounds">
         <h2>What does a bound supply?</h2>

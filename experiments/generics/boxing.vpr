@@ -1,0 +1,73 @@
+// Hand lowering. Cell is the only class here. Counter is a value struct
+// with an Int32 count and a reference to a Cell. A code is not an allocation.
+domain CounterCode {
+  function pack(n: Int, cell: Ref): Ref
+  function countOf(code: Ref): Int
+  function cellOf(code: Ref): Ref
+  axiom projections {
+    forall n: Int, c: Ref :: { pack(n,c) }
+      pack(n,c) != null && countOf(pack(n,c)) == n && cellOf(pack(n,c)) == c
+  }
+}
+
+adt Ty { Cell() Counter() }
+adt Slot { Entry(tag: Ty, payload: Ref) }
+field slot: Slot
+field bit: Bool
+
+// No axiom says every Ref is a code, or that every non-null Ref is not one.
+// This is an ordinary storage guard, not a domain for class quantification.
+function valid(t: Ty, v: Ref): Bool
+  decreases
+{
+  v != null && (t.isCell || (t.isCounter && v == pack(countOf(v),cellOf(v)) &&
+    cellOf(v) != null && -2147483648 <= countOf(v) && countOf(v) < 2147483648))
+}
+
+method replace(t: Ty, a: Ref, x: Ref) returns (prev: Ref)
+  requires acc(a.slot) && a.slot.tag == t && valid(t,a.slot.payload) && valid(t,x)
+  ensures acc(a.slot) && a.slot == Entry(t,x) && prev == old(a.slot.payload) && valid(t,prev)
+{
+  prev := a.slot.payload
+  a.slot := Entry(t,x)
+}
+
+// A mut method returns a new value. The field write, not pack, needs permission.
+method increment(v: Ref) returns (next: Ref)
+  requires valid(Counter(),v) && countOf(v) < 2147483647
+  ensures valid(Counter(),next) && countOf(next) == countOf(v) + 1 && cellOf(next) == cellOf(v)
+{
+  next := pack(countOf(v) + 1,cellOf(v))
+}
+
+method copies(n: Int, c: Ref)
+  requires -2147483648 <= n && n < 2147483647 && c != null && acc(c.bit)
+{
+  var a: Ref
+  a := new(slot)
+  var saved: Ref := pack(n,c)
+  a.slot := Entry(Counter(),saved)
+  var alias: Ref := a
+  var next: Ref
+  next := increment(alias.slot.payload)
+  var prev: Ref
+  prev := replace(Counter(),alias,next)
+  assert prev == saved && countOf(saved) == n
+  assert a.slot.payload == pack(n+1,c) && a.slot.payload != saved
+  var target: Ref := cellOf(a.slot.payload)
+  target.bit := true
+  assert cellOf(saved).bit
+}
+
+method directReference(c: Ref, d: Ref)
+  requires c != null && d != null && acc(d.bit)
+{
+  var a: Ref
+  a := new(slot)
+  a.slot := Entry(Cell(),c)
+  var prev: Ref
+  prev := replace(Cell(),a,d)
+  assert prev == c && a.slot.payload == d
+  a.slot.payload.bit := true
+  assert d.bit
+}
