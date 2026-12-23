@@ -32,6 +32,7 @@
           <li><a href="#adapters">Forwarding, callbacks and filtering</a></li>
           <li><a href="#structural">Inferring depth from ownership</a></li>
           <li><a href="#opaque">What crosses an opaque interface?</a></li>
+          <li><a href="#reentry">Callbacks that re-enter a mutable graph</a></li>
           <li><a href="#replay">What the experiment checks</a></li>
           <li><a href="#evidence">Which cycles need justification?</a></li>
           <li><a href="#options">Options and maintenance costs</a></li>
@@ -123,6 +124,36 @@ method below(x: Ref, entry: Int) returns (some: Bool)
         <p><strong>Checks.</strong> Silicon verifies the adapter using only the three declarations above, then checks two concrete layers over <code>Ones</code> without abstract imports. Dropping non-growth loses the second poll. Starting a wrapper at its child’s bound fails construction, and increasing the stored bound on return fails the provider proof.</p>
         <p><strong>Why the agent cannot supply the limit.</strong> Silicon rejects same-receiver re-entry with <code>below(x, bound(x))</code>. It accepts both deleting the strict check and keeping it but passing <code>bound(x) + 1</code>. The latter proves a true inequality about the wrong limit. The saved value and its use at each call must be fixed by the translation, not supplied through <code>@CallProof</code>.</p>
         <p><strong>Cost.</strong> The numeric bound is now part of the proof interface. A producer that only guarantees each poll returns, or a previously verified library without this evidence, cannot be imported by this rule alone. A finite chain of wrappers over an infinite source can still qualify: the bound concerns nested calls, not the number of items.</p>
+      </section>
+      <section id="reentry">
+        <h2>Callbacks that re-enter a mutable graph</h2>
+        <p><strong>A receiver need not get smaller.</strong> In the SDK’s <a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L385-L403"><code>InspectIterator.next</code></a>, the callback runs before the poll returns. Let two views share a countdown source. Both callbacks capture the same router. The router swaps its two stored references and polls the previous target. The targets can even be the same view.</p>
+        <pre><code>// Countdown.next
+if (left == 0) { return None }
+left--
+Some(left)
+
+// Router.visit(v), invoked on Some(v)
+let target = current
+current = other
+other = target
+if (v &gt; 0) { target.next() }</code></pre>
+        <p>One ownership predicate covers the router, both views and the shared source <em>once</em>. The suspended caller gives this token to the callback, which can pass it back into the same view. No duplicated ownership or acyclic heap assumption is needed.</p>
+        <table>
+          <thead><tr><th>Call</th><th>What the caller must prove before the call</th></tr></thead>
+          <tbody>
+            <tr><td>Poll → callback</td><td>The yielded argument \(v\) is the new remaining count, strictly below the poll’s entry count \(n\).</td></tr>
+            <tr><td>Callback → poll</td><td>After swapping the targets the next poll starts with \(n' \le v\). Equality is possible.</td></tr>
+          </tbody>
+        </table>
+        <p>The replay tries the integer parameter for the callback and the exported count observer for the poll. Silicon checks strict descent on each edge using only the other methods’ signatures. Strict descent fails on re-entry, so it tries non-increase. Ordering that weak edge gives the following measures, omitting a common constant level:</p>
+        <pre><code>inspect(g, x)   decreases remaining(g), 0
+visit(g, v)     decreases v, 1</code></pre>
+        <p>The linked proof checks those tuples against both bodies and proves that a top-level poll drains the source. It needs no stored ceiling or guarantee about the depth of a returned object. The comparison concerns <em>entries on the call stack</em>. An ordinary iterator that promises only to return an item or <code>None</code> does not supply the required progress fact.</p>
+        <p><strong>Counterexample.</strong> Refill one item during the swap only when \(v &gt; 0\). Starting at two, the source yields one, the callback restores two and polls a valid target. A checked one-step proof restores the condition for another such step. The partial-correctness proof still accepts “on return, zero remain.” Refilling at zero too would instead break that postcondition on the last item.</p>
+        <p>Both the opaque comparison and the linked termination proof reject the positive-only refill. Replacing the saved \(v\) by \(v+1\) fools the isolated comparison, which is why the translator must use the same measure for each activation at both ends of a call.</p>
+        <p><strong>Scope.</strong> This is a fixed callback protocol with two views, not arbitrary graph traversal. The graph predicate, source progress contract, callback precondition and hand translation are inputs. The replay chooses from the available measures and derives the phase order. Without a common observation or an argument that carries progress across the boundary, this rule may not find an order.</p>
+        <pre><code>python3 -B experiments/stdlib/closures/reentry.py ../Cangjie/cangjie_runtime</code></pre>
       </section>
       <section id="replay">
         <h2>What the experiment checks</h2>
