@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 import lazy
+import opaque_termination
 from replay import HERE, STDLIB, change, native, verify
 
 
@@ -212,6 +213,7 @@ method walk(x: Ref)
                                      'r.isSome ==> targetExtent(p).bound <= targetExtent(q).bound'),
          'Loop might not terminate'),
     ]
+    jobs.extend(opaque_termination.cases(model))
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = [pool.submit(verify, work, *job) for job in jobs]
         failures = [str(f.exception()) for f in futures if f.exception()]
@@ -220,8 +222,12 @@ method walk(x: Ref)
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--emit']:
-        print(infer((HERE / 'termination.vpr').read_text()), end='')
+    if sys.argv[1:] in (['--emit'], ['--opaque'], ['--linked']):
+        model = infer((HERE / 'termination.vpr').read_text())
+        if sys.argv[1] != '--emit':
+            _, opaque, linked = opaque_termination.units(model)
+            model = opaque if sys.argv[1] == '--opaque' else linked
+        print(model, end='')
         sys.exit()
     link_cases()
     with tempfile.TemporaryDirectory() as tmp:

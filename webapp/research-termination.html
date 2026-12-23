@@ -31,6 +31,7 @@
           <li><a href="#automatic">Which measures can be inferred?</a></li>
           <li><a href="#adapters">Forwarding, callbacks and filtering</a></li>
           <li><a href="#structural">Inferring depth from ownership</a></li>
+          <li><a href="#opaque">What crosses an opaque interface?</a></li>
           <li><a href="#replay">What the experiment checks</a></li>
           <li><a href="#evidence">Which cycles need justification?</a></li>
           <li><a href="#options">Options and maintenance costs</a></li>
@@ -102,6 +103,27 @@ child poll    dispatch(h - 1)</code></pre>
         </ul>
         <p><strong>Control:</strong> insert a fresh wrapper between a parent and its child just before returning. The ordinary ownership proof still passes; the generated depth postcondition fails. This mutation need not diverge. Non-growth is sufficient for this proof, not required for every terminating method. With an opaque child, the corresponding bound must come from a checked public guarantee, not an inspection of its implementation.</p>
       </section>
+      <section id="opaque">
+        <h2>What crosses an opaque interface?</h2>
+        <p><strong>The child can hide its representation and its ranking formula.</strong> It cannot hide whether the next poll may need a larger bound. For this trial the translator adds a proof interface, not a Cangjie annotation. The wrapper sees only:</p>
+        <pre><code>predicate owns(x: Ref)
+function bound(x: Ref): Int
+  requires owns(x)
+  ensures result &gt;= 0
+  decreases
+
+method below(x: Ref, entry: Int) returns (some: Bool)
+  requires owns(x) &amp;&amp; bound(x) &lt; entry
+  ensures owns(x) &amp;&amp; bound(x) &lt;= old(bound(x))
+  decreases</code></pre>
+        <p><code>entry</code> is the caller’s bound saved on entry, not a budget chosen by the proof author. At the provider, <code>below</code> just forwards to the checked poll. The poll itself needs only ownership. A top-level client does not supply a bound.</p>
+        <p><strong>Compute once, not recursively.</strong> A leaf reports zero. The wrapper constructor stores \(1 + \operatorname{bound}(c)\) in a private verification-only field. Its ownership predicate holds the child’s token and requires both \(0 \le \mathit{ceiling}\) and \(\operatorname{bound}(c) &lt; \mathit{ceiling}\). The wrapper’s observer reads that field, not the child’s observer. This avoids moving the hidden dispatch cycle into a recursive pure function. The field is absent from executable code and unavailable to agent edits.</p>
+        <p><strong>Why the two inequalities?</strong> Strict descent permits the first child call. Non-growth on return permits the next call with the same saved limit, and lets the wrapper restore its predicate. The skip loop still needs its own countdown. A child may change representation or shorten its chain without changing the caller’s proof.</p>
+        <p><strong>Linking argument.</strong> Induct on the natural entry bound. At zero no guarded call is possible. At \(n\), each guarded call goes to a provider already covered by the induction hypothesis. This requires every target to prove the same interface, all calls in the cycle to be guarded with the actual saved bound, and local loops and bound computations to terminate independently. A bodyless Viper declaration checks none of those linking conditions. A new target or callback that bypasses them invalidates the argument.</p>
+        <p><strong>Checks.</strong> Silicon verifies the adapter using only the three declarations above, then checks two concrete layers over <code>Ones</code> without abstract imports. Dropping non-growth loses the second poll. Starting a wrapper at its child’s bound fails construction, and increasing the stored bound on return fails the provider proof.</p>
+        <p><strong>Why the agent cannot supply the limit.</strong> Silicon rejects same-receiver re-entry with <code>below(x, bound(x))</code>. It accepts both deleting the strict check and keeping it but passing <code>bound(x) + 1</code>. The latter proves a true inequality about the wrong limit. The saved value and its use at each call must be fixed by the translation, not supplied through <code>@CallProof</code>.</p>
+        <p><strong>Cost.</strong> The numeric bound is now part of the proof interface. A producer that only guarantees each poll returns, or a previously verified library without this evidence, cannot be imported by this rule alone. A finite chain of wrappers over an infinite source can still qualify: the bound concerns nested calls, not the number of items.</p>
+      </section>
       <section id="replay">
         <h2>What the experiment checks</h2>
         <p>From the repository root, with Cangjie 1.2.1, Java and Z3 on <code>PATH</code> and <code>VIPER_JAR</code> pointing to the ViperServer jar:</p>
@@ -110,6 +132,7 @@ child poll    dispatch(h - 1)</code></pre>
           <li>Package-link cases use hand-written edge summaries. They distinguish a newly linked recursive target from a leaf, forwarding from same-height recursion, and a height reset inside a cycle from one outside it.</li>
           <li>The native run compiles the pinned SDK slices with renamed base types. It exercises nested forwarding, early exhaustion during skipping and two returning filters. It does not use a timeout as evidence of divergence.</li>
           <li>Silicon accepts the incomplete graph with a bodyless <code>step</code> and rejects the same graph with the missing call restored. The input <code>termination.vpr</code> models three targets with explicit dispatch, nonnegative counts and only the result tag. Run the script with <code>--emit</code> instead of the checkout path to see the inferred Viper program. Constant ranks, a stuck skip loop and the callback reset fail their respective checks.</li>
+          <li><code>--opaque</code> prints the wrapper with abstract imports. <code>--linked</code> prints the same proof with concrete providers for two layers. The assembly in <code>opaque_termination.py</code> specializes this SDK slice; it is not a general linker.</li>
           <li><code>progress.vpr</code> uses the <a href="/research-classified-cursor.html">classified cursor contract</a>. It proves termination for the finite rejecting filter, and that one iteration on an infinite source returns to an infinite state with the item rejected. Weakening strict progress to non-increase loses the loop proof.</li>
         </ul>
         <p><strong>Limit.</strong> The replay recognizes a small fragment of hand-translated Viper: one guarded recursive link, unary receiver methods and a countdown with an exit flag. It derives the depth function, method measures, non-growth checks and countdown proof from that input. It does not infer the ownership predicate, discover all targets, prove a linker correct or infer a filter’s progress contract. No such inference is assumed by the main proposal.</p>
