@@ -1,0 +1,87 @@
+// Hand translation of the poll control flow from core/iterator.cj:141-219.
+// Result = isSome. Kinds: 0 = Ones, 1 = Take, 2 = Skip. Only these targets.
+// h is the height of the owned chain, not a caller-chosen recursion budget.
+field kind: Int
+field remaining: Int
+field child: Ref
+
+predicate cursor(x: Ref, h: Int) {
+  acc(x.kind) && 0 <= x.kind && x.kind <= 2 && 0 <= h &&
+  (x.kind == 0 ? h == 0 :
+    h > 0 && acc(x.remaining) && 0 <= x.remaining && x.remaining <= 9223372036854775807 &&
+    acc(x.child) && cursor(x.child,h-1))
+}
+
+// Nonnegative counts exclude the SDK constructor's throw branch.
+method wrap(c: Ref, k: Int, tag: Int, n: Int) returns (x: Ref)
+  requires cursor(c,k) && 0 <= k
+  requires (tag == 1 || tag == 2) && 0 <= n && n <= 9223372036854775807
+  ensures cursor(x,k+1)
+  decreases
+{
+  x := new(kind,remaining,child)
+  x.kind := tag
+  x.remaining := n
+  x.child := c
+  fold cursor(x,k+1)
+}
+
+// The extra phase makes even the synthetic dispatch edge strict for Silicon.
+method dispatch(x: Ref, h: Int) returns (some: Bool)
+  requires cursor(x,h) && 0 <= h
+  ensures cursor(x,h)
+  decreases 2*h + 1
+{
+  unfold cursor(x,h)
+  var tag: Int := x.kind
+  fold cursor(x,h)
+  if (tag == 0) { some := true }
+  else { some := adapter(x,h) }
+}
+
+method adapter(x: Ref, h: Int) returns (some: Bool)
+  requires cursor(x,h) && 0 <= h && (unfolding cursor(x,h) in x.kind != 0)
+  ensures cursor(x,h)
+  decreases 2*h
+{
+  unfold cursor(x,h)
+  var c: Ref := x.child
+  var k: Int := h - 1
+  if (x.kind == 1) {
+    if (x.remaining == 0) { some := false }
+    else {
+      x.remaining := x.remaining - 1
+      some := dispatch(c,k)
+    }
+  } else {
+    var ended: Bool := false
+    while (!ended && x.remaining > 0)
+      invariant acc(x.remaining) && 0 <= x.remaining && x.remaining <= 9223372036854775807
+      invariant cursor(c,k)
+      decreases ended ? 0 : x.remaining
+    {
+      var item: Bool
+      item := dispatch(c,k)
+      if (item) { x.remaining := x.remaining - 1 }
+      else { ended := true }
+    }
+    if (ended) { some := false }
+    else { some := dispatch(c,k) }
+  }
+  fold cursor(x,h)
+}
+
+// Construct reachable inputs, including a child with more remaining than
+// its parent. The termination proof above is independent of these constants.
+method client() decreases {
+  var src: Ref
+  var skip: Ref
+  var take: Ref
+  var resultTag: Bool
+  src := new(kind)
+  src.kind := 0
+  fold cursor(src,0)
+  skip := wrap(src,0,2,5)
+  take := wrap(skip,1,1,1)
+  resultTag := dispatch(take,2)
+}

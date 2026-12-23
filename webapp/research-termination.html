@@ -28,6 +28,9 @@
       <nav class="research-contents" aria-label="Contents">
         <ol>
           <li><a href="#dispatch">The missing dispatch edge</a></li>
+          <li><a href="#automatic">Which measures can be inferred?</a></li>
+          <li><a href="#adapters">Forwarding, callbacks and filtering</a></li>
+          <li><a href="#replay">What the experiment checks</a></li>
           <li><a href="#evidence">Which cycles need justification?</a></li>
           <li><a href="#options">Options and maintenance costs</a></li>
           <li><a href="#ownership">Requirement versus measure</a></li>
@@ -54,6 +57,44 @@ class A &lt;: I {
         <p>Calling <code>run</code> on an <code>A</code> repeats the same call indefinitely. With a bodyless <code>I_step</code>, Viper sees <code>A_step → run → I_step</code>. A separate conformance check calls <code>A_step</code>; it does not add the missing dependency from <code>I_step</code> back to <code>A_step</code>.</p>
         <p><a href="https://viper.ethz.ch/tutorial/termination-statement.html#term_methods">Viper identifies recursive methods by call-graph analysis</a>. Here <code>run</code> relies on the interface promise, the implementation relies on <code>run</code>, and the interface promise is justified by that implementation. A new implementation can close this cycle without changing any public contract. Stored callbacks and separately verified packages can hide the same dependency.</p>
       </section>
+      <section id="automatic">
+        <h2>Which measures can be inferred?</h2>
+        <p><strong>Static call ranks, yes. A measure of arbitrary program state, no.</strong> Making termination the default changes who must prove it, not whether the cycle above is visible. An implementation cannot opt out of an inherited promise. A caller that must return cannot rely on an opted-out call without a separate proof for that use.</p>
+        <p>Start with one natural number per declaration. For a call \(f \to g\), require \(r_f &gt; r_g\); for dispatch to an implementation \(g \to C.g\), require \(r_g \ge r_{C.g}\). With a leaf implementation, <code>run → step → leaf</code> admits \(1,0,0\). Link <code>A</code> instead and the requirements imply \(r_{\rm run} &gt; r_{\rm run}\). Assigning ranks separately in each package misses this.</p>
+        <p>But <code>next → Take.next → next</code> also fails that test, even when each forwarding call removes a wrapper. Try one common natural-valued measure \(h\) of each activation, fixed at entry. For each possible call or dispatch edge, prove one of the following relations between the caller’s entry and the callee’s entry. Include callbacks and calls through imported code.</p>
+        <table>
+          <thead><tr><th>Evidence</th><th>Constraint on the generated ranks</th></tr></thead>
+          <tbody>
+            <tr><td>No bound on \(h'\)</td><td>Drop the outer level: \(L' &lt; L\).</td></tr>
+            <tr><td>\(h' \le h\)</td><td>Do not raise \(L\). At equal levels, drop the phase: \(p' &lt; p\).</td></tr>
+            <tr><td>\(h' &lt; h\)</td><td>Do not raise \(L\). The phase may reset.</td></tr>
+          </tbody>
+        </table>
+        <p>Compute the least nonnegative levels satisfying the edge constraints. At each level, order the weak edges by longest path to a sink. If either calculation encounters a cycle demanding a strict drop, this candidate fails. Otherwise every edge strictly decreases \((L,h,p)\) in lexicographic order. The phase counts even synthetic dispatch steps. This is a one-measure restriction of the <a href="https://doi.org/10.1145/360204.360210">size-change principle</a>: a drop somewhere on a cycle is useless if another edge can undo it.</p>
+        <p><strong>Reuse.</strong> Export proved edge relations and unresolved target obligations, not final rank numbers. Recompute the ordering when linking an implementation. Body proofs depending only on unchanged relations need not mention the new numbers. A library with no clients can prove a conditional result this way. For an unconditional claim about future implementations, the interface must constrain every target to preserve the order, or each new composition must pass the link check before use. An unchecked target is not a leaf.</p>
+      </section>
+      <section id="adapters">
+        <h2>Forwarding, callbacks and filtering</h2>
+        <p><a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L141-L219">SkipIterator and TakeIterator</a> each store a previously constructed iterator. Allocation order suggests a decrease, but the proof needs no clock. For a chain ending in a leaf that returns immediately, let \(h=0\) at the leaf. The ownership predicate for a wrapper at \(h&gt;0\) contains the child predicate at \(h-1\). Construction proves the fold at \(h+1\) from a child at \(h\). A poll returns ownership at the original height.</p>
+        <pre><code>dispatch(h)   decreases 2*h + 1
+adapter(h)    decreases 2*h
+child poll    dispatch(h - 1)</code></pre>
+        <p>Dispatch preserves height and drops the phase. The child call decreases height, so it may restart at the higher phase. The two counts need not be ordered: <code>source.skip(5).take(1)</code> calls a child with more work left. Inside <code>skip</code>, each successful skipped poll decreases its own count; <code>None</code> exits. These are separate proofs of finite call depth and finite iteration.</p>
+        <p><strong>Counterexample: a fresh wrapper.</strong> A leaf calls a callback that evaluates <code>leaf.take(1).next()</code>. The wrapper forwards to the same leaf, which repeats the callback. Every wrapper points to an older object. Yet the heights repeat \(0,1,0,1,\ldots\). The callback raises the height inside a cycle. Neither an immutable field nor a local constructor check justifies ignoring that edge. This example concerns call order; a contract requiring exclusive ownership may already forbid the re-entry.</p>
+        <p><strong>Counterexample: a returning child.</strong> In <a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L37-L67">FilterIterator.next</a>, every child call can return and still leave the same loop enabled. With an endless stream of ones and a predicate that rejects every item, <code>source.take(3).filter(reject).next()</code> returns <code>None</code>; <code>source.filter(reject).take(3).next()</code> never finishes its first poll. A finite upstream bound decreasing on <code>Some</code> suffices. A bound on the number of rejected items before a match or exhaustion would also suffice; the general iterator contract gives neither.</p>
+      </section>
+      <section id="replay">
+        <h2>What the experiment checks</h2>
+        <p>From the repository root, with Cangjie 1.2.1, Java and Z3 on <code>PATH</code> and <code>VIPER_JAR</code> pointing to the ViperServer jar:</p>
+        <pre><code>python3 -B experiments/stdlib/closures/termination.py ../Cangjie/cangjie_runtime</code></pre>
+        <ul>
+          <li>The graph calculation takes hand-written edge summaries. It distinguishes a newly linked recursive target from a leaf, forwarding from same-height recursion, and a height reset inside a cycle from one outside it.</li>
+          <li>The native run compiles the pinned SDK slices with renamed base types. It exercises nested forwarding, early exhaustion during skipping and two returning filters. It does not use a timeout as evidence of divergence.</li>
+          <li>Silicon accepts the incomplete graph with a bodyless <code>step</code> and rejects the same graph with the missing call restored. <code>termination.vpr</code> checks the three-target model with explicit dispatch, nonnegative counts and only the result tag. Constant ranks, a false constructor height, a stuck skip loop and the callback reset fail their respective checks.</li>
+          <li><code>progress.vpr</code> uses the <a href="/research-classified-cursor.html">classified cursor contract</a>. It proves termination for the finite rejecting filter, and that one iteration on an infinite source returns to an infinite state with the item rejected. Weakening strict progress to non-increase loses the loop proof.</li>
+        </ul>
+        <p><strong>Limit.</strong> The experiment infers levels and phases, not the height predicate, the loop invariant or the complete target set. It does not prove a package linker correct. For automatic inference, try the child relation already present in an ownership predicate, then a counter from a loop guard. If neither works, require checked evidence or leave termination unproved. Failure to find a ranking is not proof of divergence.</p>
+      </section>
       <section id="evidence">
         <h2>Which cycles need justification?</h2>
         <dl>
@@ -78,7 +119,7 @@ class A &lt;: I {
       </section>
       <section id="ownership">
         <h2>Requirement versus measure</h2>
-        <p><strong>Proposed extension:</strong> the user owns the requirement; the agent may fill in the measure. A bare <code>@Decreases</code> translates to Viper’s bare <code>decreases</code>. This is an empty tuple, not a request for Viper to invent a ranking function. Examples of explicit measures are <code>@Decreases[n]</code> on a recursive method and <code>@Decreases[n - i]</code> on a loop. A user-supplied measure stays protected.</p>
+        <p>Whether the user opts in with <code>@Decreases</code> or opts out of a default requirement, the user owns the requirement. The translator or agent may supply a checked measure. A bare Viper <code>decreases</code> is an empty tuple, not a request for Viper to invent a ranking function. Explicit measures such as <code>@Decreases[n]</code> on a recursive method and <code>@Decreases[n - i]</code> on a loop stay protected when supplied by the user.</p>
         <p>The expressions translate directly to Viper’s <a href="https://viper.ethz.ch/tutorial/termination-measures.html"><code>decreases</code> clause</a>. Viper must prove the decrease. The agent cannot omit the clause, restrict the inputs on which termination is required, or substitute <code>decreases _</code> (assume termination) or <code>decreases *</code> (withdraw the promise).</p>
         <p><a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#total-correctness">Gobra</a> uses the same split: partial correctness by default, a <code>decreases</code> clause on a function to request total correctness, and mandatory termination for pure and ghost functions. Gobra does not separate who may write the clause; FormalCangjie needs that because the clause is both the requirement and the place where the measure goes.</p>
       </section>
