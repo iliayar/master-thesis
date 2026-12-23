@@ -29,7 +29,10 @@
           devShells.default = pkgs.mkShell {
             buildInputs = with pkgs; [
               self'.packages.viperserver
+              jdk11_headless
+              z3
             ];
+            VIPER_JAR = "${self'.packages.viperserver}/lib/viperserver.jar";
           };
 
           packages = {

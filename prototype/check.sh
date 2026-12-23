@@ -1,0 +1,57 @@
+set -euo pipefail
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+java=(java -XX:ActiveProcessorCount=2 -cp "$PWD/build/classes:$VIPER_JAR")
+z3=$(command -v z3)
+
+for example in arithmetic overflow; do
+    base=$work/$example
+    build/cj2fcj "examples/$example.cj" > "$base.fcj.json"
+    "${java[@]}" fcj.Main "$base.fcj.json" "$base.cj" "$base.vpr"
+    build/cj2fcj "$base.cj" > "$base.roundtrip"
+    cmp "$base.fcj.json" "$base.roundtrip"
+    if "${java[@]}" viper.silicon.SiliconRunner --z3Exe "$z3" "$base.vpr" > "$base.log" 2>&1; then
+        [[ $example == arithmetic ]] && grep -F 'Silicon finished verification successfully' "$base.log" || { tail -30 "$base.log"; exit 1; }
+    else
+        [[ $example == overflow ]] && grep -F 'Silicon found 1 error' "$base.log" &&
+            grep -F '[0] Assert might fail. Assertion v0 + 1 <= 9223372036854775807' "$base.log" ||
+            { tail -30 "$base.log"; exit 1; }
+    fi
+done
+
+cat > "$work/main.cj" <<'CJ'
+main() {
+    println(preserve(9223372036854775807, 42))
+    println(preserve(-9223372036854775808, 42))
+    println(answer())
+}
+CJ
+source_file=$PWD/examples/arithmetic.cj
+(
+    cd "$work"
+    for input in "$source_file" arithmetic.cj; do
+        "$CANGJIE_HOME/bin/cjc" --int-overflow throwing "$input" main.cj -o run
+        # The Nix SDK's interpreter and the shell's RUNPATH may use different glibc versions.
+        if [[ -n ${NIX_CC:-} ]]; then
+            loader=$(patchelf --print-interpreter run)
+            actual=$(LD_LIBRARY_PATH="${loader%/*}:$LD_LIBRARY_PATH" ./run)
+        else
+            actual=$(./run)
+        fi
+        [[ $actual == $'9223372036854775807\n-9223372036854775808\n42' ]]
+    done
+)
+echo 'Original and regenerated Cangjie agree at both Int64 bounds.'
+
+reject() {
+    echo "$1" > "$work/bad.cj"
+    if build/cj2fcj "$work/bad.cj" > "$work/bad.json" 2> "$work/error"; then
+        echo "unexpectedly accepted: $1" >&2
+        exit 1
+    fi
+    test ! -s "$work/bad.json"
+    grep -F "$2" "$work/error"
+}
+reject 'func bad(): Int64 { true }' 'Cangjie compilation failed'
+reject $'func good(): Int64 { 1 }\nfunc bad(x: Int64): Int64 { x * x }' 'unsupported:'
+reject '@OverflowWrapping func wrap(x: Int64): Int64 { x + 1 }' 'unsupported:'

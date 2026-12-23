@@ -5,3 +5,6 @@ result
 # Python web app
 __pycache__/
 *.pyc
+
+# FormalCangjie prototype
+/prototype/build/
