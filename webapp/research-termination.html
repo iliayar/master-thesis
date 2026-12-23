@@ -33,6 +33,7 @@
           <li><a href="#structural">Inferring depth from ownership</a></li>
           <li><a href="#opaque">What crosses an opaque interface?</a></li>
           <li><a href="#reentry">Callbacks that re-enter a mutable graph</a></li>
+          <li><a href="#inferred-contracts">Which callback contracts can be inferred?</a></li>
           <li><a href="#replay">What the experiment checks</a></li>
           <li><a href="#evidence">Which cycles need justification?</a></li>
           <li><a href="#options">Options and maintenance costs</a></li>
@@ -152,8 +153,20 @@ visit(g, v)     decreases v, 1</code></pre>
         <p>The linked proof checks those tuples against both bodies and proves that a top-level poll drains the source. It needs no stored ceiling or guarantee about the depth of a returned object. The comparison concerns <em>entries on the call stack</em>. An ordinary iterator that promises only to return an item or <code>None</code> does not supply the required progress fact.</p>
         <p><strong>Counterexample.</strong> Refill one item during the swap only when \(v &gt; 0\). Starting at two, the source yields one, the callback restores two and polls a valid target. A checked one-step proof restores the condition for another such step. The partial-correctness proof still accepts “on return, zero remain.” Refilling at zero too would instead break that postcondition on the last item.</p>
         <p>Both the opaque comparison and the linked termination proof reject the positive-only refill. Replacing the saved \(v\) by \(v+1\) fools the isolated comparison, which is why the translator must use the same measure for each activation at both ends of a call.</p>
-        <p><strong>Scope.</strong> This is a fixed callback protocol with two views, not arbitrary graph traversal. The graph predicate, source progress contract, callback precondition and hand translation are inputs. The replay chooses from the available measures and derives the phase order. Without a common observation or an argument that carries progress across the boundary, this rule may not find an order.</p>
-        <pre><code>python3 -B experiments/stdlib/closures/reentry.py ../Cangjie/cangjie_runtime</code></pre>
+      </section>
+      <section id="inferred-contracts">
+        <h2>Which callback contracts can be inferred?</h2>
+        <p>The replay starts with the hand-translated bodies, the client’s input range and its final assertion <code>src.left == 0</code>. It no longer takes a graph predicate, progress contract or callback precondition as input.</p>
+        <ol>
+          <li><strong>Ownership.</strong> Keep each object allocated before the first poll as a proof argument. Own each allocated field once. Follow reference assignments, including the swap, until no new targets appear. Both views’ <code>it</code> fields point to the same source, so there is one permission for <code>src.left</code>. The router’s two fields may point to the same view.</li>
+          <li><strong>Progress.</strong> Track the one integer field through each helper branch. From \(n=0\) the poll stops. Otherwise the assignment and return give \(n'=n-1\) and \(\mathrm{Yield}(n')\). The swap writes only references, so \(n'=n\) across that helper.</li>
+          <li><strong>Recursive calls.</strong> Try equating the callback’s integer argument to the observed field and propagating the client’s final assertion to both recursive returns. Check the guesses at every call and return, including construction of the initial graph. Use only signatures for the edge comparisons, then check all bodies together.</li>
+        </ol>
+        <p>Owning both views did not let Silicon read <code>x.action</code> from \(x=a \lor x=b\) directly. The replay splits the proof by receiver at the first access. It does not add another permission for <code>x.action</code>.</p>
+        <p>With a third view and a different update, the same analysis derives \(n'=\lfloor n/2\rfloor\) on a yield and proves termination. Replacing the decrement by an unchanged count still proves the client’s partial-correctness assertion, but both edges now permit equality. No phase order works. Changing a view’s captured receiver instead fails the dispatch check.</p>
+        <p><strong>Limit.</strong> This is inference for a fixed, closed client. The hand translation identifies the callback and splits out the two helpers. The analysis assumes one allocation per site, one numeric field and a single conditional per helper. It does not infer a public progress guarantee for an unknown iterator. A failed candidate leaves termination unproved; it cannot narrow the client’s inputs.</p>
+        <pre><code>python3 -B experiments/stdlib/closures/reentry.py --contracts
+python3 -B experiments/stdlib/closures/reentry.py ../Cangjie/cangjie_runtime</code></pre>
       </section>
       <section id="replay">
         <h2>What the experiment checks</h2>

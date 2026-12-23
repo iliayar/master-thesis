@@ -1,79 +1,33 @@
-// One callback per SDK InspectIterator. Both bound methods capture g.
-// One graph token owns the shared source once, even during re-entry.
+// Hand lowering of the fixed SDK slice. g is the captured router.
+// pull and rotate split out the straight-line work before each recursive call.
 adt Reply { Stop() Yield(value: Int) }
-field a: Ref
-field b: Ref
 field current: Ref
 field other: Ref
 field it: Ref
 field action: Ref
 field left: Int
 
-predicate graph(g: Ref)
-{
-  acc(g.a) && acc(g.b) && g.a != g.b &&
-  acc(g.current) && (g.current == g.a || g.current == g.b) &&
-  acc(g.other) && (g.other == g.a || g.other == g.b) &&
-  acc(g.a.action) && g.a.action == g && acc(g.b.action) && g.b.action == g &&
-  acc(g.a.it) && acc(g.b.it) && g.a.it == g.b.it &&
-  acc(g.a.it.left) && 0 <= g.a.it.left && g.a.it.left <= 9223372036854775807
-}
-
-function member(g: Ref, x: Ref): Bool
-  requires graph(g)
-  decreases
-{ unfolding graph(g) in (x == g.a || x == g.b) }
-
-function remaining(g: Ref): Int
-  requires graph(g)
-  ensures 0 <= result && result <= 9223372036854775807
-  decreases
-{ unfolding graph(g) in g.a.it.left }
-
-// Read the view's two immutable fields and execute Countdown.next.
 method pull(g: Ref, x: Ref) returns (item: Reply)
-  requires graph(g) && member(g,x)
-  ensures graph(g)
-  ensures item.isStop == (old(remaining(g)) == 0)
-  ensures item.isStop ==> remaining(g) == 0
-  ensures item.isYield ==> item.value == remaining(g) && remaining(g) == old(remaining(g)) - 1
-  decreases
 {
-  unfold graph(g)
-  var src: Ref
-  if (x == g.a) {
-    assert g.a.action == g
-    src := g.a.it
+  var input: Ref
+  assert x.action == g
+  input := x.it
+  if (input.left == 0) {
+    item := Stop()
   } else {
-    assert x == g.b && g.b.action == g
-    src := g.b.it
+    input.left := input.left - 1
+    item := Yield(input.left)
   }
-  if (src.left == 0) { item := Stop() }
-  else {
-    src.left := src.left - 1
-    item := Yield(src.left)
-  }
-  fold graph(g)
 }
 
-// Router.visit swaps two references, which may alias, before the next call.
 method rotate(g: Ref) returns (target: Ref)
-  requires graph(g)
-  ensures graph(g) && member(g,target)
-  ensures remaining(g) == old(remaining(g))
-  decreases
 {
-  unfold graph(g)
   target := g.current
   g.current := g.other
   g.other := target
-  fold graph(g)
 }
 
-// SDK core/iterator.cj:385-403. The original item survives the callback.
 method inspect(g: Ref, x: Ref) returns (item: Reply)
-  requires graph(g) && member(g,x)
-  ensures graph(g) && remaining(g) == 0
 {
   item := pull(g,x)
   if (item.isYield) {
@@ -82,8 +36,6 @@ method inspect(g: Ref, x: Ref) returns (item: Reply)
 }
 
 method visit(g: Ref, v: Int)
-  requires graph(g) && v == remaining(g)
-  ensures graph(g) && remaining(g) == 0
 {
   var target: Ref
   target := rotate(g)
@@ -93,10 +45,8 @@ method visit(g: Ref, v: Int)
   }
 }
 
-// Construct the cycle and prove that the shared source is drained.
 method client(n: Int, alias: Bool)
   requires 0 <= n && n <= 9223372036854775807
-  decreases
 {
   var src: Ref
   var g: Ref
@@ -105,18 +55,15 @@ method client(n: Int, alias: Bool)
   var item: Reply
   src := new(left)
   src.left := n
-  g := new(a,b,current,other)
+  g := new(current,other)
   first := new(it,action)
   first.it := src
   first.action := g
   second := new(it,action)
   second.it := src
   second.action := g
-  g.a := first
-  g.b := second
   g.current := alias ? first : second
   g.other := first
-  fold graph(g)
   item := inspect(g,first)
-  assert remaining(g) == 0
+  assert src.left == 0
 }

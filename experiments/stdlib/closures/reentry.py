@@ -13,6 +13,7 @@ import tempfile
 import lazy
 from replay import HERE, change, native, verify
 from termination import ranks
+from reentry_contracts import infer
 
 
 def trace(checkout, work):
@@ -38,14 +39,15 @@ def declarations(source):
 def candidates(decls):
     # Prefer the integer argument; otherwise try the shared state's numeric
     # observation. Both must be nonnegative and prove the call comparisons.
-    observer, = [name for name, (h, _) in decls.items()
+    observer, = [h.splitlines()[0] for h, _ in decls.values()
                  if h.startswith('function ') and h.splitlines()[0].endswith(': Int')]
+    count = re.sub(r': \w+| ', '', observer.removeprefix('function '))
     result = {}
     for name, (header, _) in decls.items():
-        if not header.startswith('method ') or 'decreases' in header:
+        if not header.startswith('method ') or name == 'client' or 'decreases' in header:
             continue
         params = dict(re.findall(r'(\w+): (\w+)', header.split(')', 1)[0]))
-        measure = next((p for p, ty in params.items() if ty == 'Int'), f'{observer}({next(iter(params))})')
+        measure = next((p for p, ty in params.items() if ty == 'Int'), count)
         result[name] = (params, measure)
     return result
 
@@ -97,54 +99,88 @@ def annotate(source, decls, measures, edges):
         clause = f'decreases {level[name]}, {measure}, {phase[name]}'
         source = change(source, header, header + '\n  ' + clause)
         print(name, clause)
-    return source
+    client = decls['client'][0]
+    return change(source, client, client + '\n  decreases')
 
 
 def refill(source, *, at_zero=False):
-    # Undo the decrement on re-entry. Keep the final item's normal exit
-    # intact unless explicitly testing the separate postcondition failure.
-    guard = 'count < 9223372036854775807'
+    # Mutate only executable statements, before inferring any contracts.
+    slot = 'target.it.left'
+    guard = f'{slot} < 9223372036854775807'
     if not at_zero:
-        guard = '0 < count && ' + guard
-    test = guard.replace('count', 'g.a.it.left')
-    source = change(source, '  g.other := target', f'''  g.other := target
-  if ({test}) {{ g.a.it.left := g.a.it.left + 1 }}''')
-    test = guard.replace('count', 'old(remaining(g))')
-    return change(source, 'remaining(g) == old(remaining(g))\n',
-                  f'remaining(g) == ({test} ? old(remaining(g)) + 1 : old(remaining(g)))\n')
+        guard = f'0 < {slot} && ' + guard
+    return change(source, '  g.other := target', f'''  g.other := target
+  if ({guard}) {{
+    {slot} := {slot} + 1
+  }}''')
+
+
+def one_step(reset):
+    # A repeatable transition, independent of the recursive postconditions.
+    prefix, rest = reset.split('method inspect(', 1)
+    params = rest.split(')', 1)[0]
+    args = ','.join(re.findall(r'(\w+): Ref', params)[:-1])
+    entry = rest.split('  requires ', 1)[1].splitlines()[0]
+    successor = re.sub(r'\bx\b', 'target', entry)
+    count = f'remaining({args})'
+    return prefix + f'''method cycle({params}) returns (target: Ref)
+  requires {entry} && {count} == 2
+  ensures {successor} && {count} == 2
+  decreases
+{{
+  var item: Reply
+  item := pull({args},x)
+  assert item.isYield && item.value == 1
+  target := rotate({args})
+  assert item.value > 0
+}}
+'''
 
 
 def checks(work):
-    source = (HERE / 'reentry.vpr').read_text()
-    decls = declarations(source)
-    measures = candidates(decls)
+    raw = (HERE / 'reentry.vpr').read_text()
+    three = change(raw, '  g.other := first', '''  var third: Ref
+  third := new(it,action)
+  third.it := src
+  third.action := g
+  g.other := third''')
+    update = 'input.left := input.left - 1'
     with ThreadPoolExecutor(max_workers=4) as pool:
-        edges = list(pool.map(lambda name: prove_edge(work, decls, measures, name), measures))
-        linked = annotate(source, decls, measures, edges)
-        reset = refill(source)
+        def rank(source):
+            decls = declarations(source)
+            measures = candidates(decls)
+            edges = list(pool.map(lambda name: prove_edge(work, decls, measures, name), measures))
+            return measures, edges
+
+        source = infer(raw)
+        measures, edges = rank(source)
+        linked = annotate(source, declarations(source), measures, edges)
+        alternate = infer(change(three, update, 'input.left := input.left / 2'))
+        other, order = rank(alternate)
+        alternate = annotate(alternate, declarations(alternate), other, order)
+
+        stuck = infer(change(raw, update, 'input.left := input.left'))
+        _, flat = rank(stuck)
+        if ranks(flat) is not None:
+            raise ValueError('accepted a cycle with no strict edge')
+        print('stuttering cycle rejected: no strict edge')
+
+        reset = infer(refill(raw))
         _, weak = edge_unit(declarations(reset), measures, 'visit', '<=')
-        # Prove a repeatable transition, not just failure of one ranking.
-        one_step = reset.split('method inspect(', 1)[0] + '''
-method cycle(g: Ref, x: Ref) returns (target: Ref)
-  requires graph(g) && member(g,x) && remaining(g) == 2
-  ensures graph(g) && member(g,target) && remaining(g) == 2
-  decreases
-{
-  var item: Reply
-  item := pull(g,x)
-  assert item.isYield && item.value == 1
-  target := rotate(g)
-  assert item.value > 0
-}
-'''
+        # Try the working order on the changed bodies as a negative control.
+        bad_order = annotate(reset, declarations(reset), measures, edges)
         jobs = [
             ('linked-cycle', linked),
-            ('refill-partial-only', reset.split('method client(', 1)[0]),
-            ('refill-at-exit', refill(source, at_zero=True).split('method client(', 1)[0],
+            ('three-views-halving', alternate),
+            ('wrong-capture', infer(change(raw, 'second.action := g', 'second.action := second')),
+             'assert.failed'),
+            ('stutter-partial-only', stuck),
+            ('refill-partial-only', reset),
+            ('refill-at-exit', infer(refill(raw, at_zero=True)),
              'postcondition.violated'),
-            ('refill-cycle-step', one_step),
+            ('refill-cycle-step', one_step(reset)),
             ('refill-opaque', weak, 'assert.failed'),
-            ('refill-linked', refill(linked), 'Method might not terminate'),
+            ('refill-linked', bad_order, 'Method might not terminate'),
             ('forged-limit', change(weak, '<= old(v)', '<= old(v) + 1')),
             ('lost-phase', change(linked, 'decreases 0, v, 1', 'decreases 0, v, 0'),
              'Method might not terminate'),
@@ -155,6 +191,9 @@ method cycle(g: Ref, x: Ref) returns (target: Ref)
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--contracts']:
+        print(infer((HERE / 'reentry.vpr').read_text()), end='')
+        sys.exit()
     with tempfile.TemporaryDirectory() as tmp:
         trace(Path(sys.argv[1]), Path(tmp))
         checks(Path(tmp))
