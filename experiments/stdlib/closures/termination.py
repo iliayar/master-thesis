@@ -1,5 +1,6 @@
 """Run with the same environment and cangjie_runtime argument as replay.py.
-Hand-supplied call summaries, not a Cangjie parser or package verifier.
+Infer measures for the hand-lowered chain examples. The package-link cases
+use hand-supplied summaries. This is not a Cangjie parser or package verifier.
 """
 from concurrent.futures import ThreadPoolExecutor
 from graphlib import CycleError, TopologicalSorter
@@ -50,6 +51,74 @@ def ranks(edges):
     return level, phase
 
 
+def infer(source):
+    """Propose annotations for unary chain predicates and receiver methods.
+
+    Only match the small Viper fragment used below. The matches are guesses,
+    never proof evidence: Silicon checks the resulting program including every
+    recursive call, the depth function and the extra preservation conditions.
+    """
+    shape = re.search(
+        r'predicate (\w+)\((\w+): Ref\) \{[^{}]*?'
+        r'(\2(?:\.\w+)? != (?:0|null)) ==>[^{}]*?&&\s*\1\(\2\.(\w+)\)\)?\s*\}',
+        source)
+    if not shape:
+        raise ValueError('no guarded recursive chain predicate')
+    pred, x, guard, field = shape.groups()
+    owner = f'{pred}({x})'
+    depth = f'''
+function depth({x}: Ref): Int
+  requires {owner}
+  ensures result >= 0
+  decreases {owner}
+{{ unfolding {owner} in ({guard} ? 1 + depth({x}.{field}) : 0) }}
+'''
+    prelude, *methods = source.split('\nmethod ')
+    bodies = {}
+    for method in methods:
+        header, body = method.split('\n{', 1)
+        name = header.split('(', 1)[0]
+        if header.startswith(f'{name}({x}: Ref)') and f'requires {owner}' in header:
+            bodies[name] = body
+
+    # A direct receiver call preserves the candidate; a call on an owned
+    # projection may lower it. No such inference for arbitrary references.
+    edges = []
+    for name, body in bodies.items():
+        children = set(re.findall(rf'var (\w+): Ref := {x}\.{field}\b', body))
+        children.add(f'{x}.{field}')
+        for target, arg in re.findall(r'\b(\w+)\(([\w.]+)\)', body):
+            if target in bodies:
+                relation = 'down' if arg in children else 'weak' if arg == x else 'unknown'
+                edges.append((name, target, relation))
+    order = ranks(edges)
+    if order is None:
+        raise ValueError('no ordering for the candidate chain measure')
+    level, phase = order
+
+    result = [prelude, depth]
+    for method in methods:
+        header, body = method.split('\n{', 1)
+        name = header.split('(', 1)[0]
+        if name in bodies:
+            header += f'\n  ensures depth({x}) <= old(depth({x}))'
+            header += f'\n  decreases {level.get(name, 0)}, depth({x}), {phase.get(name, 0)}'
+        else:
+            header += '\n  decreases'
+        # In a normalized countdown, an early exit sets the stop flag
+        # instead of decrementing. Preserve the child bound across polls.
+        def countdown(match):
+            stop, counter, child = match.groups()
+            return (match[0] + f'\n      invariant depth({child}) < old(depth({x}))'
+                    + f'\n      decreases {stop} ? 0 : {counter}')
+
+        body = re.sub(rf'while \(!(\w+) && ([\w.]+) > 0\)\n'
+                      rf'(?: +invariant [^\n]+\n)* +invariant {pred}\((\w+)\)',
+                      countdown, body)
+        result.append(f'\nmethod {header}\n{{{body}')
+    return ''.join(result)
+
+
 def link_cases():
     library = [('run', 'step', 'unknown')]
     linked = library + [('step', 'reenter', 'weak'), ('reenter', 'run', 'unknown')]
@@ -97,7 +166,31 @@ method reenter(x: Ref) decreases 0 { run(x) }
 }
 method callback(h: Int) requires h == 0 decreases 2*h { poll(h+1) }
 '''
-    model = (HERE / 'termination.vpr').read_text()
+    source = (HERE / 'termination.vpr').read_text()
+    model = infer(source)
+    # A second shape and guard, from the existing two-stack queue. A method
+    # returning its permission might have changed the tail's depth.
+    queue = (STDLIB.parent / 'expressiveness/queue.vpr').read_text()
+    chain = queue[queue.index('field front:'):queue.index('predicate queue(')]
+    walk = chain + '''
+method walk(x: Ref)
+  requires owned(x)
+  ensures owned(x)
+{
+  unfold owned(x)
+  if (x != null) { walk(x.tail) }
+  fold owned(x)
+}
+'''
+    twice = change(walk, 'walk(x.tail)', 'walk(x.tail); walk(x.tail)')
+    direct = change(walk, 'ensures owned(x)', 'ensures owned(x) decreases owned(x)')
+    growing = change(source, '  }\n  fold cursor(x)', '''  }
+  var extra: Ref
+  extra := wrap(c,1,1)
+  x.child := extra
+  fold cursor(x)''')
+    constant = change(model, 'decreases 0, depth(x), 1', 'decreases 0')
+    constant = change(constant, 'decreases 0, depth(x), 0', 'decreases 1')
     progress = (STDLIB / 'classified-cursor.vpr').read_text() + '\n' + (HERE / 'progress.vpr').read_text()
     jobs = [
         ('missing-dispatch-edge', hidden),
@@ -105,11 +198,15 @@ method callback(h: Int) requires h == 0 decreases 2*h { poll(h+1) }
          'Method might not terminate'),
         ('take-skip', model),
         ('new-wrapper', reset, 'Method might not terminate'),
-        ('constant-rank', change(change(model, '2*h + 1', '0'), 'decreases 2*h', 'decreases 1'),
+        ('predicate-once', direct),
+        ('predicate-twice', change(direct, 'walk(x.tail)', 'walk(x.tail); walk(x.tail)'),
          'Method might not terminate'),
-        ('stuck-skip', change(model, 'if (item) { x.remaining := x.remaining - 1 }', 'if (item) { }'),
-         'Loop might not terminate'),
-        ('false-height', change(model, 'fold cursor(x,k+1)', 'fold cursor(x,k)'), 'fold.failed'),
+        ('inferred-twice', infer(twice)),
+        ('growing-child-ownership', growing),
+        ('growing-child', infer(growing), 'postcondition.violated'),
+        ('constant-rank', constant, 'Method might not terminate'),
+        ('stuck-skip', infer(change(source, 'if (item) { x.remaining := x.remaining - 1 }',
+                                   'if (item) { }')), 'Loop might not terminate'),
         ('finite-filter-and-infinite-edge', progress),
         ('non-strict-filter', change(progress, 'r.isSome ==> targetExtent(p).bound < targetExtent(q).bound',
                                      'r.isSome ==> targetExtent(p).bound <= targetExtent(q).bound'),
@@ -123,6 +220,9 @@ method callback(h: Int) requires h == 0 decreases 2*h { poll(h+1) }
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--emit']:
+        print(infer((HERE / 'termination.vpr').read_text()), end='')
+        sys.exit()
     link_cases()
     with tempfile.TemporaryDirectory() as tmp:
         sdk_trace(Path(sys.argv[1]), Path(tmp))

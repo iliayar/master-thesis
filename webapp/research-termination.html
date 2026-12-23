@@ -30,6 +30,7 @@
           <li><a href="#dispatch">The missing dispatch edge</a></li>
           <li><a href="#automatic">Which measures can be inferred?</a></li>
           <li><a href="#adapters">Forwarding, callbacks and filtering</a></li>
+          <li><a href="#structural">Inferring depth from ownership</a></li>
           <li><a href="#replay">What the experiment checks</a></li>
           <li><a href="#evidence">Which cycles need justification?</a></li>
           <li><a href="#options">Options and maintenance costs</a></li>
@@ -75,7 +76,7 @@ class A &lt;: I {
       </section>
       <section id="adapters">
         <h2>Forwarding, callbacks and filtering</h2>
-        <p><a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L141-L219">SkipIterator and TakeIterator</a> each store a previously constructed iterator. Allocation order suggests a decrease, but the proof needs no clock. For a chain ending in a leaf that returns immediately, let \(h=0\) at the leaf. The ownership predicate for a wrapper at \(h&gt;0\) contains the child predicate at \(h-1\). Construction proves the fold at \(h+1\) from a child at \(h\). A poll returns ownership at the original height.</p>
+        <p><a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L141-L219">SkipIterator and TakeIterator</a> each store a previously constructed iterator. Allocation order suggests a decrease, but the proof needs no clock. Count the wrappers above a leaf. Dispatch at height \(h\) calls the selected adapter at the same height. Its child starts at \(h-1\). With two phases at one level, the tuple order is equivalent to:</p>
         <pre><code>dispatch(h)   decreases 2*h + 1
 adapter(h)    decreases 2*h
 child poll    dispatch(h - 1)</code></pre>
@@ -83,17 +84,35 @@ child poll    dispatch(h - 1)</code></pre>
         <p><strong>Counterexample: a fresh wrapper.</strong> A leaf calls a callback that evaluates <code>leaf.take(1).next()</code>. The wrapper forwards to the same leaf, which repeats the callback. Every wrapper points to an older object. Yet the heights repeat \(0,1,0,1,\ldots\). The callback raises the height inside a cycle. Neither an immutable field nor a local constructor check justifies ignoring that edge. This example concerns call order; a contract requiring exclusive ownership may already forbid the re-entry.</p>
         <p><strong>Counterexample: a returning child.</strong> In <a href="https://github.com/cangjielanguage/cangjie_runtime/blob/1e426a3198a4d37d28bb9db5bf7a3217b6e9a5ef/stdlib/libs/std/core/iterator.cj#L37-L67">FilterIterator.next</a>, every child call can return and still leave the same loop enabled. With an endless stream of ones and a predicate that rejects every item, <code>source.take(3).filter(reject).next()</code> returns <code>None</code>; <code>source.filter(reject).take(3).next()</code> never finishes its first poll. A finite upstream bound decreasing on <code>Some</code> suffices. A bound on the number of rejected items before a match or exhaustion would also suffice; the general iterator contract gives neither.</p>
       </section>
+      <section id="structural">
+        <h2>Inferring depth from ownership</h2>
+        <p><strong>No height argument is needed for these chains.</strong> The input already describes which fields a poll owns and when that includes a child. For a unary predicate \(P(x)\) with one recursive occurrence \(P(x.f)\) guarded by \(G(x)\), generate a read-only function:</p>
+        <pre><code>function depth(x: Ref): Int
+  requires P(x)
+  ensures result &gt;= 0
+  decreases P(x)
+{ unfolding P(x) in (G(x) ? 1 + depth(x.f) : 0) }</code></pre>
+        <p>The <a href="https://viper.ethz.ch/tutorial/termination-measures.html">nested predicate instance</a> justifies recursion in this function. In the iterator model the guard is <code>x.kind != 0</code> and the projection is <code>x.child</code>. In the queue’s linked chain they are <code>x != null</code> and <code>x.tail</code>.</p>
+        <p><strong>Why not use the predicate directly on the method?</strong> Silicon accepts one recursive call on the tail with <code>decreases owned(x)</code>. With two calls it rejects the second. The first call returns <code>owned(x.tail)</code>, but the contract does not relate the returned chain to the original one. This matters for <code>skip</code>, which polls the same child repeatedly.</p>
+        <p>Generate these extra proof obligations, not assumptions or changes to the user’s contract:</p>
+        <ul>
+          <li>Give each recursive method the measure \((L,\operatorname{depth}(x),p)\). Infer phases from calls on the same receiver. Try a strict depth decrease for calls on a child. Viper checks the actual arguments.</li>
+          <li>Prove <code>depth(x) &lt;= old(depth(x))</code> on return. For the skip loop, preserve <code>depth(c) &lt; old(depth(x))</code>, where <code>c</code> is the child and <code>old</code> means method entry. This covers the next iteration and the final poll after the loop.</li>
+          <li>For the normalized guard <code>!ended &amp;&amp; x.remaining &gt; 0</code>, try <code>ended ? 0 : x.remaining</code>. Returning <code>None</code> sets the stop flag instead of decrementing the counter.</li>
+        </ul>
+        <p><strong>Control:</strong> insert a fresh wrapper between a parent and its child just before returning. The ordinary ownership proof still passes; the generated depth postcondition fails. This mutation need not diverge. Non-growth is sufficient for this proof, not required for every terminating method. With an opaque child, the corresponding bound must come from a checked public guarantee, not an inspection of its implementation.</p>
+      </section>
       <section id="replay">
         <h2>What the experiment checks</h2>
         <p>From the repository root, with Cangjie 1.2.1, Java and Z3 on <code>PATH</code> and <code>VIPER_JAR</code> pointing to the ViperServer jar:</p>
         <pre><code>python3 -B experiments/stdlib/closures/termination.py ../Cangjie/cangjie_runtime</code></pre>
         <ul>
-          <li>The graph calculation takes hand-written edge summaries. It distinguishes a newly linked recursive target from a leaf, forwarding from same-height recursion, and a height reset inside a cycle from one outside it.</li>
+          <li>Package-link cases use hand-written edge summaries. They distinguish a newly linked recursive target from a leaf, forwarding from same-height recursion, and a height reset inside a cycle from one outside it.</li>
           <li>The native run compiles the pinned SDK slices with renamed base types. It exercises nested forwarding, early exhaustion during skipping and two returning filters. It does not use a timeout as evidence of divergence.</li>
-          <li>Silicon accepts the incomplete graph with a bodyless <code>step</code> and rejects the same graph with the missing call restored. <code>termination.vpr</code> checks the three-target model with explicit dispatch, nonnegative counts and only the result tag. Constant ranks, a false constructor height, a stuck skip loop and the callback reset fail their respective checks.</li>
+          <li>Silicon accepts the incomplete graph with a bodyless <code>step</code> and rejects the same graph with the missing call restored. The input <code>termination.vpr</code> models three targets with explicit dispatch, nonnegative counts and only the result tag. Run the script with <code>--emit</code> instead of the checkout path to see the inferred Viper program. Constant ranks, a stuck skip loop and the callback reset fail their respective checks.</li>
           <li><code>progress.vpr</code> uses the <a href="/research-classified-cursor.html">classified cursor contract</a>. It proves termination for the finite rejecting filter, and that one iteration on an infinite source returns to an infinite state with the item rejected. Weakening strict progress to non-increase loses the loop proof.</li>
         </ul>
-        <p><strong>Limit.</strong> The experiment infers levels and phases, not the height predicate, the loop invariant or the complete target set. It does not prove a package linker correct. For automatic inference, try the child relation already present in an ownership predicate, then a counter from a loop guard. If neither works, require checked evidence or leave termination unproved. Failure to find a ranking is not proof of divergence.</p>
+        <p><strong>Limit.</strong> The replay recognizes a small fragment of hand-translated Viper: one guarded recursive link, unary receiver methods and a countdown with an exit flag. It derives the depth function, method measures, non-growth checks and countdown proof from that input. It does not infer the ownership predicate, discover all targets, prove a linker correct or infer a filter’s progress contract. No such inference is assumed by the main proposal.</p>
       </section>
       <section id="evidence">
         <h2>Which cycles need justification?</h2>
