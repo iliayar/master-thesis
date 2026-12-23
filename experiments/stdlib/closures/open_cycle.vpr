@@ -1,0 +1,93 @@
+// Hand lowering of open_cycle.cj. One session s fixes a source and action.
+// A present view is its reference. Its origin and action capture must both be s.
+adt Reply { Stop() Yield(value: Int) }
+field view: Ref
+field origin: Ref
+field capture: Ref
+field left: Int
+
+predicate session(s: Ref)
+{
+  acc(s.view) && s.view != null &&
+  acc(s.view.origin) && s.view.origin == s &&
+  acc(s.view.capture) && s.view.capture == s &&
+  acc(s.left) && 0 <= s.left && s.left <= 9223372036854775807
+}
+
+function fuel(s: Ref): Int
+  requires session(s)
+  ensures 0 <= result && result <= 9223372036854775807
+  decreases
+{ unfolding session(s) in s.left }
+
+method put(s: Ref, n: Int)
+  requires session(s) && 0 <= n && n <= 9223372036854775807
+  ensures session(s) && fuel(s) == n
+  decreases
+{
+  unfold session(s)
+  s.left := n
+  fold session(s)
+}
+
+// The client binds the view once. The proof does not assume a final count.
+method client(n: Int) returns (item: Reply)
+  requires 0 <= n && n <= 9223372036854775807
+  decreases
+{
+  var s: Ref
+  var wrapper: Ref
+  s := new(view,left)
+  wrapper := new(origin,capture)
+  s.left := n
+  wrapper.origin := s
+  wrapper.capture := s
+  s.view := wrapper
+  fold session(s)
+  item := inspect(s)
+}
+
+// Bodies below are alternatives, not methods available to one another.
+// SDK Iterator.inspect: the callback runs only on Yield, before return.
+method inspect(s: Ref) returns (item: Reply)
+{
+  item := poll(s)
+  if (item.isYield) {
+    visit(s,item.value)
+  }
+}
+
+method spend(s: Ref) returns (item: Reply)
+{
+  if (fuel(s) == 0) { item := Stop() }
+  else {
+    put(s,fuel(s) - 1)
+    item := Yield(fuel(s))
+  }
+}
+
+method peek(s: Ref) returns (item: Reply)
+{
+  if (fuel(s) == 0) { item := Stop() }
+  else { item := Yield(fuel(s)) }
+}
+
+method again(s: Ref, v: Int)
+{
+  var ignored: Reply
+  ignored := inspect(s)
+}
+
+method split(s: Ref, v: Int)
+{
+  if (fuel(s) > 0) {
+    put(s,fuel(s) / 2)
+    var ignored: Reply
+    ignored := inspect(s)
+    ignored := inspect(s)
+  }
+}
+
+method finish(s: Ref, v: Int)
+{
+}

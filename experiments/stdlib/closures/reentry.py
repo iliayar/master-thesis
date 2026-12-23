@@ -16,15 +16,12 @@ from termination import ranks
 from reentry_contracts import infer
 
 
-def trace(checkout, work):
+def inspect_source(checkout, harness):
     lines = subprocess.check_output(['git', '-C', checkout, 'show', f'{lazy.REV}:{lazy.SDK}'],
                                     text=True).splitlines(keepends=True)
     sdk = ''.join(lines[:7] + lines[13:17] + lines[21:35] + lines[384:403]
                   + lines[472:473] + lines[518:522]) + '}\n'
-    source = re.sub(r'\b(Iterator|Iterable)\b', r'Slice\1', sdk + (HERE / 'reentry.cj').read_text())
-    native(work, 'reentry', source, ['None 0 false None', 'Some(0) 0 true None',
-                                    'Some(1) 0 false None', 'Some(4) 0 true None',
-                                    'Some(3) 0 true None'])
+    return re.sub(r'\b(Iterator|Iterable)\b', r'Slice\1', sdk + (HERE / harness).read_text())
 
 
 def declarations(source):
@@ -195,5 +192,7 @@ if __name__ == '__main__':
         print(infer((HERE / 'reentry.vpr').read_text()), end='')
         sys.exit()
     with tempfile.TemporaryDirectory() as tmp:
-        trace(Path(sys.argv[1]), Path(tmp))
+        native(Path(tmp), 'reentry', inspect_source(Path(sys.argv[1]), 'reentry.cj'),
+               ['None 0 false None', 'Some(0) 0 true None', 'Some(1) 0 false None',
+                'Some(4) 0 true None', 'Some(3) 0 true None'])
         checks(Path(tmp))

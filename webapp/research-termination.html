@@ -34,6 +34,7 @@
           <li><a href="#opaque">What crosses an opaque interface?</a></li>
           <li><a href="#reentry">Callbacks that re-enter a mutable graph</a></li>
           <li><a href="#inferred-contracts">Which callback contracts can be inferred?</a></li>
+          <li><a href="#open-cycle">Can a future callback supply the decrease?</a></li>
           <li><a href="#replay">What the experiment checks</a></li>
           <li><a href="#evidence">Which cycles need justification?</a></li>
           <li><a href="#options">Options and maintenance costs</a></li>
@@ -167,6 +168,26 @@ visit(g, v)     decreases v, 1</code></pre>
         <p><strong>Limit.</strong> This is inference for a fixed, closed client. The hand translation identifies the callback and splits out the two helpers. The analysis assumes one allocation per site, one numeric field and a single conditional per helper. It does not infer a public progress guarantee for an unknown iterator. A failed candidate leaves termination unproved; it cannot narrow the client’s inputs.</p>
         <pre><code>python3 -B experiments/stdlib/closures/reentry.py --contracts
 python3 -B experiments/stdlib/closures/reentry.py ../Cangjie/cangjie_runtime</code></pre>
+      </section>
+      <section id="open-cycle">
+        <h2>Can a future callback supply the decrease?</h2>
+        <p><strong>Yes, if the library exports a conditional result.</strong> When the source yields an item, the SDK’s <code>inspect</code> view calls the action before returning. The action may poll the view again. Requiring every source to make progress would rule out a source that only reads the counter, even if the action halves it before re-entry.</p>
+        <p>Fix one shared ownership predicate and a nonnegative observation \(h\) of the session. Neither the fields nor the constructor are visible in the library proof. Each method restores ownership and proves \(h_{\rm out} \le h_{\rm in}\) on normal return. A source may additionally prove \(Y\): <em>if it yields,</em> \(h_{\rm out} &lt; h_{\rm in}\). Stopping at zero needs no decrease.</p>
+        <p><strong>Before seeing any implementations,</strong> check the view twice: with and without \(Y\). Only the first proof establishes a strict drop from view entry to callback entry. Keep both results. For each new body, Silicon checks its return contract and which nested calls strictly decrease the entry count, using only imported signatures. The linker selects the matching proof and orders the weak edges. It need not verify the library body for each new pairing.</p>
+        <table>
+          <thead><tr><th>Source</th><th>Action</th><th>Link result</th></tr></thead>
+          <tbody>
+            <tr><td>Spend one on yield</td><td>Poll again</td><td>Strict on entry to the action.</td></tr>
+            <tr><td>Read only</td><td>Halve a positive count, then poll twice</td><td>Strict at both re-entries. The first call’s non-growth guarantee justifies the second.</td></tr>
+            <tr><td>Read only</td><td>Return</td><td>No cycle. No strict edge needed.</td></tr>
+            <tr><td>Read only</td><td>Poll again</td><td>Rejected. A positive count repeats unchanged.</td></tr>
+            <tr><td>Poll the view before spending</td><td>Return</td><td>Rejected even with \(Y\). The source re-enters before it returns anything.</td></tr>
+          </tbody>
+        </table>
+        <p><strong>Why the last case matters.</strong> The source’s return contract is valid under partial correctness. Checking only the original view–action cycle would accept it. Each provider must export <em>all</em> outgoing calls as well as facts about returns. Treat an opaque call as terminating only conditionally, until every dependency is discharged.</p>
+        <p><strong>What remains fixed.</strong> This hand translation binds one source and one action per session. The shared predicate, observer and candidate contract forms are inputs; which inequalities hold and the phase order are inferred. This is not a guarantee for bare <code>Iterator</code>. A new binding needs a link check. Changing targets during a call would require accounting for every reachable target, not choosing a favorable proof per invocation.</p>
+        <p>The replay checks the store and construction separately, then cross-checks the link decisions with concrete Viper bodies. It also rejects a stale reliance on \(Y\), an action that increases the counter and a view bound to the wrong receiver.</p>
+        <pre><code>python3 -B experiments/stdlib/closures/open_cycle.py ../Cangjie/cangjie_runtime</code></pre>
       </section>
       <section id="replay">
         <h2>What the experiment checks</h2>
