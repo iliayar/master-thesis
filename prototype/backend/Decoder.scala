@@ -74,18 +74,18 @@ object Decoder {
     expr
   }
 
-  // A value-producing block must end in a return or an if whose arms both return.
-  // No early returns: a returned value cannot be overwritten by later statements.
+  // A trailing proof step must not displace a block's implicit value.
   private def block(json: JsValue, outer: Scope, result: Option[Type])(implicit signatures: Signatures): Block = {
     val nodes = json.items
-    require(result.isEmpty || nodes.nonEmpty, "missing return value")
+    val lastExecutable = nodes.lastIndexWhere(_.text("kind") != "assert")
+    require(result.isEmpty || lastExecutable >= 0, "missing return value")
     var scope = outer
     var declared = Set.empty[String]
     nodes.indices.map { i =>
       val node = nodes(i)
-      val expected = if (i == nodes.size - 1) result else None
+      val expected = if (i == lastExecutable) result else None
       val kind = node.text("kind")
-      require(expected.isEmpty || kind == "return" || kind == "if", "missing final return")
+      require(expected.isEmpty || kind == "return" || kind == "result" || kind == "if", "missing final return")
       def checked(key: String, tpe: Type): Expr = {
         val expr = expression(node.field(key), scope)
         require(expr.tpe == tpe, s"$kind: expected $tpe, got ${expr.tpe}")
@@ -123,9 +123,10 @@ object Decoder {
             case call: Call => Evaluate(call)
             case _ => deserializationError("expected a call statement")
           }
-        case "return" =>
+        case "return" | "result" =>
           node.shape("kind", "value")
-          Return(checked("value", expected.getOrElse(deserializationError("unexpected return"))))
+          val tpe = expected.getOrElse(deserializationError("unexpected return"))
+          Return(checked("value", tpe), explicit = kind == "return")
         case _ => deserializationError(s"unknown statement: $kind")
       }
     }.toVector

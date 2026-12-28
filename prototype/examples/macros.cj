@@ -20,3 +20,12 @@ func run(start: Int64): Int64 {
     }
     return i
 }
+
+func anchored(x: Int64): Int64 {
+    @Assert(first(x))
+    @Assert(second(x))
+    @CallProof[given history = before](advance(x))
+    @Assert(afterCall(x))
+    x
+    @Assert(atExit(x))
+}

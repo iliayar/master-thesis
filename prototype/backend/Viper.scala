@@ -99,7 +99,7 @@ object Viper {
           }
           // TODO: add user loop invariants and termination measures.
           body += v.While(guard, invariants.result(), block(loopBody, scope))()
-        case Return(value) =>
+        case Return(value, _) =>
           val rhs = evaluate(value)
           body += v.LocalVarAssign(result.localVar, rhs)()
       }

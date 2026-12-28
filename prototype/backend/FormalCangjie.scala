@@ -39,7 +39,7 @@ object FormalCangjie {
   final case class While(condition: Expr, annotations: Vector[Annotation], body: Block) extends Stmt
   final case class Assert(payload: String) extends Stmt
   final case class Evaluate(call: Call) extends Stmt
-  final case class Return(value: Expr) extends Stmt
+  final case class Return(value: Expr, explicit: Boolean) extends Stmt
 
   final case class Function(name: String, params: Vector[Binding], returnType: Type,
                             annotations: Vector[Annotation], body: Block)
@@ -54,7 +54,7 @@ object FormalCangjie {
       case Declare(_, init) => annotated(init)
       case Assign(_, value) => annotated(value)
       case Evaluate(call) => annotated(call)
-      case Return(value) => annotated(value)
+      case Return(value, _) => annotated(value)
       case If(cond, yes, no) => annotated(cond) || hasProof(yes) || hasProof(no)
       case While(cond, annotations, body) => annotations.nonEmpty || annotated(cond) || hasProof(body)
     }

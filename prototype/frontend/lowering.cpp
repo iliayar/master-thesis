@@ -123,7 +123,7 @@ Json Lowering::expression(const Node& node)
     }
 }
 
-// A final implicit value is a return, including in the branches of a tail if.
+// Keep implicit results distinct: proof steps can follow them before block exit.
 Json Lowering::statement(const Node& node, bool tail)
 {
     switch (node.astKind) {
@@ -166,11 +166,14 @@ Json Lowering::statement(const Node& node, bool tail)
         case ASTKind::RETURN_EXPR: {
             const auto& ret = static_cast<const ReturnExpr&>(node);
             if (!tail || !ret.expr) reject(node, "expected a final return with a value");
-            return statement(*ret.expr, true);
+            if (ret.expr->astKind == ASTKind::IF_EXPR) return statement(*ret.expr, true);
+            Json result = {{"kind", "return"}};
+            result["value"] = expression(*ret.expr);
+            return result;
         }
         default:
             if (!tail && node.astKind != ASTKind::CALL_EXPR) reject(node, "statement");
-            Json result = {{"kind", tail ? "return" : "evaluate"}};
+            Json result = {{"kind", tail ? "result" : "evaluate"}};
             result["value"] = expression(node);
             return result;
     }
@@ -181,12 +184,13 @@ Json Lowering::block(const Block& body, bool returnsValue)
     Json statements = Json::array();
     auto proofs = take(body);
     auto next = proofs.begin();
-    for (size_t i = 0; i <= body.body.size(); ++i) {
-        while (next != proofs.end() && next->index == i) {
+    auto emitAssertions = [&](const Node* anchor) {
+        while (next != proofs.end() && next->before == anchor) {
             statements.push_back({{"kind", "assert"}, {"payload", next->payload}});
             ++next;
         }
-        if (i == body.body.size()) break;
+    };
+    for (size_t i = 0; i < body.body.size(); ++i) {
         const auto& node = *body.body[i];
         const bool last = i + 1 == body.body.size();
         // Sema's UnitifyIf appends () to both arms of a discarded if/else.
@@ -194,9 +198,11 @@ Json Lowering::block(const Block& body, bool returnsValue)
             node.TestAttr(Attribute::COMPILER_ADD) && static_cast<const LitConstExpr&>(node).kind == LitConstKind::UNIT) {
             continue;
         }
+        emitAssertions(&node);
         statements.push_back(statement(node, returnsValue && last));
     }
-    if (next != proofs.end()) reject(body, "lost proof statement");
+    emitAssertions(nullptr);
+    if (next != proofs.end()) reject(body, "lost or reordered assertion anchor");
     return statements;
 }
 

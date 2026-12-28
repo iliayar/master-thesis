@@ -35,7 +35,9 @@ object Cangjie {
         case While(condition, head, body) => code.append(s"while (${expression(condition)}) ${block(body, inner, head)}")
         case Assert(payload) => code.append(s"@Assert($payload)")
         case Evaluate(call) => code.append(expression(call))
-        case Return(value) => code.append(s"return ${expression(value)}")
+        case Return(value, explicit) =>
+          if (explicit) code.append("return ")
+          code.append(expression(value))
       }
       code.append('\n')
     }

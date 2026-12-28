@@ -18,7 +18,8 @@ namespace fcj {
 struct Macro {
     std::string name;
     std::string payload;
-    size_t index; // For standalone proof steps: number of preceding executable statements.
+    // For assertions in a block, nullptr denotes the end of that block.
+    const Cangjie::AST::Node* before = nullptr;
 };
 using Macros = std::unordered_map<const Cangjie::AST::Node*, std::vector<Macro>>;
 

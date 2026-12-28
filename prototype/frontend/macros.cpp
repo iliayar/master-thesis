@@ -21,12 +21,12 @@ struct Capture {
         return call.macroCallDiagInfo.fullName;
     }
 
-    Macro capture(const Node& node, const MacroInvocation& call, size_t index = 0)
+    Macro capture(const Node& node, const MacroInvocation& call)
     {
         if (call.isCompileTimeVisible) reject(node, "compile-time visible verification macro");
         auto begin = call.hasAttr ? call.leftSquarePos : call.leftParenPos;
         auto end = call.hasAttr ? call.rightSquarePos : call.rightParenPos;
-        return {name(call), compiler.GetSourceManager().GetContentBetween(begin + 1, end), index};
+        return {name(call), compiler.GetSourceManager().GetContentBetween(begin + 1, end)};
     }
 
     void contracts(OwnedPtr<Decl>& decl)
@@ -84,24 +84,29 @@ struct Capture {
 
     void statements(Block& block)
     {
-        // Assertions occupy gaps between executable statements, not the next
-        // statement's metadata. A trailing assertion in a loop stays in its body.
+        // Keep proof steps separate from annotations on the executable node.
+        // Entries still pending after the last node belong to this block's end.
         auto& nodes = block.body;
+        std::vector<Macro> proofs;
+        size_t pending = 0;
         size_t kept = 0;
         for (size_t i = 0; i < nodes.size(); ++i) {
             auto& node = nodes[i];
             if (node->astKind == ASTKind::MACRO_EXPAND_EXPR) {
                 auto& call = *node->GetInvocation();
                 if (name(call) == "Assert" && !call.hasAttr && call.hasParenthesis) {
-                    macros[&block].push_back(capture(*node, call, kept));
+                    proofs.push_back(capture(*node, call));
                     continue;
                 }
                 callProof(node);
             }
+            // Anchor to the surviving call, never to its discarded wrapper.
+            while (pending < proofs.size()) proofs[pending++].before = &*node;
             if (kept != i) nodes[kept] = std::move(node);
             ++kept;
         }
         nodes.resize(kept);
+        if (!proofs.empty()) macros.emplace(&block, std::move(proofs));
     }
 
     void run()
