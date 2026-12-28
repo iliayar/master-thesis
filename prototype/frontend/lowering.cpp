@@ -51,7 +51,32 @@ const char* operation(const BinaryExpr& expr)
     }
 }
 
-Json expression(const Node& node)
+struct Lowering {
+    Macros& macros;
+    const File& file;
+    Json expression(const Node& node);
+    Json statement(const Node& node, bool tail);
+    Json block(const Block& body, bool returnsValue);
+    Json function(const Decl& decl);
+
+    std::vector<Macro> take(const Node& node)
+    {
+        auto entry = macros.extract(&node);
+        if (entry.empty()) return {};
+        return std::move(entry.mapped());
+    }
+
+    Json annotations(const Node& node)
+    {
+        Json list = Json::array();
+        for (auto& macro : take(node)) {
+            list.push_back({{"name", macro.name}, {"payload", macro.payload}});
+        }
+        return list;
+    }
+};
+
+Json Lowering::expression(const Node& node)
 {
     switch (node.astKind) {
         case ASTKind::PAREN_EXPR:
@@ -79,15 +104,27 @@ Json expression(const Node& node)
             result["right"] = expression(*expr.rightExpr);
             return result;
         }
-        // TODO: preserve resolved call targets and source spans for proof diagnostics.
+        case ASTKind::CALL_EXPR: {
+            const auto& call = static_cast<const CallExpr&>(node);
+            auto target = call.resolvedFunction;
+            if (call.baseFunc->astKind != ASTKind::REF_EXPR || !target || target->curFile.get() != &file ||
+                !call.defaultArgs.empty()) {
+                reject(node, "expected a direct call to a function in this file");
+            }
+            Json result = {{"kind", "call"}, {"name", nameOf(*target)}, {"type", typeOf(node)}, {"args", Json::array()}};
+            for (const auto& arg : call.args) {
+                if (arg->withInout || !arg->name.Val().empty()) reject(*arg, "expected a positional argument");
+                result["args"].push_back(expression(*arg->expr));
+            }
+            result["annotations"] = annotations(node);
+            return result;
+        }
         default: reject(node, "expression");
     }
 }
 
-Json block(const Block& body, bool returnsValue);
-
 // A final implicit value is a return, including in the branches of a tail if.
-Json statement(const Node& node, bool tail)
+Json Lowering::statement(const Node& node, bool tail)
 {
     switch (node.astKind) {
         case ASTKind::VAR_DECL: {
@@ -122,6 +159,7 @@ Json statement(const Node& node, bool tail)
             const auto& loop = static_cast<const WhileExpr&>(node);
             Json result = {{"kind", "while"}};
             result["condition"] = expression(*loop.condExpr);
+            result["annotations"] = annotations(loop);
             result["body"] = block(*loop.body, false);
             return result;
         }
@@ -131,17 +169,24 @@ Json statement(const Node& node, bool tail)
             return statement(*ret.expr, true);
         }
         default:
-            if (!tail) reject(node, "statement");
-            Json result = {{"kind", "return"}};
+            if (!tail && node.astKind != ASTKind::CALL_EXPR) reject(node, "statement");
+            Json result = {{"kind", tail ? "return" : "evaluate"}};
             result["value"] = expression(node);
             return result;
     }
 }
 
-Json block(const Block& body, bool returnsValue)
+Json Lowering::block(const Block& body, bool returnsValue)
 {
     Json statements = Json::array();
-    for (size_t i = 0; i < body.body.size(); ++i) {
+    auto proofs = take(body);
+    auto next = proofs.begin();
+    for (size_t i = 0; i <= body.body.size(); ++i) {
+        while (next != proofs.end() && next->index == i) {
+            statements.push_back({{"kind", "assert"}, {"payload", next->payload}});
+            ++next;
+        }
+        if (i == body.body.size()) break;
         const auto& node = *body.body[i];
         const bool last = i + 1 == body.body.size();
         // Sema's UnitifyIf appends () to both arms of a discarded if/else.
@@ -151,10 +196,11 @@ Json block(const Block& body, bool returnsValue)
         }
         statements.push_back(statement(node, returnsValue && last));
     }
+    if (next != proofs.end()) reject(body, "lost proof statement");
     return statements;
 }
 
-Json function(const Decl& decl)
+Json Lowering::function(const Decl& decl)
 {
     if (decl.astKind != ASTKind::FUNC_DECL) reject(decl, "expected a top-level function");
     const auto& fn = static_cast<const FuncDecl&>(decl);
@@ -169,16 +215,19 @@ Json function(const Decl& decl)
         if (param->isNamedParam || param->assignment || param->hasLetOrVar) reject(*param, "non-positional parameter");
         result["params"].push_back({{"name", nameOf(*param)}, {"type", typeOf(*param)}});
     }
+    result["annotations"] = annotations(fn);
     result["body"] = block(*body.body, true);
     return result;
 }
 } // namespace
 
-void writeJson(std::ostream& out, const File& file)
+void writeJson(std::ostream& out, const File& file, Macros& macros)
 {
     if (file.decls.empty()) throw std::runtime_error("expected at least one function");
-    Json program = {{"version", 2}, {"functions", Json::array()}};
-    for (const auto& decl : file.decls) program["functions"].push_back(function(*decl));
+    Json program = {{"version", 3}, {"functions", Json::array()}};
+    Lowering lowering{macros, file};
+    for (const auto& decl : file.decls) program["functions"].push_back(lowering.function(*decl));
+    if (!macros.empty()) throw std::runtime_error("lost verification macro during semantic analysis");
     out << program.dump(2) << '\n';
 }
 } // namespace fcj

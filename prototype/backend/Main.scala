@@ -11,10 +11,12 @@ object Main {
     }
     try {
       val program = Decoder.decode(Files.readString(Path.of(args(0))))
-      val viper = Viper.render(program)
-      val cangjie = Cangjie.render(program)
-      Files.writeString(Path.of(args(1)), cangjie)
-      Files.writeString(Path.of(args(2)), viper)
+      Files.writeString(Path.of(args(1)), Cangjie.render(program))
+      if (program.hasMacros) {
+        System.err.println("Preserved opaque verification macros; no Viper program generated.")
+      } else {
+        Files.writeString(Path.of(args(2)), Viper.render(program))
+      }
     } catch {
       case NonFatal(e) =>
         System.err.println(s"${args(0)}: ${e.getMessage}")

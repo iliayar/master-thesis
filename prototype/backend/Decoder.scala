@@ -5,6 +5,7 @@ import spray.json._
 
 object Decoder {
   private type Scope = Map[String, Binding]
+  private type Signatures = Map[String, (Vector[Binding], Type)]
   private val operators = Seq(Add, Sub, Lt, Le, Gt, Ge, Eq, Ne).map(op => op.symbol -> op).toMap
 
   private implicit class Fields(json: JsValue) {
@@ -31,7 +32,15 @@ object Decoder {
     }
   }
 
-  private def expression(node: JsValue, scope: Scope): Expr = {
+  private def annotations(node: JsValue, allowed: Set[String]): Vector[Annotation] =
+    node.field("annotations").items.map { a =>
+      a.shape("name", "payload")
+      val name = a.name
+      require(allowed(name), s"misplaced @$name")
+      Annotation(name, a.text("payload"))
+    }
+
+  private def expression(node: JsValue, scope: Scope)(implicit signatures: Signatures): Expr = {
     val expr = node.text("kind") match {
       case "ref" =>
         node.shape("kind", "type", "name")
@@ -43,6 +52,14 @@ object Decoder {
           case JsBoolean(b) => BooleanLit(b)
           case _ => deserializationError("invalid literal")
         }
+      case "call" =>
+        node.shape("kind", "name", "args", "type", "annotations")
+        val (params, result) = signatures.getOrElse(node.name, deserializationError(s"unknown function ${node.name}"))
+        val args = node.field("args").items.map(expression(_, scope))
+        require(args.map(_.tpe) == params.map(_.tpe), s"argument mismatch for ${node.name}")
+        val evidence = annotations(node, Set("CallProof"))
+        require(evidence.size <= 1, "duplicate call evidence")
+        Call(node.name, args, result, evidence.headOption.map(_.payload))
       case "binary" =>
         node.shape("kind", "type", "op", "left", "right")
         val op = operators.getOrElse(node.text("op"), deserializationError("unknown operator"))
@@ -59,7 +76,7 @@ object Decoder {
 
   // A value-producing block must end in a return or an if whose arms both return.
   // No early returns: a returned value cannot be overwritten by later statements.
-  private def block(json: JsValue, outer: Scope, result: Option[Type]): Block = {
+  private def block(json: JsValue, outer: Scope, result: Option[Type])(implicit signatures: Signatures): Block = {
     val nodes = json.items
     require(result.isEmpty || nodes.nonEmpty, "missing return value")
     var scope = outer
@@ -94,8 +111,18 @@ object Decoder {
           If(checked("condition", Bool), block(node.field("then"), scope, expected),
             block(node.field("else"), scope, expected))
         case "while" =>
-          node.shape("kind", "condition", "body")
-          While(checked("condition", Bool), block(node.field("body"), scope, None))
+          node.shape("kind", "condition", "annotations", "body")
+          While(checked("condition", Bool), annotations(node, Set("Invariant", "Decreases")),
+            block(node.field("body"), scope, None))
+        case "assert" =>
+          node.shape("kind", "payload")
+          Assert(node.text("payload"))
+        case "evaluate" =>
+          node.shape("kind", "value")
+          expression(node.field("value"), scope) match {
+            case call: Call => Evaluate(call)
+            case _ => deserializationError("expected a call statement")
+          }
         case "return" =>
           node.shape("kind", "value")
           Return(checked("value", expected.getOrElse(deserializationError("unexpected return"))))
@@ -104,25 +131,29 @@ object Decoder {
     }.toVector
   }
 
-  private def function(node: JsValue): Function = {
-    node.shape("name", "params", "returnType", "body")
+  private def signature(node: JsValue): (Vector[Binding], Type) = {
+    node.shape("name", "params", "returnType", "annotations", "body")
     val params = node.field("params").items.map { p =>
       p.shape("name", "type")
       Binding(p.name, p.tpe(), mutable = false)
     }
-    val scope = params.map(p => p.name -> p).toMap
-    require(scope.size == params.size, "duplicate parameter")
-    val result = node.tpe("returnType")
-    Function(node.name, params, result, block(node.field("body"), scope, Some(result)))
+    (params, node.tpe("returnType"))
   }
 
   def decode(text: String): Program = {
     val root = text.parseJson
     root.shape("version", "functions")
-    require(root.field("version") == JsNumber(2), "expected FormalCangjie v2")
-    val functions = root.field("functions").items.map(function)
-    require(functions.nonEmpty, "expected at least one function")
-    require(functions.map(_.name).distinct.size == functions.size, "overloads are not supported")
-    Program(functions)
+    require(root.field("version") == JsNumber(3), "expected FormalCangjie v3")
+    val nodes = root.field("functions").items
+    require(nodes.nonEmpty, "expected at least one function")
+    implicit val signatures: Signatures = nodes.iterator.map(n => n.name -> signature(n)).toMap
+    require(signatures.size == nodes.size, "overloads are not supported")
+    Program(nodes.map { node =>
+      val (params, result) = signatures(node.name)
+      val scope = params.iterator.map(p => p.name -> p).toMap
+      require(scope.size == params.size, "duplicate parameter")
+      Function(node.name, params, result, annotations(node, Set("Requires", "Ensures", "Given", "Decreases")),
+        block(node.field("body"), scope, Some(result)))
+    })
   }
 }

@@ -6,6 +6,10 @@ func answer(): Int64 {
     return 45 - 3
 }
 
+func nested(): Int64 {
+    preserve(answer(), answer())
+}
+
 func countUp(start: Int64, enabled: Bool): Int64 {
     let limit = 3
     var current = start

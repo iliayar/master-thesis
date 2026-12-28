@@ -21,14 +21,16 @@ object Viper {
 
   // Visit operands in source order. The enclosing statement decides where
   // a checked operation must be proved (ordinary code vs. a repeated guard).
-  private def expression(expr: Expr, scope: Scope)(checked: v.Exp => v.Exp): v.Exp = expr match {
+  private def expression(expr: Expr, scope: Scope, invoke: (Call, Vector[v.Exp]) => v.Exp)
+                        (checked: v.Exp => v.Exp): v.Exp = expr match {
     case Ref(binding) => scope(binding.name).localVar
     case Integer(n) => v.IntLit(BigInt(n))()
     case BooleanLit(true) => v.TrueLit()()
     case BooleanLit(false) => v.FalseLit()()
+    case call: Call => invoke(call, call.args.map(arg => expression(arg, scope, invoke)(checked)))
     case Binary(op, left, right) =>
-      val a = expression(left, scope)(checked)
-      val b = expression(right, scope)(checked)
+      val a = expression(left, scope, invoke)(checked)
+      val b = expression(right, scope, invoke)(checked)
       op match {
         case Add => checked(v.Add(a, b)())
         case Sub => checked(v.Sub(a, b)())
@@ -58,7 +60,13 @@ object Viper {
         decl
       }
 
-      def evaluate(expr: Expr): v.Exp = expression(expr, scope) { arithmetic =>
+      def invoke(call: Call, args: Vector[v.Exp]): v.Exp = {
+        val temp = local("call", typ(call.tpe)).localVar
+        body += v.MethodCall("cj_" + call.name, args, Seq(temp))(v.NoPosition, v.NoInfo, v.NoTrafos)
+        temp
+      }
+
+      def evaluate(expr: Expr): v.Exp = expression(expr, scope, invoke) { arithmetic =>
         val temp = local("tmp", v.Int).localVar
         body += v.Assert(fits(arithmetic))()
         body += v.LocalVarAssign(temp, arithmetic)()
@@ -77,12 +85,15 @@ object Viper {
         case If(condition, yes, no) =>
           val guard = evaluate(condition)
           body += v.If(guard, block(yes, scope), block(no, scope))()
-        case While(condition, loopBody) =>
+        case Evaluate(call) => evaluate(call)
+        case _: Assert => throw new IllegalArgumentException("cannot verify an opaque assertion")
+        case While(condition, _, loopBody) =>
           // Guards are pure here. Their arithmetic must be safe on entry and
           // after every iteration, including the final, false evaluation.
           val invariants = Vector.newBuilder[v.Exp]
           invariants ++= bounds(scope.values)
-          val guard = expression(condition, scope) { arithmetic =>
+          val guard = expression(condition, scope, (_, _) =>
+            throw new IllegalArgumentException("calls in repeated guards require control-flow lowering")) { arithmetic =>
             invariants += fits(arithmetic)
             arithmetic
           }
@@ -101,8 +112,10 @@ object Viper {
       Some(block(f.body, scope)))()
   }
 
-  def lower(program: Program): v.Program =
+  def lower(program: Program): v.Program = {
+    require(!program.hasMacros, "cannot verify opaque verification macros")
     v.Program(Nil, Nil, Nil, Nil, program.functions.map(method), Nil)()
+  }
 
   def render(program: Program): String = {
     val silver = lower(program)

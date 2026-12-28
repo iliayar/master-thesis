@@ -1,6 +1,11 @@
 #pragma once
 
 #include <iosfwd>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace Cangjie { class CompilerInstance; }
 
 namespace Cangjie::AST {
 struct File;
@@ -9,5 +14,14 @@ struct Node;
 
 namespace fcj {
 [[noreturn]] void reject(const Cangjie::AST::Node& node, const char* message);
-void writeJson(std::ostream& out, const Cangjie::AST::File& file);
+
+struct Macro {
+    std::string name;
+    std::string payload;
+    size_t index; // For standalone proof steps: number of preceding executable statements.
+};
+using Macros = std::unordered_map<const Cangjie::AST::Node*, std::vector<Macro>>;
+
+void captureMacros(Cangjie::CompilerInstance& compiler, Cangjie::AST::File& file, Macros& macros);
+void writeJson(std::ostream& out, const Cangjie::AST::File& file, Macros& macros);
 }

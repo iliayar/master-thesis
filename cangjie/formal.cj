@@ -2,6 +2,11 @@ macro package formal
 
 import std.ast.*
 
+public macro Given(spec: Tokens, decl: Tokens): Tokens { decl }
+public macro Decreases(spec: Tokens, decl: Tokens): Tokens { decl }
+public macro Decreases(spec: Tokens): Tokens { Tokens() }
+public macro CallProof(evidence: Tokens, call: Tokens): Tokens { call }
+
 public macro Assert(input: Tokens): Tokens {
     println("Assert: ${input.toString()}")
     Tokens()

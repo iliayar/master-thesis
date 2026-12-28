@@ -7,6 +7,8 @@ object FormalCangjie {
 
   final case class Binding(name: String, tpe: Type, mutable: Boolean)
 
+  final case class Annotation(name: String, payload: String)
+
   sealed abstract class Op(val symbol: String)
   case object Add extends Op("+")
   case object Sub extends Op("-")
@@ -21,6 +23,7 @@ object FormalCangjie {
   final case class Ref(binding: Binding) extends Expr { def tpe: Type = binding.tpe }
   final case class Integer(value: Long) extends Expr { def tpe: Type = Int64 }
   final case class BooleanLit(value: Boolean) extends Expr { def tpe: Type = Bool }
+  final case class Call(name: String, args: Vector[Expr], tpe: Type, proof: Option[String]) extends Expr
   final case class Binary(op: Op, left: Expr, right: Expr) extends Expr {
     def tpe: Type = op match {
       case Add | Sub => Int64
@@ -33,9 +36,28 @@ object FormalCangjie {
   final case class Declare(binding: Binding, value: Expr) extends Stmt
   final case class Assign(target: Ref, value: Expr) extends Stmt
   final case class If(condition: Expr, whenTrue: Block, whenFalse: Block) extends Stmt
-  final case class While(condition: Expr, body: Block) extends Stmt
+  final case class While(condition: Expr, annotations: Vector[Annotation], body: Block) extends Stmt
+  final case class Assert(payload: String) extends Stmt
+  final case class Evaluate(call: Call) extends Stmt
   final case class Return(value: Expr) extends Stmt
 
-  final case class Function(name: String, params: Vector[Binding], returnType: Type, body: Block)
-  final case class Program(functions: Vector[Function])
+  final case class Function(name: String, params: Vector[Binding], returnType: Type,
+                            annotations: Vector[Annotation], body: Block)
+  final case class Program(functions: Vector[Function]) {
+    private def annotated(expr: Expr): Boolean = expr match {
+      case Call(_, args, _, proof) => proof.isDefined || args.exists(annotated)
+      case Binary(_, l, r) => annotated(l) || annotated(r)
+      case _: Integer | _: BooleanLit | _: Ref => false
+    }
+    private def hasProof(body: Block): Boolean = body.exists {
+      case _: Assert => true
+      case Declare(_, init) => annotated(init)
+      case Assign(_, value) => annotated(value)
+      case Evaluate(call) => annotated(call)
+      case Return(value) => annotated(value)
+      case If(cond, yes, no) => annotated(cond) || hasProof(yes) || hasProof(no)
+      case While(cond, annotations, body) => annotations.nonEmpty || annotated(cond) || hasProof(body)
+    }
+    lazy val hasMacros: Boolean = functions.exists(f => f.annotations.nonEmpty || hasProof(f.body))
+  }
 }

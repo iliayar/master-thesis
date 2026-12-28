@@ -23,7 +23,7 @@ cat > "$work/main.cj" <<'CJ'
 main() {
     println(preserve(9223372036854775807, 42))
     println(preserve(-9223372036854775808, 42))
-    println(answer())
+    println(nested())
     println(countUp(0, true))
     println(countUp(9, true))
     println(countUp(9, false))
@@ -69,3 +69,23 @@ reject() {
 reject 'func bad(): Int64 { true }' 'Cangjie compilation failed'
 reject $'func good(): Int64 { 1 }\nfunc bad(x: Int64): Int64 { x * x }' 'unsupported:'
 reject '@OverflowWrapping func wrap(x: Int64): Int64 { x + 1 }' 'unsupported:'
+reject $'func wrong(): Int64 {\n    @Invariant(false)\n    return 1\n}' 'unsupported:'
+reject 'func wrong(): Int64 { return @CallProof[given a](1 + 1) }' 'unsupported:'
+reject 'func wrong(): Int64 { return @CallProof[given a](wrong(); wrong()) }' 'unsupported:'
+reject 'func wrong(): Int64 { return @CallProof[given a](wrong(false)) }' 'Cangjie compilation failed'
+reject '@Unknown[false] func wrong(): Int64 { 1 }' 'unsupported:'
+
+# Opaque proof text must survive translation without reaching Silicon.
+build/cj2fcj examples/macros.cj > "$work/macros.json"
+"${java[@]}" fcj.Main "$work/macros.json" "$work/macros.cj" "$work/macros.vpr"
+test ! -e "$work/macros.vpr"
+diff -u examples/macros.cj "$work/macros.cj"
+build/cj2fcj "$work/macros.cj" > "$work/macros.roundtrip"
+cmp "$work/macros.json" "$work/macros.roundtrip"
+formal=$PWD/../cangjie/formal.cj
+(
+    cd "$work"
+    mkdir formal
+    "$CANGJIE_HOME/bin/cjc" "$formal" --compile-macro -o formal
+    "$CANGJIE_HOME/bin/cjc" --import-path formal -Lformal macros.cj --output-type=staticlib -o libmacros.a
+)

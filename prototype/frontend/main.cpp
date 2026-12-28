@@ -1,6 +1,5 @@
 #include "formal_cangjie.h"
 
-#include "cangjie/AST/Walker.h"
 #include "cangjie/Frontend/CompilerInstance.h"
 #include "cangjie/Utils/Utils.h"
 
@@ -17,6 +16,7 @@ using fcj::reject;
 class Frontend final : public CompilerInstance {
 public:
     using CompilerInstance::CompilerInstance;
+    fcj::Macros macros;
 
     File& source()
     {
@@ -30,19 +30,9 @@ public:
     bool PerformParse() override
     {
         if (!CompilerInstance::PerformParse()) return false;
-        auto& file = source();
-        if (file.feature || file.package || !file.imports.empty() || file.hasMacro) {
-            reject(file, "features, packages, imports or macros");
-        }
-        // TODO: retain verification annotations and their targets before expansion.
-        // In particular, do not let conditional compilation silently remove declarations.
-        Walker(&file, [](Ptr<Node> node) {
-            if (node->astKind == ASTKind::ANNOTATION || node->IsMacroCallNode()) {
-                reject(*node, "annotation or macro");
-            }
-            return VisitAction::WALK_CHILDREN;
-        }).Walk();
-        return true;
+        if (diag.GetErrorCount()) return false;
+        fcj::captureMacros(*this, source(), macros);
+        return diag.GetErrorCount() == 0;
     }
 };
 
@@ -64,7 +54,7 @@ void translate(const std::string& path, const char** envp)
     if (!compiler.Compile(CompileStage::SEMA) || diagnostics.GetErrorCount() != 0) {
         throw std::runtime_error("Cangjie compilation failed");
     }
-    fcj::writeJson(std::cout, compiler.source());
+    fcj::writeJson(std::cout, compiler.source(), compiler.macros);
 }
 } // namespace
 

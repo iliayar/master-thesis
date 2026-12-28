@@ -1,0 +1,156 @@
+#include "formal_cangjie.h"
+
+#include "cangjie/AST/Walker.h"
+#include "cangjie/Frontend/CompilerInstance.h"
+#include "cangjie/Parse/Parser.h"
+
+namespace fcj {
+using namespace Cangjie;
+using namespace Cangjie::AST;
+
+namespace {
+// Work on the parser's actual wrappers, before macro loading or conditional
+// compilation. Only the executable argument of CallProof is parsed again.
+struct Capture {
+    CompilerInstance& compiler;
+    File& file;
+    Macros& macros;
+
+    const std::string& name(const MacroInvocation& call) const
+    {
+        return call.macroCallDiagInfo.fullName;
+    }
+
+    Macro capture(const Node& node, const MacroInvocation& call, size_t index = 0)
+    {
+        if (call.isCompileTimeVisible) reject(node, "compile-time visible verification macro");
+        auto begin = call.hasAttr ? call.leftSquarePos : call.leftParenPos;
+        auto end = call.hasAttr ? call.rightSquarePos : call.rightParenPos;
+        return {name(call), compiler.GetSourceManager().GetContentBetween(begin + 1, end), index};
+    }
+
+    void contracts(OwnedPtr<Decl>& decl)
+    {
+        std::vector<Macro> attributes;
+        while (decl->astKind == ASTKind::MACRO_EXPAND_DECL) {
+            auto& call = static_cast<MacroExpandDecl&>(*decl).invocation;
+            const auto& id = name(call);
+            if (!decl->annotations.empty() || !call.decl || call.hasParenthesis ||
+                (id != "Requires" && id != "Ensures" && id != "Given" && id != "Decreases") ||
+                !call.hasAttr) {
+                reject(*decl, "expected a verification contract on a function");
+            }
+            attributes.push_back(capture(*decl, call));
+            auto inner = std::move(call.decl);
+            decl = std::move(inner);
+        }
+        if (attributes.empty()) return;
+        if (decl->astKind != ASTKind::FUNC_DECL) reject(*decl, "contract on a non-function");
+        macros.emplace(&*decl, std::move(attributes));
+    }
+
+    template<class T> void callProof(OwnedPtr<T>& expr)
+    {
+        if (!expr || expr->astKind != ASTKind::MACRO_EXPAND_EXPR) return;
+        auto& call = *expr->GetInvocation();
+        if (name(call) != "CallProof" || !call.hasAttr || !call.hasParenthesis) {
+            reject(*expr, "expected @CallProof[evidence](call) in expression position");
+        }
+        Parser parser(call.args, compiler.diag, compiler.GetSourceManager());
+        parser.SetCompileOptions(compiler.invocation.globalOptions);
+        parser.SetCurFile(&file);
+        auto executable = parser.ParseExpr();
+        if (compiler.diag.GetErrorCount() || !executable || executable->astKind != ASTKind::CALL_EXPR ||
+            !parser.Skip(TokenKind::END)) {
+            reject(*expr, "@CallProof must wrap exactly one call");
+        }
+        macros[&*executable].push_back(capture(*expr, call));
+        expr = std::move(executable);
+    }
+
+    void loopHead(WhileExpr& loop)
+    {
+        auto& nodes = loop.body->body;
+        size_t count = 0;
+        while (count < nodes.size() && nodes[count]->astKind == ASTKind::MACRO_EXPAND_EXPR) {
+            auto& call = *nodes[count]->GetInvocation();
+            if (name(call) != "Invariant" && name(call) != "Decreases") break;
+            if (call.hasAttr || !call.hasParenthesis) reject(*nodes[count], "expected a loop annotation with (...)");
+            macros[&loop].push_back(capture(*nodes[count], call));
+            ++count;
+        }
+        nodes.erase(nodes.begin(), nodes.begin() + count);
+    }
+
+    void statements(Block& block)
+    {
+        // Assertions occupy gaps between executable statements, not the next
+        // statement's metadata. A trailing assertion in a loop stays in its body.
+        auto& nodes = block.body;
+        size_t kept = 0;
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            auto& node = nodes[i];
+            if (node->astKind == ASTKind::MACRO_EXPAND_EXPR) {
+                auto& call = *node->GetInvocation();
+                if (name(call) == "Assert" && !call.hasAttr && call.hasParenthesis) {
+                    macros[&block].push_back(capture(*node, call, kept));
+                    continue;
+                }
+                callProof(node);
+            }
+            if (kept != i) nodes[kept] = std::move(node);
+            ++kept;
+        }
+        nodes.resize(kept);
+    }
+
+    void run()
+    {
+        if (file.feature || file.package || file.imports.size() > 1) reject(file, "features, packages or imports");
+        for (const auto& import : file.imports) {
+            if (import->modifier || !import->annotations.empty() || !import->IsImportAll() ||
+                import->content.hasDoubleColon || import->content.GetPrefixPath() != "formal") {
+                reject(*import, "only import formal.* is supported");
+            }
+        }
+        file.imports.clear();
+        for (auto& decl : file.decls) contracts(decl);
+        Walker(&file, [&](Ptr<Node> node) {
+            if (node->astKind == ASTKind::ANNOTATION || node->IsMacroCallNode()) {
+                reject(*node, "unknown or misplaced annotation or macro");
+            }
+            // Replace wrappers through their owning pointers before walking children.
+            switch (node->astKind) {
+                case ASTKind::BLOCK: statements(static_cast<Block&>(*node)); break;
+                case ASTKind::WHILE_EXPR: {
+                    auto& loop = static_cast<WhileExpr&>(*node);
+                    loopHead(loop);
+                    callProof(loop.condExpr);
+                    break;
+                }
+                case ASTKind::IF_EXPR: callProof(static_cast<IfExpr&>(*node).condExpr); break;
+                case ASTKind::VAR_DECL: callProof(static_cast<VarDecl&>(*node).initializer); break;
+                case ASTKind::ASSIGN_EXPR: callProof(static_cast<AssignExpr&>(*node).rightExpr); break;
+                case ASTKind::RETURN_EXPR: callProof(static_cast<ReturnExpr&>(*node).expr); break;
+                case ASTKind::PAREN_EXPR: callProof(static_cast<ParenExpr&>(*node).expr); break;
+                case ASTKind::FUNC_ARG: callProof(static_cast<FuncArg&>(*node).expr); break;
+                case ASTKind::BINARY_EXPR: {
+                    auto& binary = static_cast<BinaryExpr&>(*node);
+                    callProof(binary.leftExpr);
+                    callProof(binary.rightExpr);
+                    break;
+                }
+                default: break;
+            }
+            return VisitAction::WALK_CHILDREN;
+        }).Walk();
+        file.hasMacro = false;
+    }
+};
+} // namespace
+
+void captureMacros(CompilerInstance& compiler, File& file, Macros& macros)
+{
+    Capture{compiler, file, macros}.run();
+}
+} // namespace fcj
