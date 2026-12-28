@@ -77,6 +77,7 @@ reject '@Unknown[false] func wrong(): Int64 { 1 }' 'unsupported:'
 
 # Opaque proof text must survive translation without reaching Silicon.
 build/cj2fcj examples/macros.cj > "$work/macros.json"
+cp "$work/arithmetic.vpr" "$work/macros.vpr"
 "${java[@]}" fcj.Main "$work/macros.json" "$work/macros.cj" "$work/macros.vpr"
 test ! -e "$work/macros.vpr"
 diff -u examples/macros.cj "$work/macros.cj"

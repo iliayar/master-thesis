@@ -13,6 +13,7 @@ object Main {
       val program = Decoder.decode(Files.readString(Path.of(args(0))))
       Files.writeString(Path.of(args(1)), Cangjie.render(program))
       if (program.hasMacros) {
+        Files.deleteIfExists(Path.of(args(2)))
         System.err.println("Preserved opaque verification macros; no Viper program generated.")
       } else {
         Files.writeString(Path.of(args(2)), Viper.render(program))
