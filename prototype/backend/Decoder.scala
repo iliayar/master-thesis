@@ -4,14 +4,19 @@ import FormalCangjie._
 import spray.json._
 
 object Decoder {
-  private type Scope = Map[String, Binding]
-  private type Signatures = Map[String, (Vector[Binding], Type)]
+  private type Binders = Map[Int, Spec.Binder]
+  private type Signatures = Map[String, Signature]
+  private final case class Signature(params: Vector[Binding], result: Type, annotations: Vector[Annotation],
+                                     scope: Scope, inputs: Binders, outputs: Binders)
   private val operators = Seq(Add, Sub, Lt, Le, Gt, Ge, Eq, Ne).map(op => op.symbol -> op).toMap
 
   private implicit class Fields(json: JsValue) {
     def field(key: String): JsValue = json.asJsObject.fields.getOrElse(key, deserializationError(s"missing $key"))
-    def shape(keys: String*): Unit =
-      require(json.asJsObject.fields.keySet == keys.toSet, s"expected fields ${keys.mkString(", ")}")
+    def shape(keys: String*): Unit = {
+      val fields = json.asJsObject.fields
+      keys.foreach(key => require(fields.contains(key), s"missing $key"))
+      require(fields.size == keys.size, s"expected fields ${keys.mkString(", ")}")
+    }
     def text(key: String): String = field(key) match {
       case JsString(s) => s
       case _ => deserializationError(s"expected string for $key")
@@ -20,8 +25,13 @@ object Decoder {
       case JsArray(xs) => xs
       case _ => deserializationError("expected array")
     }
-    def name: String = {
-      val n = text("name")
+    def id: Int = field("id") match {
+      case JsNumber(n) if n.isValidInt && n > 0 => n.toInt
+      case _ => deserializationError("expected a positive binding id")
+    }
+    def name: String = identifier("name")
+    def identifier(key: String): String = {
+      val n = text(key)
       require(n.matches("[a-zA-Z_][a-zA-Z_0-9]*") && n != "_", s"invalid name: $n")
       n
     }
@@ -30,21 +40,238 @@ object Decoder {
       case "Bool" => Bool
       case other => deserializationError(s"unknown type: $other")
     }
+
+    def specType: Spec.Type = {
+      val tag = text("type")
+      var depth = 0
+      while (tag.startsWith("Seq<", 4 * depth)) depth += 1
+      val end = tag.length - depth
+      require(end > 4 * depth && tag.endsWith(">" * depth), s"invalid specification type: $tag")
+      val base: Spec.Type = tag.substring(4 * depth, end) match {
+        case "Int" => Spec.IntType
+        case "Bool" => Spec.BoolType
+        case "String" => Spec.StringType
+        case "Unit" => Spec.UnitType
+        case _ => deserializationError(s"unknown specification type: $tag")
+      }
+      (0 until depth).foldLeft(base)((element, _) => Spec.SeqType(element))
+    }
+
+    // Empty child lists are omitted, not encoded as null or [].
+    def parts(min: Int, max: Int, keys: String*): Vector[JsValue] = {
+      val children = json.asJsObject.fields.get("children") match {
+        case None =>
+          shape(("kind" +: keys): _*)
+          Vector.empty
+        case Some(xs) =>
+          shape(("kind" +: "children" +: keys): _*)
+          val values = xs.items
+          require(values.nonEmpty, "empty children array")
+          values
+      }
+      require(children.size >= min && children.size <= max, s"invalid child count for ${text("kind")}")
+      children
+    }
+
+    def reference(bindings: Binders, tpe: Spec.Type): Spec.Binder = {
+      val key = id
+      val binding = bindings.getOrElse(key, deserializationError(s"unknown binding id $key"))
+      require(binding.name == text("value") && binding.tpe == tpe, s"binding mismatch for id $key")
+      binding
+    }
   }
 
-  private def annotations(node: JsValue, allowed: Set[String]): Vector[Annotation] =
-    node.field("annotations").items.map { a =>
-      a.shape("name", "payload")
-      val name = a.name
-      require(allowed(name), s"misplaced @$name")
-      Annotation(name, a.text("payload"))
+  private def lifted(tpe: Type): Spec.Type = tpe match {
+    case Int64 => Spec.IntType
+    case Bool => Spec.BoolType
+  }
+
+  // IDs are unique program-wide, but only visible inside their lexical scope.
+  // Only executable refs use the existing name lookup. Spec refs follow IDs.
+  private final class Scope(ids: collection.mutable.Set[Int], var names: Map[String, Binding] = Map.empty,
+                            var visible: Binders = Map.empty, val result: Option[Spec.Type] = None) {
+    def nested: Scope = new Scope(ids, names, visible, result)
+    def postcondition(tpe: Type): Scope = new Scope(ids, names, visible, Some(lifted(tpe)))
+
+    def declare(binding: Spec.Binder): Spec.Binder = {
+      require(ids.add(binding.id), s"duplicate binding id ${binding.id}")
+      visible += binding.id -> binding
+      binding
     }
+    def executable(binding: Binding): Unit = {
+      names.get(binding.name).foreach(b => visible -= b.id)
+      names += binding.name -> binding
+      // Even a mutable executable local is read-only in a proof.
+      declare(Spec.Binder(binding.id, binding.name, lifted(binding.tpe)))
+    }
+    def binder(node: JsValue): Spec.Binder = {
+      node.shape("kind", "value", "type", "id")
+      require(node.text("kind") == "binder", "expected binder")
+      declare(Spec.Binder(node.id, node.identifier("value"), node.specType))
+    }
+  }
+
+  private def checkedSpec(node: JsValue, scope: Scope, expected: Spec.Type): Spec.Expr = {
+    val expr = specExpr(node, scope)
+    require(expr.tpe == expected, s"specification type mismatch: expected $expected, got ${expr.tpe}")
+    expr
+  }
+
+  private def specExpr(node: JsValue, scope: Scope): Spec.Expr = {
+    import Spec.{BoolType, IntType, SeqType}
+    val tpe = node.specType
+    val expr = node.text("kind") match {
+      case "ref" =>
+        node.shape("kind", "value", "type", "id")
+        Spec.Ref(node.reference(scope.visible, tpe))
+      case "result" =>
+        node.shape("kind", "type")
+        Spec.Result(scope.result.getOrElse(deserializationError("result outside postcondition")))
+      case "number" =>
+        node.shape("kind", "type", "value")
+        val n = node.text("value")
+        require(n.matches("[0-9]+"), "invalid specification number")
+        Spec.Number(BigInt(n))
+      case "bool" =>
+        node.shape("kind", "type", "value")
+        val value = node.text("value")
+        require(value == "true" || value == "false", "invalid specification boolean")
+        Spec.Bool(value == "true")
+      case "string" =>
+        node.shape("kind", "type", "value")
+        val spelling = node.text("value")
+        require(spelling.matches(""""(?:[^"\\\r\n]|\\[nrt0"\\])*+""""), "invalid specification string")
+        Spec.Text(spelling)
+      case "unit" =>
+        node.shape("kind", "type")
+        Spec.UnitValue
+      case "old" =>
+        Spec.Old(specExpr(node.parts(1, 1, "type").head, scope))
+      case "sequence" => tpe match {
+        case seq: SeqType =>
+          Spec.Sequence(node.parts(0, Int.MaxValue, "type").map(checkedSpec(_, scope, seq.element)), seq)
+        case _ => deserializationError("expected sequence type")
+      }
+      case "index" =>
+        val parts = node.parts(2, 2, "type")
+        Spec.Index(checkedSpec(parts(0), scope, SeqType(tpe)), checkedSpec(parts(1), scope, IntType), tpe)
+      case "ifExpr" =>
+        val parts = node.parts(3, 3, "type")
+        Spec.Conditional(checkedSpec(parts(0), scope, BoolType), checkedSpec(parts(1), scope, tpe),
+          checkedSpec(parts(2), scope, tpe))
+      case kind @ ("forall" | "exists") =>
+        val parts = node.parts(2, Int.MaxValue, "type")
+        val inner = scope.nested
+        val params = parts.init.map(inner.binder)
+        Spec.Quantified(kind, params, checkedSpec(parts.last, inner, BoolType))
+      case "unary" =>
+        val operand = specExpr(node.parts(1, 1, "type", "value").head, scope)
+        val op = node.text("value")
+        val result = op match {
+          case "!" if operand.tpe == BoolType => BoolType
+          case "+" | "-" if operand.tpe == IntType => IntType
+          case "| |" if operand.tpe.isInstanceOf[SeqType] => IntType
+          case _ => deserializationError(s"invalid specification unary operation: $op")
+        }
+        Spec.Unary(op, operand, result)
+      case "binary" =>
+        val parts = node.parts(2, 2, "type", "value")
+        val left = specExpr(parts(0), scope)
+        val right = checkedSpec(parts(1), scope, left.tpe)
+        val op = node.text("value")
+        val result = op match {
+          case "=" | "==" | "!=" => BoolType
+          case "&&" | "||" | "==>" if left.tpe == BoolType => BoolType
+          case "<" | "<=" | ">" | ">=" if left.tpe == IntType => BoolType
+          case "+" | "-" | "*" | "/" | "%" if left.tpe == IntType => IntType
+          case "++" if left.tpe.isInstanceOf[SeqType] => left.tpe
+          case _ => deserializationError(s"invalid specification binary operation: $op")
+        }
+        Spec.Binary(op, left, right, result)
+      case kind => deserializationError(s"unknown specification expression: $kind")
+    }
+    require(tpe == expr.tpe, s"specification type mismatch: expected ${expr.tpe}, got $tpe")
+    expr
+  }
+
+  private def proof(node: JsValue, outer: Scope, top: Boolean = false): Spec.Proof = {
+    require(node.text("kind") == "proof", "expected proof block")
+    val scope = outer.nested
+    Spec.Proof(node.parts(if (top) 1 else 0, Int.MaxValue).map { stmt =>
+      stmt.text("kind") match {
+        case kind @ ("let" | "var") =>
+          val init = stmt.parts(1, 1, "value", "type", "id").head
+          val binding = Spec.Binder(stmt.id, stmt.identifier("value"), stmt.specType, kind == "var")
+          val value = checkedSpec(init, scope, binding.tpe)
+          Spec.Declare(scope.declare(binding), value)
+        case "assign" =>
+          val rhs = stmt.parts(1, 1, "value", "type", "id").head
+          val target = stmt.reference(scope.visible, stmt.specType)
+          require(target.mutable, "proof assignment requires a mutable proof local")
+          Spec.Assign(target, checkedSpec(rhs, scope, target.tpe))
+        case "assert" => Spec.Assert(checkedSpec(stmt.parts(1, 1).head, scope, Spec.BoolType))
+        case "if" =>
+          val parts = stmt.parts(2, 3)
+          Spec.Branch(checkedSpec(parts(0), scope, Spec.BoolType), proof(parts(1), scope),
+            parts.lift(2).map(proof(_, scope)))
+        case "while" =>
+          val parts = stmt.parts(2, 2)
+          Spec.Loop(checkedSpec(parts(0), scope, Spec.BoolType), proof(parts(1), scope))
+        case kind => deserializationError(s"unknown proof statement: $kind")
+      }
+    })
+  }
+
+  private def annotations(node: JsValue)(decode: PartialFunction[(String, JsValue), Spec.Payload]): Vector[Annotation] =
+    node.field("annotations").items.map { a =>
+      a.shape("name", "payload", "tree")
+      val name = a.name
+      val tree = decode.applyOrElse((name, a.field("tree")), (_: (String, JsValue)) =>
+        deserializationError(s"misplaced @$name"))
+      Annotation(name, a.text("payload"), tree)
+    }
+
+  private def decreases(tree: JsValue, scope: Scope): Spec.Decreases = {
+    require(tree.text("kind") == "decreases", "expected decreases tree")
+    Spec.Decreases(tree.parts(1, Int.MaxValue).map(checkedSpec(_, scope, Spec.IntType)))
+  }
+
+  private def callProof(node: JsValue, scope: Scope, callee: Signature): Option[Annotation] = {
+    var inputs = callee.inputs
+    var outputs = callee.outputs
+    val evidence = annotations(node) {
+      case ("CallProof", tree) =>
+        require(tree.text("kind") == "evidence", "expected call evidence")
+        Spec.Evidence(tree.parts(1, Int.MaxValue).map { entry =>
+          val value = entry.parts(1, 1, "value", "type", "id").head
+          entry.text("kind") match {
+            case "input" =>
+              val formal = entry.reference(inputs, entry.specType)
+              inputs -= formal.id
+              Spec.Input(formal, checkedSpec(value, scope, formal.tpe))
+            case "bind" =>
+              require(inputs.isEmpty, "missing call proof input before bind")
+              val output = entry.reference(outputs, entry.specType)
+              outputs -= output.id
+              val alias = scope.binder(value)
+              require(alias.tpe == output.tpe, "witness type mismatch")
+              Spec.Witness(output, alias)
+            case other => deserializationError(s"unknown call evidence: $other")
+          }
+        })
+    }
+    require(evidence.size <= 1, "duplicate call evidence")
+    require(inputs.isEmpty, "missing call proof input")
+    evidence.headOption
+  }
 
   private def expression(node: JsValue, scope: Scope)(implicit signatures: Signatures): Expr = {
     val expr = node.text("kind") match {
       case "ref" =>
-        node.shape("kind", "type", "name")
-        Ref(scope.getOrElse(node.name, deserializationError(s"unbound name: ${node.name}")))
+        node.shape("kind", "type", "name", "id")
+        val binding = scope.names.getOrElse(node.name, deserializationError(s"unbound name: ${node.name}"))
+        require(node.id == binding.id, s"binding id mismatch for ${binding.name}")
+        Ref(binding)
       case "literal" =>
         node.shape("kind", "type", "value")
         node.field("value") match {
@@ -54,12 +281,10 @@ object Decoder {
         }
       case "call" =>
         node.shape("kind", "name", "args", "type", "annotations")
-        val (params, result) = signatures.getOrElse(node.name, deserializationError(s"unknown function ${node.name}"))
+        val callee = signatures.getOrElse(node.name, deserializationError(s"unknown function ${node.name}"))
         val args = node.field("args").items.map(expression(_, scope))
-        require(args.map(_.tpe) == params.map(_.tpe), s"argument mismatch for ${node.name}")
-        val evidence = annotations(node, Set("CallProof"))
-        require(evidence.size <= 1, "duplicate call evidence")
-        Call(node.name, args, result, evidence.headOption)
+        require(args.map(_.tpe) == callee.params.map(_.tpe), s"argument mismatch for ${node.name}")
+        Call(node.name, args, callee.result, callProof(node, scope, callee))
       case "binary" =>
         node.shape("kind", "type", "op", "left", "right")
         val op = operators.getOrElse(node.text("op"), deserializationError("unknown operator"))
@@ -82,25 +307,25 @@ object Decoder {
       kind != "assert" && kind != "proof"
     }
     require(result.isEmpty || lastExecutable >= 0, "missing return value")
-    var scope = outer
+    val scope = outer.nested
     var declared = Set.empty[String]
     nodes.indices.map { i =>
       val node = nodes(i)
       val expected = if (i == lastExecutable) result else None
       val kind = node.text("kind")
       require(expected.isEmpty || kind == "return" || kind == "result" || kind == "if", "missing final return")
-      def checked(key: String, tpe: Type): Expr = {
-        val expr = expression(node.field(key), scope)
+      def checked(key: String, tpe: Type, context: Scope = scope): Expr = {
+        val expr = expression(node.field(key), context)
         require(expr.tpe == tpe, s"$kind: expected $tpe, got ${expr.tpe}")
         expr
       }
       kind match {
         case "let" | "var" =>
-          node.shape("kind", "name", "type", "value")
-          val binding = Binding(node.name, node.tpe(), kind == "var")
+          node.shape("kind", "name", "type", "value", "id")
+          val binding = Binding(node.id, node.name, node.tpe(), kind == "var")
           require(!declared(binding.name), s"duplicate local ${binding.name}")
           val init = checked("value", binding.tpe)
-          scope += binding.name -> binding
+          scope.executable(binding)
           declared += binding.name
           Declare(binding, init)
         case "assign" =>
@@ -115,11 +340,18 @@ object Decoder {
             block(node.field("else"), scope, expected))
         case "while" =>
           node.shape("kind", "condition", "annotations", "body")
-          While(checked("condition", Bool), annotations(node, Set("Invariant", "Decreases")),
-            block(node.field("body"), scope, None))
+          val head = annotations(node) {
+            case ("Invariant", tree) => checkedSpec(tree, scope, Spec.BoolType)
+            case ("Decreases", tree) => decreases(tree, scope)
+          }
+          val loop = scope.nested
+          While(checked("condition", Bool, loop), head, block(node.field("body"), loop, None))
         case "assert" | "proof" =>
-          node.shape("kind", "payload")
-          ProofStep(Annotation(if (kind == "assert") "Assert" else "Proof", node.text("payload")))
+          node.shape("kind", "payload", "tree")
+          val tree = node.field("tree")
+          val source = node.text("payload")
+          ProofStep(if (kind == "assert") Annotation("Assert", source, checkedSpec(tree, scope, Spec.BoolType))
+                    else Annotation("Proof", source, proof(tree, scope, top = true)))
         case "evaluate" =>
           node.shape("kind", "value")
           expression(node.field("value"), scope) match {
@@ -136,30 +368,59 @@ object Decoder {
     }.toVector
   }
 
-  private def signature(node: JsValue): (Vector[Binding], Type) = {
+  private def signature(node: JsValue, ids: collection.mutable.Set[Int]): Signature = {
     node.shape("name", "params", "returnType", "annotations", "body")
+    val scope = new Scope(ids)
     val params = node.field("params").items.map { p =>
-      p.shape("name", "type")
-      Binding(p.name, p.tpe(), mutable = false)
+      p.shape("name", "type", "id")
+      val param = Binding(p.id, p.name, p.tpe(), mutable = false)
+      scope.executable(param)
+      param
     }
-    (params, node.tpe("returnType"))
+    require(scope.names.size == params.size, "duplicate parameter")
+    val result = node.tpe("returnType")
+
+    // All Given IDs are in scope throughout the contract, regardless of source order.
+    val givens = node.field("annotations").items.filter(_.name == "Given").map { a =>
+      val tree = a.field("tree")
+      require(tree.text("kind") == "given", "expected given tree")
+      Spec.Given(tree.parts(1, Int.MaxValue).map(scope.binder))
+    }
+    val clauses = givens.iterator
+    var outputs = Map.empty[Int, Spec.Binder]
+    def expose(expr: Spec.Expr): Unit = expr match {
+      case Spec.Quantified("exists", binders, body) =>
+        binders.foreach(b => outputs += b.id -> b)
+        expose(body)
+      case _ =>
+    }
+    val contracts = annotations(node) {
+      case ("Given", _) => clauses.next()
+      case ("Requires", tree) => checkedSpec(tree, scope, Spec.BoolType)
+      case ("Ensures", tree) =>
+        val expr = checkedSpec(tree, scope.postcondition(result), Spec.BoolType)
+        expose(expr)
+        expr
+      case ("Decreases", tree) => decreases(tree, scope)
+    }
+    val inputs = givens.iterator.flatMap(_.params).map(b => b.id -> b).toMap
+    Signature(params, result, contracts, scope, inputs, outputs)
   }
 
   def decode(text: String): Program = {
     val root = text.parseJson
     root.shape("version", "functions")
-    require(root.field("version") == JsNumber(3), "expected FormalCangjie v3")
+    require(root.field("version") == JsNumber(4), "expected FormalCangjie v4")
     val nodes = root.field("functions").items
     require(nodes.nonEmpty, "expected at least one function")
-    implicit val signatures: Signatures = nodes.iterator.map(n => n.name -> signature(n)).toMap
+    val ids = collection.mutable.Set.empty[Int]
+    implicit val signatures: Signatures = nodes.iterator.map(n => n.name -> signature(n, ids)).toMap
     require(signatures.size == nodes.size, "overloads are not supported")
     Program(nodes.map { node =>
-      val (params, result) = signatures(node.name)
-      val scope = params.iterator.map(p => p.name -> p).toMap
-      require(scope.size == params.size, "duplicate parameter")
+      val sig = signatures(node.name)
       try {
-        Function(node.name, params, result, annotations(node, Set("Requires", "Ensures", "Given", "Decreases")),
-          block(node.field("body"), scope, Some(result)))
+        Function(node.name, sig.params, sig.result, sig.annotations,
+          block(node.field("body"), sig.scope, Some(sig.result)))
       } catch {
         case e: IllegalArgumentException => throw new IllegalArgumentException(s"${node.name}: ${e.getMessage}", e)
       }

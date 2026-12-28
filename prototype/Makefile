@@ -20,23 +20,19 @@ translate: build/cj2fcj build/classes/fcj/Main.class
 	$(BACKEND) "$(BASE).fcj.json" "$(BASE).cj" "$(BASE).vpr"
 
 verify: translate
-	@test -f "$(BASE).vpr" || { echo 'Cannot verify unchecked specifications' >&2; exit 1; }
+	@test -f "$(BASE).vpr" || { echo 'Specification lowering to Viper is not supported' >&2; exit 1; }
 	$(JAVA) -cp "$(VIPER_JAR)" viper.silicon.SiliconRunner --z3Exe "$$(command -v z3)" "$(BASE).vpr"
 
-check: build/cj2fcj build/test-classes/fcj/SpecParserCheck.class
-	$(JAVA) -cp "build/test-classes:build/classes:$(VIPER_JAR)" fcj.SpecParserCheck
+check: build/cj2fcj build/classes/fcj/Main.class
 	bash check.sh
 
-build/test-classes/fcj/SpecParserCheck.class: tests/SpecParserCheck.scala build/classes/fcj/Main.class
-	mkdir -p build/test-classes
-	$(JAVA) -cp "$(VIPER_JAR)" scala.tools.nsc.Main -classpath "build/classes:$(VIPER_JAR)" -d build/test-classes $<
-
-build/cj2fcj: frontend/main.cpp frontend/macros.cpp frontend/lowering.cpp frontend/formal_cangjie.h $(SDK_LIB)/libcangjie-lsp.so
+build/cj2fcj: frontend/main.cpp frontend/macros.cpp frontend/lowering.cpp frontend/spec_parser.cpp frontend/spec.cpp \
+             frontend/formal_cangjie.h frontend/spec.h $(SDK_LIB)/libcangjie-lsp.so
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) -std=c++17 -DCANGJIE_CODEGEN_CJNATIVE_BACKEND -isystem "$(CANGJIE_HOME)/include" \
 		$(filter %.cpp,$^) -L"$(SDK_LIB)" -Wl,-rpath,"$(SDK_LIB)" -lcangjie-lsp -pthread -ldl -o $@
 
-# The pinned ViperServer assembly contains Silver, FastParse, spray-json and scalac.
+# The pinned ViperServer assembly contains Silver, spray-json and scalac.
 build/classes/fcj/Main.class: $(wildcard backend/*.scala) $(VIPER_JAR)
 	@test -f "$(VIPER_JAR)" || { echo 'Set VIPER_JAR or enter nix develop' >&2; exit 1; }
 	mkdir -p build/classes

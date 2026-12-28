@@ -5,12 +5,8 @@ object FormalCangjie {
   case object Int64 extends Type
   case object Bool extends Type
 
-  final case class Binding(name: String, tpe: Type, mutable: Boolean)
-
-  // Preserve spelling and comments for rendering, but only admit parsed payloads.
-  final case class Annotation(name: String, source: String) {
-    val tree: Spec.Payload = SpecParser.parse(name, source)
-  }
+  final case class Binding(id: Int, name: String, tpe: Type, mutable: Boolean)
+  final case class Annotation(name: String, source: String, tree: Spec.Payload)
 
   sealed abstract class Op(val symbol: String)
   case object Add extends Op("+")

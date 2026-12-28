@@ -12,12 +12,12 @@ object Main {
     try {
       val source = Files.readString(Path.of(args(0)))
       val viper = Path.of(args(2))
-      // A syntax error must not leave a previous verification input in place.
+      // Neither invalid IR nor an annotated program may leave stale verification input.
       Files.deleteIfExists(viper)
       val program = Decoder.decode(source)
       Files.writeString(Path.of(args(1)), Cangjie.render(program))
       if (program.hasMacros) {
-        System.err.println("Specifications parsed but not type-checked; no Viper program generated.")
+        System.err.println("Specifications type-checked but not verified; no Viper program generated.")
       } else {
         Files.writeString(viper, Viper.render(program))
       }

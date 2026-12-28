@@ -64,7 +64,7 @@ reject() {
         exit 1
     fi
     test ! -s "$work/bad.json"
-    grep -F "$2" "$work/error"
+    grep -F "$2" "$work/error" || { cat "$work/error" >&2; exit 1; }
 }
 reject 'func bad(): Int64 { true }' 'Cangjie compilation failed'
 reject $'func good(): Int64 { 1 }\nfunc bad(x: Int64): Int64 { x * x }' 'unsupported:'
@@ -77,18 +77,109 @@ reject '@Unknown[false] func wrong(): Int64 { 1 }' 'unsupported:'
 reject $'func wrong(b: Bool): Int64 {\n    return if (b) { 1 } else { 2 }\n    @Assert(false)\n}' 'proof step after explicit return'
 reject $'func wrong(): Int64 {\n    return 1\n    @Assert(false)\n}' 'proof step after explicit return'
 
-# Balanced Cangjie macro tokens are not necessarily valid proof syntax.
-printf '%s\n' 'func bad(): Int64 {' '    @Proof(fold p(); assume false)' '    1' '}' > "$work/invalid.cj"
-build/cj2fcj "$work/invalid.cj" > "$work/invalid.json"
-cp "$work/arithmetic.vpr" "$work/invalid.vpr"
-if "${java[@]}" fcj.Main "$work/invalid.json" "$work/output.cj" "$work/invalid.vpr" 2> "$work/error"; then
-    echo 'accepted an invalid proof statement' >&2
-    exit 1
-fi
-grep -F 'bad: @Proof payload:' "$work/error"
-test ! -e "$work/invalid.vpr"
+# The compiler must never see proof names, and the native checker must never
+# fall back to treating a malformed or unresolvable macro as opaque text.
+bad_step() {
+    reject $'func bad(x: Int64): Int64 {\n    '"$1"$'\n    x\n}' "$2"
+}
+bad_step '@Proof(fold p(); assume false)' '@Proof:'
+bad_step '@Proof(inhale(true))' '@Proof:'
+bad_step '@Proof(x.field = 1)' '@Proof:'
+bad_step '@Proof(package (p(x) --* q(x)) { fold q(x) })' 'unsupported proof statement: package'
+bad_step '@Assert(x ==> )' '@Assert:'
+bad_step '@Assert(x = 0 extra)' '@Assert:'
+bad_step $'@Assert(true &&\n        missing)' '3:9: @Assert: unbound name'
+bad_step '@Assert(result = x)' "unbound name 'result'"
+bad_step '@Assert(x)' 'expected Bool, got Int'
+bad_step '@Assert(unknown(x))' 'expected a specification function'
+bad_step '@Assert(x + true = x)' 'expected Int, got Bool'
+bad_step '@Assert(forall k: Int, k: Bool :: true)' 'duplicate quantified variable'
+bad_step '@Assert(forall k: Int :: k + 1)' 'expected Bool, got Int'
+bad_step '@Assert((forall k: Int :: k = x) && k = x)' "unbound name 'k'"
+bad_step '@Assert(x[0] = 1)' 'indexing requires a sequence'
+bad_step '@Assert([x, true] = [])' 'expected Int, got Bool'
+bad_step '@Proof(x = 2)' 'assignment requires a mutable proof local'
+bad_step '@Proof(let y = x; y = 2)' 'assignment requires a mutable proof local'
+bad_step '@Proof(var y = x; y = false)' 'expected Int, got Bool'
+bad_step '@Proof(if (true) { let y = x }; assert y = x)' "unbound name 'y'"
+bad_step $'@Proof(let y = x)\n    @Assert(y = x)' "unbound name 'y'"
+bad_step $'@Assert(y > x)\n    let y = x + 1' "unbound name 'y'"
+bad_step $'let y = x\n    @Assert(old(y) = x)' 'not available at entry'
+reject '@Given[x: Int] func bad(x: Int64): Int64 { x }' "duplicate binding 'x'"
+reject '@Given[y: Seq<Int] func bad(): Int64 { 1 }' '@Given:'
+reject '@Given[y: Imaginary] func bad(): Int64 { 1 }' 'unknown specification type'
+reject '@Requires[result] func bad(): Bool { true }' "unbound name 'result'"
+reject '@Ensures[old(result)] func bad(): Bool { true }' 'unavailable result'
+reject '@Ensures[result + 1 = 2] func bad(): Bool { true }' 'expected Int, got Bool'
+reject '@Decreases[true] func bad(): Bool { true }' 'expected Int, got Bool'
+reject '@Decreases[1,] func bad(): Bool { true }' '@Decreases:'
+reject $'func bad(): Bool { while (false) {\n @Invariant(1)\n }\n true }' 'expected Bool, got Int'
 
-# Parsed specifications must round-trip without reaching Silicon.
+callee=$'@Given[q: Int]\n@Ensures[exists p: Int :: p = q]\nfunc f(): Int64 { 1 }'
+bad_call() {
+    reject $'func caller(): Int64 {\n    '"$1"$'\n}\n'"$callee" "$2"
+}
+bad_call 'f()' 'missing ghost input'
+bad_call '@CallProof[given q == 1](f())' '@CallProof:'
+bad_call '@CallProof[given q = true](f())' 'expected Int, got Bool'
+bad_call '@CallProof[given r = 1](f())' "unknown input 'r'"
+bad_call '@CallProof[given q = 1, q = 2](f())' 'duplicate evidence'
+bad_call '@CallProof[given q = 1; bind r as p](f())' "unknown bind 'r'"
+bad_call '@CallProof[given q = later; bind p as later](f())' "unbound name 'later'"
+bad_call $'if (true) { @CallProof[given q = 1; bind p as y](f()) }\n    @Assert(y = 1)\n    1' "unbound name 'y'"
+
+# A forward call and a quantified variable shadowing an executable local.
+cat > "$work/typed.cj" <<'CJ'
+@Requires[enabled && xs != []]
+@Given[xs: Seq<Seq<Int64>>]
+func caller(enabled: Bool): Bool {
+    let n = @CallProof[given q = xs[0][0]; bind p as w](f())
+    @Assert(forall n: Bool :: n ==> enabled ==> !false)
+    @Assert(n = 1 + w * 2 ==> enabled == true)
+    @Assert(9_223_372_036_854_775_808 > n)
+    @Proof(let y = if (enabled) { w } else { n }; assert y = w)
+    @Assert(/* = */ "x" != ")")
+    enabled
+}
+CJ
+printf '%s\n' "$callee" >> "$work/typed.cj"
+build/cj2fcj "$work/typed.cj" > "$work/typed.json"
+jq -e '
+  .functions[0] as $f | .functions[1].annotations as $contracts |
+  $f.body[0].value.annotations[0].tree.children as $ev |
+  $f.body[1].tree as $forall | $f.body[2].tree as $implies |
+  $f.annotations[1].tree.children[0].type == "Seq<Seq<Int>>" and
+  $ev[0].id == $contracts[0].tree.children[0].id and
+  $ev[1].id == $contracts[1].tree.children[0].id and
+  $forall.children[0].id != $f.body[0].id and
+  $forall.children[1].children[0].id == $forall.children[0].id and
+  $forall.children[1].children[1].value == "==>" and
+  $implies.value == "==>" and $implies.children[0].value == "=" and
+  $implies.children[0].children[0].id == $f.body[0].id and
+  $implies.children[0].children[1].children[1].value == "*" and
+  $implies.children[0].children[1].children[1].children[0].id == $ev[1].children[0].id and
+  $implies.children[1].value == "==" and
+  $f.body[3].tree.children[0].value == "9223372036854775808"
+' "$work/typed.json" > /dev/null
+"${java[@]}" fcj.Main "$work/typed.json" "$work/typed.out.cj" "$work/typed.vpr"
+build/cj2fcj "$work/typed.out.cj" > "$work/typed.roundtrip"
+cmp "$work/typed.json" "$work/typed.roundtrip"
+
+# Scala consumes the checked tree; it cannot silently discard it on bad IR.
+for corrupt in 'del(.functions[0].body[1].tree)' \
+               'del(.functions[0].body[1].tree.children[0].id)' \
+               '.functions[0].body[1].tree.type = "Int"' \
+               '.functions[0].body[-1].value.id = 9999'; do
+    jq "$corrupt" "$work/typed.json" > "$work/invalid.json"
+    cp "$work/arithmetic.vpr" "$work/invalid.vpr"
+    if "${java[@]}" fcj.Main "$work/invalid.json" "$work/output.cj" "$work/invalid.vpr" 2> "$work/error"; then
+        echo "accepted corrupt IR: $corrupt" >&2
+        exit 1
+    fi
+    test ! -e "$work/invalid.vpr"
+done
+
+# Type-checked specifications must round-trip without reaching Silicon.
 build/cj2fcj examples/macros.cj > "$work/macros.json"
 cp "$work/arithmetic.vpr" "$work/macros.vpr"
 "${java[@]}" fcj.Main "$work/macros.json" "$work/macros.cj" "$work/macros.vpr"

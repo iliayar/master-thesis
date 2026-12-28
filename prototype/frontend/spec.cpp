@@ -1,0 +1,354 @@
+#include "spec.h"
+
+#include <algorithm>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace fcj {
+namespace {
+using Json = nlohmann::ordered_json;
+
+Json encode(const SpecNode& node)
+{
+    Json tree = {{"kind", node.kind}};
+    if (!node.value.empty()) tree["value"] = node.value;
+    if (!node.type.empty()) tree["type"] = node.type;
+    if (node.id) tree["id"] = node.id;
+    if (!node.children.empty()) {
+        auto& children = tree["children"] = Json::array();
+        for (const auto& child : node.children) children.push_back(encode(child));
+    }
+    return tree;
+}
+
+std::string logical(const std::string& type)
+{
+    return type == "Int64" ? "Int" : type;
+}
+
+bool sequence(const std::string& type)
+{
+    return type.compare(0, 4, "Seq<") == 0 && type.back() == '>';
+}
+
+std::string element(const std::string& type)
+{
+    return type.substr(4, type.size() - 5);
+}
+
+bool emptySequence(const SpecNode& node)
+{
+    return node.kind == "sequence" && node.children.empty();
+}
+} // namespace
+
+[[noreturn]] void specError(const Macro& macro, size_t offset, const std::string& message)
+{
+    auto line = macro.line;
+    auto column = macro.column;
+    for (size_t i = 0; i < offset; ++i) {
+        if (macro.payload[i] == '\n') {
+            ++line;
+            column = 1;
+        } else {
+            ++column;
+        }
+    }
+    throw std::runtime_error(std::to_string(line) + ":" + std::to_string(column) + ": @" + macro.name + ": " + message);
+}
+
+void SpecChecker::fail(const SpecNode& node, const std::string& message) const
+{
+    specError(*macro, node.offset, message);
+}
+
+const SpecChecker::Symbol* SpecChecker::lookup(const std::string& name) const
+{
+    for (auto it = scope.rbegin(); it != scope.rend(); ++it) {
+        if (it->name == name) return &*it;
+    }
+    return nullptr;
+}
+
+int SpecChecker::variable(const Node& decl, const std::string& name, const std::string& type, bool parameter)
+{
+    const auto* previous = lookup(name);
+    if (previous && !previous->declaration) reject(decl, "executable declaration hides a ghost binding");
+    scope.push_back({name, logical(type), nextId++, parameter ? Origin::Parameter : Origin::Local, &decl});
+    return scope.back().id;
+}
+
+int SpecChecker::reference(const Node& decl, const std::string& name) const
+{
+    const auto* binding = lookup(name);
+    if (!binding || binding->declaration != &decl) reject(decl, "reference disagrees with compiler target");
+    return binding->id;
+}
+
+void SpecChecker::bind(SpecNode& node, Origin origin, std::string type)
+{
+    if (node.value == "_" || node.value == "result" || node.value == "old") {
+        fail(node, "reserved binding '" + node.value + "'");
+    }
+    if (origin != Origin::Quantified && lookup(node.value)) fail(node, "duplicate binding '" + node.value + "'");
+    node.id = nextId++;
+    node.type = std::move(type);
+    scope.push_back({node.value, node.type, node.id, origin});
+}
+
+std::string SpecChecker::declaredType(const SpecNode& node) const
+{
+    size_t first = 0, end = node.type.size();
+    while (end - first >= 5 && node.type.compare(first, 4, "Seq<") == 0 && node.type[end - 1] == '>') {
+        first += 4;
+        --end;
+    }
+    auto base = logical(node.type.substr(first, end - first));
+    if (base != "Int" && base != "Bool" && base != "String" && base != "Unit") {
+        fail(node, "unknown specification type '" + node.type + "'");
+    }
+    return node.type.substr(0, first) + base + node.type.substr(end);
+}
+
+std::string SpecChecker::check(SpecNode& node, const std::string& expected)
+{
+    node.type = infer(node, expected);
+    if (!expected.empty() && node.type != expected) fail(node, "expected " + expected + ", got " + node.type);
+    return node.type;
+}
+
+std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
+{
+    const auto& kind = node.kind;
+    auto& args = node.children;
+    if (kind == "number") return "Int";
+    if (kind == "bool") return "Bool";
+    if (kind == "unit") return "Unit";
+    if (kind == "string") return "String";
+    if (kind == "ref") {
+        const auto* binding = lookup(node.value);
+        if (node.value == "result" && macro->name == "Ensures") {
+            if (binding || inOld) fail(node, "ambiguous or unavailable result");
+            node.kind = "result";
+            node.value.clear();
+            return current->result;
+        }
+        if (!binding) fail(node, "unbound name '" + node.value + "'");
+        if (inOld && binding->origin != Origin::Parameter && binding->origin != Origin::Given &&
+            binding->origin != Origin::Quantified) fail(node, "not available at entry: " + node.value);
+        node.id = binding->id;
+        return binding->type;
+    }
+    if (kind == "call") {
+        const auto& callee = args.front();
+        if (callee.kind != "ref" || callee.value != "old") {
+            fail(callee, "expected a specification function, got '" + callee.value + "'");
+        }
+        if (args.size() != 2 || inOld || macro->name == "Requires" || lookup("old")) {
+            fail(node, "expected old(expression) in a post-state context");
+        }
+        node.kind = "old";
+        args.erase(args.begin());
+        inOld = true;
+        auto type = check(args.front(), expected);
+        inOld = false;
+        return type;
+    }
+    if (kind == "sequence") {
+        std::string item = sequence(expected) ? element(expected) : "";
+        if (item.empty()) {
+            auto first = std::find_if_not(args.begin(), args.end(), emptySequence);
+            if (first == args.end()) fail(node, "cannot infer sequence element type");
+            item = check(*first);
+        }
+        for (auto& arg : args) if (arg.type.empty()) check(arg, item);
+        return "Seq<" + item + ">";
+    }
+    if (kind == "index") {
+        auto type = check(args[0]);
+        if (!sequence(type)) fail(args[0], "indexing requires a sequence");
+        check(args[1], "Int");
+        return element(type);
+    }
+    if (kind == "unary") {
+        if (node.value == "| |") {
+            if (!sequence(check(args[0]))) fail(node, "length requires a sequence");
+            return "Int";
+        }
+        if (node.value == "!") return check(args[0], "Bool");
+        if (node.value == "-" || node.value == "+") return check(args[0], "Int");
+        fail(node, "unsupported unary operator: " + node.value);
+    }
+    // Infer a common type from either side when one operand is [].
+    auto same = [&](SpecNode& left, SpecNode& right, const std::string& hint) {
+        if (emptySequence(left)) return check(left, check(right, hint));
+        return check(right, check(left, hint));
+    };
+    if (kind == "ifExpr") {
+        check(args[0], "Bool");
+        return same(args[1], args[2], expected);
+    }
+    if (kind == "binary") {
+        const auto& op = node.value;
+        if (op == "=" || op == "==" || op == "!=") {
+            same(args[0], args[1], "");
+            return "Bool";
+        }
+        if (op == "++") {
+            auto type = same(args[0], args[1], expected);
+            if (!sequence(type)) fail(node, "concatenation requires sequences");
+            return type;
+        }
+        if (op == "--*") fail(node, "resource assertions are not supported");
+        if (op == "&&" || op == "||" || op == "==>") {
+            check(args[0], "Bool");
+            check(args[1], "Bool");
+            return "Bool";
+        }
+        check(args[0], "Int");
+        check(args[1], "Int");
+        if (op == "<" || op == "<=" || op == ">" || op == ">=") return "Bool";
+        if (op == "+" || op == "-" || op == "*" || op == "/" || op == "%") return "Int";
+        fail(node, "unsupported binary operator: " + op);
+    }
+    if (kind == "forall" || kind == "exists") {
+        auto outer = depth();
+        for (size_t i = 0; i + 1 < args.size(); ++i) {
+            auto& param = args[i];
+            for (size_t j = outer; j < depth(); ++j) {
+                if (scope[j].name == param.value) fail(param, "duplicate quantified variable");
+            }
+            bind(param, Origin::Quantified, declaredType(param));
+        }
+        check(args.back(), "Bool");
+        leave(outer);
+        return "Bool";
+    }
+    fail(node, "unsupported specification expression: " + kind);
+}
+
+void SpecChecker::proof(SpecNode& node)
+{
+    auto outer = depth();
+    for (auto& step : node.children) {
+        auto& args = step.children;
+        if (step.kind == "let" || step.kind == "var") {
+            auto type = check(args[0], step.type.empty() ? "" : declaredType(step));
+            bind(step, step.kind == "let" ? Origin::Let : Origin::Var, type);
+        } else if (step.kind == "assign") {
+            const auto* target = lookup(step.value);
+            if (!target || target->origin != Origin::Var) fail(step, "assignment requires a mutable proof local");
+            step.id = target->id;
+            step.type = target->type;
+            check(args[0], step.type);
+        } else if (step.kind == "assert") {
+            check(args[0], "Bool");
+        } else if (step.kind == "if" || step.kind == "while") {
+            check(args[0], "Bool");
+            proof(args[1]);
+            if (args.size() == 3) proof(args[2]);
+        } else {
+            fail(step, "unsupported proof statement: " + step.kind);
+        }
+    }
+    leave(outer);
+}
+
+void SpecChecker::checkClause(SpecNode& node)
+{
+    if (node.kind == "proof") proof(node);
+    else if (node.kind == "decreases") {
+        for (auto& measure : node.children) check(measure, "Int");
+    } else check(node, "Bool");
+}
+
+Json SpecChecker::clause(const Macro& annotation)
+{
+    macro = &annotation;
+    auto node = parseSpec(annotation);
+    checkClause(node);
+    return encode(node);
+}
+
+void SpecChecker::beginContract(const Node& fn, const std::string& result)
+{
+    current = &contracts[&fn];
+    current->result = logical(result);
+    scope.clear();
+}
+
+Json SpecChecker::finishContract(const std::vector<Macro>& macros)
+{
+    // Given inputs are in scope throughout the contract, regardless of order.
+    std::vector<SpecNode> clauses;
+    clauses.reserve(macros.size());
+    for (const auto& annotation : macros) {
+        macro = &annotation;
+        auto& node = clauses.emplace_back(parseSpec(annotation));
+        if (node.kind == "given") {
+            for (auto& param : node.children) bind(param, Origin::Given, declaredType(param));
+        }
+    }
+    Json list = Json::array();
+    for (size_t i = 0; i < macros.size(); ++i) {
+        macro = &macros[i];
+        auto& node = clauses[i];
+        if (node.kind != "given") checkClause(node);
+        if (macro->name == "Ensures") {
+            // Never export a witness from under a guard or a universal.
+            for (auto* q = &node; q->kind == "exists"; q = &q->children.back()) {
+                for (size_t j = 0; j + 1 < q->children.size(); ++j) {
+                    const auto& param = q->children[j];
+                    for (const auto& output : current->outputs) {
+                        if (output.name == param.value) fail(param, "ambiguous output witness");
+                    }
+                    current->outputs.push_back({param.value, param.type, param.id, Origin::Witness});
+                }
+            }
+        }
+        list.push_back({{"name", macro->name}, {"payload", macro->payload}, {"tree", encode(node)}});
+    }
+    current->entry = std::move(scope);
+    return list;
+}
+
+void SpecChecker::beginBody(const Node& fn)
+{
+    current = &contracts.at(&fn);
+    scope = current->entry;
+}
+
+Json SpecChecker::call(const Node& call, const Node& callee, const std::vector<Macro>& macros)
+{
+    const auto& contract = contracts.at(&callee);
+    Json list = Json::array();
+    std::unordered_set<int> supplied;
+    SpecNode evidence;
+    if (!macros.empty()) {
+        macro = &macros.front();
+        evidence = parseSpec(*macro);
+        for (auto& item : evidence.children) {
+            bool input = item.kind == "input";
+            const auto& params = input ? contract.entry : contract.outputs;
+            auto formal = std::find_if(params.begin(), params.end(), [&](const Symbol& symbol) {
+                return symbol.name == item.value && symbol.origin != Origin::Parameter;
+            });
+            if (formal == params.end()) fail(item, "unknown " + item.kind + " '" + item.value + "'");
+            if (!supplied.insert(formal->id).second) fail(item, "duplicate evidence for '" + item.value + "'");
+            item.id = formal->id;
+            item.type = formal->type;
+            if (input) check(item.children.front(), item.type);
+        }
+        // Binds become visible only after all inputs have been evaluated.
+        for (auto& item : evidence.children) {
+            if (item.kind == "bind") bind(item.children.front(), Origin::Witness, item.type);
+        }
+        list.push_back({{"name", macro->name}, {"payload", macro->payload}, {"tree", encode(evidence)}});
+    }
+    for (const auto& param : contract.entry) {
+        if (param.origin == Origin::Given && !supplied.count(param.id)) reject(call, "missing ghost input");
+    }
+    return list;
+}
+} // namespace fcj

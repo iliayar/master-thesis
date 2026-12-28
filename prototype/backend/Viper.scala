@@ -86,7 +86,7 @@ object Viper {
           val guard = evaluate(condition)
           body += v.If(guard, block(yes, scope), block(no, scope))()
         case Evaluate(call) => evaluate(call)
-        case _: ProofStep => throw new IllegalArgumentException("proof steps require specification checking")
+        case _: ProofStep => throw new IllegalArgumentException("proof steps cannot be lowered to Viper")
         case While(condition, _, loopBody) =>
           // Guards are pure here. Their arithmetic must be safe on entry and
           // after every iteration, including the final, false evaluation.
@@ -113,7 +113,7 @@ object Viper {
   }
 
   def lower(program: Program): v.Program = {
-    require(!program.hasMacros, "specifications have not been resolved and type-checked")
+    require(!program.hasMacros, "specification lowering to Viper is not supported")
     v.Program(Nil, Nil, Nil, Nil, program.functions.map(method), Nil)()
   }
 

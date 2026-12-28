@@ -40,6 +40,7 @@
             buildInputs = with pkgs; [
               self'.packages.viperserver
               jdk11_headless
+              jq
               nlohmann_json
               z3
             ] ++ lib.optional stdenv.isLinux cangjie;

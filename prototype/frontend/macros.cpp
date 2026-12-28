@@ -26,7 +26,8 @@ struct Capture {
         if (call.isCompileTimeVisible) reject(node, "compile-time visible verification macro");
         auto begin = call.hasAttr ? call.leftSquarePos : call.leftParenPos;
         auto end = call.hasAttr ? call.rightSquarePos : call.rightParenPos;
-        return {name(call), compiler.GetSourceManager().GetContentBetween(begin + 1, end)};
+        const auto start = begin + 1;
+        return {name(call), compiler.GetSourceManager().GetContentBetween(start, end), start.line, start.column};
     }
 
     void contracts(OwnedPtr<Decl>& decl)

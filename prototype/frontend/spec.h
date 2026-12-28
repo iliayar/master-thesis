@@ -1,0 +1,67 @@
+#pragma once
+
+#include "formal_cangjie.h"
+
+#include <cstddef>
+#include <nlohmann/json_fwd.hpp>
+
+namespace fcj {
+// Specification syntax never enters the executable AST. Offsets point into
+// Macro::payload; types and binding IDs are filled in during resolution.
+struct SpecNode {
+    std::string kind;
+    std::string value;
+    std::vector<SpecNode> children;
+    size_t offset = 0;
+    std::string type;
+    int id = 0;
+};
+
+SpecNode parseSpec(const Macro& macro);
+[[noreturn]] void specError(const Macro& macro, size_t offset, const std::string& message);
+
+class SpecChecker {
+    using Node = Cangjie::AST::Node;
+    enum class Origin { Parameter, Local, Given, Witness, Quantified, Let, Var };
+    struct Symbol {
+        std::string name;
+        std::string type;
+        int id;
+        Origin origin;
+        const Node* declaration = nullptr;
+    };
+    struct Contract {
+        std::vector<Symbol> entry;
+        std::vector<Symbol> outputs;
+        std::string result;
+    };
+    std::unordered_map<const Node*, Contract> contracts;
+    Contract* current = nullptr;
+    std::vector<Symbol> scope;
+    int nextId = 1;
+    const Macro* macro = nullptr;
+    bool inOld = false;
+
+    [[noreturn]] void fail(const SpecNode& node, const std::string& message) const;
+    const Symbol* lookup(const std::string& name) const;
+    void bind(SpecNode& node, Origin origin, std::string type);
+    std::string declaredType(const SpecNode& node) const;
+    std::string infer(SpecNode& node, const std::string& expected);
+    std::string check(SpecNode& node, const std::string& expected = {});
+    void proof(SpecNode& node);
+    void checkClause(SpecNode& node);
+
+public:
+    // Register contracts for all functions before visiting any body. The
+    // compiler-selected declaration, not a string lookup, identifies a callee.
+    void beginContract(const Node& fn, const std::string& result);
+    int variable(const Node& decl, const std::string& name, const std::string& type, bool parameter);
+    int reference(const Node& decl, const std::string& name) const;
+    nlohmann::ordered_json finishContract(const std::vector<Macro>& macros);
+    void beginBody(const Node& fn);
+    size_t depth() const { return scope.size(); }
+    void leave(size_t depth) { scope.resize(depth); }
+    nlohmann::ordered_json clause(const Macro& annotation);
+    nlohmann::ordered_json call(const Node& call, const Node& callee, const std::vector<Macro>& macros);
+};
+} // namespace fcj

@@ -18,6 +18,8 @@ namespace fcj {
 struct Macro {
     std::string name;
     std::string payload;
+    int line;
+    int column;
     // For proof steps in a block, nullptr denotes the end of that block.
     const Cangjie::AST::Node* before = nullptr;
 };

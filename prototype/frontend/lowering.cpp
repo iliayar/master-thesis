@@ -1,4 +1,4 @@
-#include "formal_cangjie.h"
+#include "spec.h"
 
 #include <nlohmann/json.hpp>
 #include "cangjie/AST/Node.h"
@@ -54,6 +54,7 @@ const char* operation(const BinaryExpr& expr)
 struct Lowering {
     Macros& macros;
     const File& file;
+    SpecChecker specs;
     Json expression(const Node& node);
     Json statement(const Node& node, bool tail);
     Json block(const Block& body, bool returnsValue);
@@ -70,7 +71,7 @@ struct Lowering {
     {
         Json list = Json::array();
         for (auto& macro : take(node)) {
-            list.push_back({{"name", macro.name}, {"payload", macro.payload}});
+            list.push_back({{"name", macro.name}, {"payload", macro.payload}, {"tree", specs.clause(macro)}});
         }
         return list;
     }
@@ -86,7 +87,8 @@ Json Lowering::expression(const Node& node)
             if (!target || (target->astKind != ASTKind::FUNC_PARAM && target->astKind != ASTKind::VAR_DECL)) {
                 reject(node, "nonlocal reference");
             }
-            return {{"kind", "ref"}, {"name", nameOf(*target)}, {"type", typeOf(node)}};
+            const auto& name = nameOf(*target);
+            return {{"kind", "ref"}, {"name", name}, {"type", typeOf(node)}, {"id", specs.reference(*target, name)}};
         }
         case ASTKind::LIT_CONST_EXPR: {
             const auto& lit = static_cast<const LitConstExpr&>(node);
@@ -116,7 +118,8 @@ Json Lowering::expression(const Node& node)
                 if (arg->withInout || !arg->name.Val().empty()) reject(*arg, "expected a positional argument");
                 result["args"].push_back(expression(*arg->expr));
             }
-            result["annotations"] = annotations(node);
+            // Evaluate arguments first: a nested call may bind evidence for this call.
+            result["annotations"] = specs.call(node, *target, take(node));
             return result;
         }
         default: reject(node, "expression");
@@ -132,6 +135,7 @@ Json Lowering::statement(const Node& node, bool tail)
             if (local.isConst || !local.initializer) reject(node, "expected let or var with initializer");
             Json result = {{"kind", local.isVar ? "var" : "let"}, {"name", nameOf(local)}, {"type", typeOf(local)}};
             result["value"] = expression(*local.initializer);
+            result["id"] = specs.variable(local, nameOf(local), typeOf(local), false);
             return result;
         }
         case ASTKind::ASSIGN_EXPR: {
@@ -158,9 +162,11 @@ Json Lowering::statement(const Node& node, bool tail)
         case ASTKind::WHILE_EXPR: {
             const auto& loop = static_cast<const WhileExpr&>(node);
             Json result = {{"kind", "while"}};
-            result["condition"] = expression(*loop.condExpr);
+            auto head = specs.depth();
             result["annotations"] = annotations(loop);
+            result["condition"] = expression(*loop.condExpr);
             result["body"] = block(*loop.body, false);
+            specs.leave(head);
             return result;
         }
         case ASTKind::RETURN_EXPR: {
@@ -182,11 +188,13 @@ Json Lowering::statement(const Node& node, bool tail)
 Json Lowering::block(const Block& body, bool returnsValue)
 {
     Json statements = Json::array();
+    auto entry = specs.depth();
     auto proofs = take(body);
     auto next = proofs.begin();
     auto emitProofs = [&](const Node* anchor) {
         while (next != proofs.end() && next->before == anchor) {
-            statements.push_back({{"kind", next->name == "Assert" ? "assert" : "proof"}, {"payload", next->payload}});
+            statements.push_back({{"kind", next->name == "Assert" ? "assert" : "proof"},
+                {"payload", next->payload}, {"tree", specs.clause(*next)}});
             ++next;
         }
     };
@@ -203,6 +211,7 @@ Json Lowering::block(const Block& body, bool returnsValue)
     }
     emitProofs(nullptr);
     if (next != proofs.end()) reject(body, "lost or reordered proof anchor");
+    specs.leave(entry);
     return statements;
 }
 
@@ -217,12 +226,14 @@ Json Lowering::function(const Decl& decl)
         reject(fn, "expected parameters, explicit return type and function body");
     }
     Json result = {{"name", nameOf(fn)}, {"params", Json::array()}, {"returnType", typeOf(*body.retType)}};
+    specs.beginContract(fn, typeOf(*body.retType));
     for (const auto& param : body.paramLists[0]->params) {
         if (param->isNamedParam || param->assignment || param->hasLetOrVar) reject(*param, "non-positional parameter");
-        result["params"].push_back({{"name", nameOf(*param)}, {"type", typeOf(*param)}});
+        const auto& name = nameOf(*param);
+        const auto type = typeOf(*param);
+        result["params"].push_back({{"name", name}, {"type", type}, {"id", specs.variable(*param, name, type, true)}});
     }
-    result["annotations"] = annotations(fn);
-    result["body"] = block(*body.body, true);
+    result["annotations"] = specs.finishContract(take(fn));
     return result;
 }
 } // namespace
@@ -230,9 +241,15 @@ Json Lowering::function(const Decl& decl)
 void writeJson(std::ostream& out, const File& file, Macros& macros)
 {
     if (file.decls.empty()) throw std::runtime_error("expected at least one function");
-    Json program = {{"version", 3}, {"functions", Json::array()}};
-    Lowering lowering{macros, file};
-    for (const auto& decl : file.decls) program["functions"].push_back(lowering.function(*decl));
+    Json program = {{"version", 4}, {"functions", Json::array()}};
+    Lowering lowering{macros, file, {}};
+    auto& functions = program["functions"];
+    for (const auto& decl : file.decls) functions.push_back(lowering.function(*decl));
+    for (size_t i = 0; i < file.decls.size(); ++i) {
+        const auto& fn = static_cast<const FuncDecl&>(*file.decls[i]);
+        lowering.specs.beginBody(fn);
+        functions[i]["body"] = lowering.block(*fn.funcBody->body, true);
+    }
     if (!macros.empty()) throw std::runtime_error("lost verification macro during semantic analysis");
     out << program.dump(2) << '\n';
 }
