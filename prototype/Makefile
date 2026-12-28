@@ -1,6 +1,9 @@
 # From the repository root: nix develop -c make -C prototype check
-# Use one compiler build for headers, libcangjie-lsp, modules and cjc.
-CANGJIE_HOME ?= $(abspath ../../Cangjie/cangjie_compiler/output)
+# The binary SDK lacks frontend headers. Use one compiler build for headers,
+# libcangjie-lsp, modules and cjc rather than mixing incompatible versions.
+ifeq ($(wildcard $(CANGJIE_HOME)/include/cangjie/Frontend/CompilerInstance.h),)
+CANGJIE_HOME := $(abspath ../../Cangjie/cangjie_compiler/output)
+endif
 export CANGJIE_HOME
 SDK_LIB := $(CANGJIE_HOME)/tools/lib
 export LD_LIBRARY_PATH := $(CANGJIE_HOME)/runtime/lib/linux_$(shell uname -m)_cjnative:$(SDK_LIB)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))

@@ -29,18 +29,20 @@
           system,
           ...
         }:
+        let
+          cangjie = inputs'.cangjie-nix.packages.default.override {
+            inherit (pkgs) stdenv;
+            stdx = null;
+          };
+        in
         {
           devShells.default = pkgs.mkShell {
             buildInputs = with pkgs; [
               self'.packages.viperserver
               jdk11_headless
               z3
-            ] ++ lib.optionals stdenv.isLinux [
-              (inputs'.cangjie-nix.packages.default.override {
-                inherit (pkgs) stdenv;
-                stdx = null;
-              })
-            ];
+            ] ++ lib.optional stdenv.isLinux cangjie;
+            CANGJIE_HOME = pkgs.lib.optionalString pkgs.stdenv.isLinux "${cangjie}";
             VIPER_JAR = "${self'.packages.viperserver}/lib/viperserver.jar";
           };
 
