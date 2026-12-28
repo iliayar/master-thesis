@@ -125,6 +125,7 @@ object Decoder {
           }
         case "return" | "result" =>
           node.shape("kind", "value")
+          require(kind != "return" || i == nodes.size - 1, "statement after explicit return")
           val tpe = expected.getOrElse(deserializationError("unexpected return"))
           Return(checked("value", tpe), explicit = kind == "return")
         case _ => deserializationError(s"unknown statement: $kind")

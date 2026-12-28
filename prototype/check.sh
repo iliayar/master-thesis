@@ -74,6 +74,8 @@ reject 'func wrong(): Int64 { return @CallProof[given a](1 + 1) }' 'unsupported:
 reject 'func wrong(): Int64 { return @CallProof[given a](wrong(); wrong()) }' 'unsupported:'
 reject 'func wrong(): Int64 { return @CallProof[given a](wrong(false)) }' 'Cangjie compilation failed'
 reject '@Unknown[false] func wrong(): Int64 { 1 }' 'unsupported:'
+reject $'func wrong(b: Bool): Int64 {\n    return if (b) { 1 } else { 2 }\n    @Assert(false)\n}' 'assertion after explicit return'
+reject $'func wrong(): Int64 {\n    return 1\n    @Assert(false)\n}' 'assertion after explicit return'
 
 # Opaque proof text must survive translation without reaching Silicon.
 build/cj2fcj examples/macros.cj > "$work/macros.json"
