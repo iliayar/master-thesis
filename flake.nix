@@ -1,6 +1,10 @@
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    cangjie-nix = {
+      url = "github:ide4cj/cangjie-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -31,6 +35,11 @@
               self'.packages.viperserver
               jdk11_headless
               z3
+            ] ++ lib.optionals stdenv.isLinux [
+              (inputs'.cangjie-nix.packages.default.override {
+                inherit (pkgs) stdenv;
+                stdx = null;
+              })
             ];
             VIPER_JAR = "${self'.packages.viperserver}/lib/viperserver.jar";
           };
