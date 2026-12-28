@@ -59,7 +59,7 @@ object Decoder {
         require(args.map(_.tpe) == params.map(_.tpe), s"argument mismatch for ${node.name}")
         val evidence = annotations(node, Set("CallProof"))
         require(evidence.size <= 1, "duplicate call evidence")
-        Call(node.name, args, result, evidence.headOption.map(_.payload))
+        Call(node.name, args, result, evidence.headOption)
       case "binary" =>
         node.shape("kind", "type", "op", "left", "right")
         val op = operators.getOrElse(node.text("op"), deserializationError("unknown operator"))
@@ -77,7 +77,10 @@ object Decoder {
   // A trailing proof step must not displace a block's implicit value.
   private def block(json: JsValue, outer: Scope, result: Option[Type])(implicit signatures: Signatures): Block = {
     val nodes = json.items
-    val lastExecutable = nodes.lastIndexWhere(_.text("kind") != "assert")
+    val lastExecutable = nodes.lastIndexWhere { node =>
+      val kind = node.text("kind")
+      kind != "assert" && kind != "proof"
+    }
     require(result.isEmpty || lastExecutable >= 0, "missing return value")
     var scope = outer
     var declared = Set.empty[String]
@@ -114,9 +117,9 @@ object Decoder {
           node.shape("kind", "condition", "annotations", "body")
           While(checked("condition", Bool), annotations(node, Set("Invariant", "Decreases")),
             block(node.field("body"), scope, None))
-        case "assert" =>
+        case "assert" | "proof" =>
           node.shape("kind", "payload")
-          Assert(node.text("payload"))
+          ProofStep(Annotation(if (kind == "assert") "Assert" else "Proof", node.text("payload")))
         case "evaluate" =>
           node.shape("kind", "value")
           expression(node.field("value"), scope) match {
@@ -154,8 +157,12 @@ object Decoder {
       val (params, result) = signatures(node.name)
       val scope = params.iterator.map(p => p.name -> p).toMap
       require(scope.size == params.size, "duplicate parameter")
-      Function(node.name, params, result, annotations(node, Set("Requires", "Ensures", "Given", "Decreases")),
-        block(node.field("body"), scope, Some(result)))
+      try {
+        Function(node.name, params, result, annotations(node, Set("Requires", "Ensures", "Given", "Decreases")),
+          block(node.field("body"), scope, Some(result)))
+      } catch {
+        case e: IllegalArgumentException => throw new IllegalArgumentException(s"${node.name}: ${e.getMessage}", e)
+      }
     })
   }
 }

@@ -10,13 +10,16 @@ object Main {
       sys.exit(2)
     }
     try {
-      val program = Decoder.decode(Files.readString(Path.of(args(0))))
+      val source = Files.readString(Path.of(args(0)))
+      val viper = Path.of(args(2))
+      // A syntax error must not leave a previous verification input in place.
+      Files.deleteIfExists(viper)
+      val program = Decoder.decode(source)
       Files.writeString(Path.of(args(1)), Cangjie.render(program))
       if (program.hasMacros) {
-        Files.deleteIfExists(Path.of(args(2)))
-        System.err.println("Preserved opaque verification macros; no Viper program generated.")
+        System.err.println("Specifications parsed but not type-checked; no Viper program generated.")
       } else {
-        Files.writeString(Path.of(args(2)), Viper.render(program))
+        Files.writeString(viper, Viper.render(program))
       }
     } catch {
       case NonFatal(e) =>

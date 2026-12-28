@@ -15,6 +15,7 @@ func run(start: Int64): Int64 {
         @Invariant(forall k: Int :: 0 <= k && k < i ==> seen(k))
         @Decreases(10 - i)
         @Assert(i < 9)
+        @Proof(unfold state(i); if (i < 9) { step(i); fold state(i) })
         i = @CallProof[given history = afterFirst](advance(@CallProof[given history = before; bind h as afterFirst](advance(i))))
         @Assert(i <= 10)
     }

@@ -184,9 +184,9 @@ Json Lowering::block(const Block& body, bool returnsValue)
     Json statements = Json::array();
     auto proofs = take(body);
     auto next = proofs.begin();
-    auto emitAssertions = [&](const Node* anchor) {
+    auto emitProofs = [&](const Node* anchor) {
         while (next != proofs.end() && next->before == anchor) {
-            statements.push_back({{"kind", "assert"}, {"payload", next->payload}});
+            statements.push_back({{"kind", next->name == "Assert" ? "assert" : "proof"}, {"payload", next->payload}});
             ++next;
         }
     };
@@ -198,11 +198,11 @@ Json Lowering::block(const Block& body, bool returnsValue)
             node.TestAttr(Attribute::COMPILER_ADD) && static_cast<const LitConstExpr&>(node).kind == LitConstKind::UNIT) {
             continue;
         }
-        emitAssertions(&node);
+        emitProofs(&node);
         statements.push_back(statement(node, returnsValue && last));
     }
-    emitAssertions(nullptr);
-    if (next != proofs.end()) reject(body, "lost or reordered assertion anchor");
+    emitProofs(nullptr);
+    if (next != proofs.end()) reject(body, "lost or reordered proof anchor");
     return statements;
 }
 

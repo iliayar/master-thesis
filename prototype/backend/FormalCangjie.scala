@@ -7,7 +7,10 @@ object FormalCangjie {
 
   final case class Binding(name: String, tpe: Type, mutable: Boolean)
 
-  final case class Annotation(name: String, payload: String)
+  // Preserve spelling and comments for rendering, but only admit parsed payloads.
+  final case class Annotation(name: String, source: String) {
+    val tree: Spec.Payload = SpecParser.parse(name, source)
+  }
 
   sealed abstract class Op(val symbol: String)
   case object Add extends Op("+")
@@ -23,7 +26,7 @@ object FormalCangjie {
   final case class Ref(binding: Binding) extends Expr { def tpe: Type = binding.tpe }
   final case class Integer(value: Long) extends Expr { def tpe: Type = Int64 }
   final case class BooleanLit(value: Boolean) extends Expr { def tpe: Type = Bool }
-  final case class Call(name: String, args: Vector[Expr], tpe: Type, proof: Option[String]) extends Expr
+  final case class Call(name: String, args: Vector[Expr], tpe: Type, proof: Option[Annotation]) extends Expr
   final case class Binary(op: Op, left: Expr, right: Expr) extends Expr {
     def tpe: Type = op match {
       case Add | Sub => Int64
@@ -37,7 +40,7 @@ object FormalCangjie {
   final case class Assign(target: Ref, value: Expr) extends Stmt
   final case class If(condition: Expr, whenTrue: Block, whenFalse: Block) extends Stmt
   final case class While(condition: Expr, annotations: Vector[Annotation], body: Block) extends Stmt
-  final case class Assert(payload: String) extends Stmt
+  final case class ProofStep(annotation: Annotation) extends Stmt
   final case class Evaluate(call: Call) extends Stmt
   final case class Return(value: Expr, explicit: Boolean) extends Stmt
 
@@ -50,7 +53,7 @@ object FormalCangjie {
       case _: Integer | _: BooleanLit | _: Ref => false
     }
     private def hasProof(body: Block): Boolean = body.exists {
-      case _: Assert => true
+      case _: ProofStep => true
       case Declare(_, init) => annotated(init)
       case Assign(_, value) => annotated(value)
       case Evaluate(call) => annotated(call)

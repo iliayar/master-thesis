@@ -12,7 +12,7 @@ object Cangjie {
     case BooleanLit(b) => b.toString
     case Call(name, args, _, proof) =>
       val call = s"$name(${args.map(expression(_)).mkString(", ")})"
-      proof.fold(call)(payload => s"@CallProof[$payload]($call)")
+      proof.fold(call)(a => s"@CallProof[${a.source}]($call)")
     case Binary(op, left, right) =>
       val text = s"${expression(left, true)} ${op.symbol} ${expression(right, true)}"
       if (nested) s"($text)" else text
@@ -21,7 +21,7 @@ object Cangjie {
   private def block(body: Block, indent: String, head: Vector[Annotation] = Vector.empty): String = {
     val inner = indent + "    "
     val code = new StringBuilder("{\n")
-    head.foreach(a => code.append(s"$inner@${a.name}(${a.payload})\n"))
+    head.foreach(a => code.append(s"$inner@${a.name}(${a.source})\n"))
     body.foreach { stmt =>
       code.append(inner)
       stmt match {
@@ -33,7 +33,7 @@ object Cangjie {
           code.append(s"if (${expression(condition)}) ${block(yes, inner)}")
           if (no.nonEmpty) code.append(s" else ${block(no, inner)}")
         case While(condition, head, body) => code.append(s"while (${expression(condition)}) ${block(body, inner, head)}")
-        case Assert(payload) => code.append(s"@Assert($payload)")
+        case ProofStep(a) => code.append(s"@${a.name}(${a.source})")
         case Evaluate(call) => code.append(expression(call))
         case Return(value, explicit) =>
           if (explicit) code.append("return ")
@@ -48,7 +48,7 @@ object Cangjie {
     val imports = if (program.hasMacros) "import formal.*\n\n" else ""
     imports + program.functions.map { f =>
       val contracts = f.annotations.map { a =>
-        s"@${a.name}[${a.payload}]\n"
+        s"@${a.name}[${a.source}]\n"
       }.mkString
       val params = f.params.map(declaration).mkString(", ")
       s"${contracts}func ${f.name}($params): ${f.returnType} ${block(f.body, "")}\n"

@@ -18,7 +18,7 @@ namespace fcj {
 struct Macro {
     std::string name;
     std::string payload;
-    // For assertions in a block, nullptr denotes the end of that block.
+    // For proof steps in a block, nullptr denotes the end of that block.
     const Cangjie::AST::Node* before = nullptr;
 };
 using Macros = std::unordered_map<const Cangjie::AST::Node*, std::vector<Macro>>;

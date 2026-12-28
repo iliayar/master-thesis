@@ -74,10 +74,21 @@ reject 'func wrong(): Int64 { return @CallProof[given a](1 + 1) }' 'unsupported:
 reject 'func wrong(): Int64 { return @CallProof[given a](wrong(); wrong()) }' 'unsupported:'
 reject 'func wrong(): Int64 { return @CallProof[given a](wrong(false)) }' 'Cangjie compilation failed'
 reject '@Unknown[false] func wrong(): Int64 { 1 }' 'unsupported:'
-reject $'func wrong(b: Bool): Int64 {\n    return if (b) { 1 } else { 2 }\n    @Assert(false)\n}' 'assertion after explicit return'
-reject $'func wrong(): Int64 {\n    return 1\n    @Assert(false)\n}' 'assertion after explicit return'
+reject $'func wrong(b: Bool): Int64 {\n    return if (b) { 1 } else { 2 }\n    @Assert(false)\n}' 'proof step after explicit return'
+reject $'func wrong(): Int64 {\n    return 1\n    @Assert(false)\n}' 'proof step after explicit return'
 
-# Opaque proof text must survive translation without reaching Silicon.
+# Balanced Cangjie macro tokens are not necessarily valid proof syntax.
+printf '%s\n' 'func bad(): Int64 {' '    @Proof(fold p(); assume false)' '    1' '}' > "$work/invalid.cj"
+build/cj2fcj "$work/invalid.cj" > "$work/invalid.json"
+cp "$work/arithmetic.vpr" "$work/invalid.vpr"
+if "${java[@]}" fcj.Main "$work/invalid.json" "$work/output.cj" "$work/invalid.vpr" 2> "$work/error"; then
+    echo 'accepted an invalid proof statement' >&2
+    exit 1
+fi
+grep -F 'bad: @Proof payload:' "$work/error"
+test ! -e "$work/invalid.vpr"
+
+# Parsed specifications must round-trip without reaching Silicon.
 build/cj2fcj examples/macros.cj > "$work/macros.json"
 cp "$work/arithmetic.vpr" "$work/macros.vpr"
 "${java[@]}" fcj.Main "$work/macros.json" "$work/macros.cj" "$work/macros.vpr"
