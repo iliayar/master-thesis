@@ -5,3 +5,24 @@ func preserve(x: Int64, y: Int64): Int64 {
 func answer(): Int64 {
     return 45 - 3
 }
+
+func countUp(start: Int64, enabled: Bool): Int64 {
+    let limit = 3
+    var current = start
+    if (enabled) {
+        while (current < limit) {
+            current = current + 1
+        }
+    } else {
+        current = limit
+    }
+    current
+}
+
+func canAdvance(x: Int64): Bool {
+    if (x < 9223372036854775807) {
+        x + 1 > x
+    } else {
+        false
+    }
+}

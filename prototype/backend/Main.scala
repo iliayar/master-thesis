@@ -10,7 +10,7 @@ object Main {
       sys.exit(2)
     }
     try {
-      val program = FormalCangjie.decode(Files.readString(Path.of(args(0))))
+      val program = Decoder.decode(Files.readString(Path.of(args(0))))
       val viper = Viper.render(program)
       val cangjie = Cangjie.render(program)
       Files.writeString(Path.of(args(1)), cangjie)

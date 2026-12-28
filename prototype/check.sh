@@ -14,7 +14,7 @@ for example in arithmetic overflow; do
         [[ $example == arithmetic ]] && grep -F 'Silicon finished verification successfully' "$base.log" || { tail -30 "$base.log"; exit 1; }
     else
         [[ $example == overflow ]] && grep -F 'Silicon found 1 error' "$base.log" &&
-            grep -F '[0] Assert might fail. Assertion v0 + 1 <= 9223372036854775807' "$base.log" ||
+            grep -E '\[0\] Assert might fail\. Assertion .* \+ 1 <= 9223372036854775807' "$base.log" ||
             { tail -30 "$base.log"; exit 1; }
     fi
 done
@@ -24,6 +24,11 @@ main() {
     println(preserve(9223372036854775807, 42))
     println(preserve(-9223372036854775808, 42))
     println(answer())
+    println(countUp(0, true))
+    println(countUp(9, true))
+    println(countUp(9, false))
+    println(canAdvance(0))
+    println(canAdvance(9223372036854775807))
 }
 CJ
 source_file=$PWD/examples/arithmetic.cj
@@ -38,10 +43,19 @@ source_file=$PWD/examples/arithmetic.cj
         else
             actual=$(./run)
         fi
-        [[ $actual == $'9223372036854775807\n-9223372036854775808\n42' ]]
+        [[ $actual == $'9223372036854775807\n-9223372036854775808\n42\n3\n9\n3\ntrue\nfalse' ]] ||
+            { echo "unexpected output from $input: $actual" >&2; exit 1; }
     done
 )
-echo 'Original and regenerated Cangjie agree at both Int64 bounds.'
+echo 'Original and regenerated Cangjie agree on Int64 bounds, branches and loops.'
+
+# Corrupt the typed boundary independently of Cangjie semantic analysis.
+sed 's/"returnType": "Int64"/"returnType": "Bool"/g' "$work/arithmetic.fcj.json" > "$work/mistyped.json"
+if "${java[@]}" fcj.Main "$work/mistyped.json" "$work/bad.cj" "$work/bad.vpr" 2> "$work/error"; then
+    echo 'accepted an Int64 expression as a Bool return value' >&2
+    exit 1
+fi
+grep -F 'expected Bool, got Int64' "$work/error"
 
 reject() {
     echo "$1" > "$work/bad.cj"

@@ -24,10 +24,10 @@ verify: translate
 check: build/cj2fcj build/classes/fcj/Main.class
 	bash check.sh
 
-build/cj2fcj: frontend/main.cpp frontend/formal_cangjie.h $(SDK_LIB)/libcangjie-lsp.so
+build/cj2fcj: frontend/main.cpp frontend/lowering.cpp frontend/formal_cangjie.h $(SDK_LIB)/libcangjie-lsp.so
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) -std=c++17 -DCANGJIE_CODEGEN_CJNATIVE_BACKEND -isystem "$(CANGJIE_HOME)/include" \
-		$< -L"$(SDK_LIB)" -Wl,-rpath,"$(SDK_LIB)" -lcangjie-lsp -pthread -ldl -o $@
+		$(filter %.cpp,$^) -L"$(SDK_LIB)" -Wl,-rpath,"$(SDK_LIB)" -lcangjie-lsp -pthread -ldl -o $@
 
 # The pinned ViperServer assembly contains Silver, spray-json and the matching scalac.
 build/classes/fcj/Main.class: $(wildcard backend/*.scala) $(VIPER_JAR)
