@@ -1,5 +1,29 @@
 import formal.*
 
+@Ensures[result = ()]
+func emptyUnit(): Unit {}
+
+@Ensures[exists p: Int :: p = x]
+func unitWitness(x: Int64): Unit {
+    @Witness(p = x)
+    return
+}
+
+func forwardUnit(x: Int64) {
+    let u = @CallProof[bind p as written](unitWitness(x))
+    @Assert(written = x && u = ())
+    if (x > 0) { emptyUnit() }
+}
+
+func unitLoop(): Unit {
+    var i = 0
+    while (i < 2) {
+        @Invariant(0 <= i && i <= 2)
+        @Decreases(2 - i)
+        i += 1
+    }
+}
+
 @Requires[0 <= x && x < 10]
 @Ensures[result = old(x) + 1]
 func increment(x: Int64): Int64 {
@@ -36,9 +60,13 @@ func bindEndpoints(x: Int64): Int64 {
     return y
 }
 
+@Ensures[Int64.Min <= result && result <= Int64.Max]
 func proofBranches(x: Int64): Int64 {
     @Proof(var n: Int = x; if (x < 0) { n = -n } else { n = n + 1 }; assert n > 0)
     @Assert(9_223_372_036_854_775_807 + 1 = 9_223_372_036_854_775_808)
+    @Assert(Int64.Max = 9_223_372_036_854_775_807)
+    @Assert(Int64.Min / -1 = 9_223_372_036_854_775_808)
+    @Assert(Int64.Min - 1 = -9_223_372_036_854_775_809)
     return x
 }
 
@@ -85,7 +113,7 @@ func branchWitness(x: Int64): Int64 {
 }
 
 @Given[history: Seq<Int64>]
-@Requires[|history| > 0]
+@Requires[history.size > 0]
 @Ensures[exists p: Int64 :: p = history[0]]
 func machineWitness(): Bool {
     @Assert(forall k: Int64 :: k + 1 <= 9223372036854775808)
@@ -119,6 +147,40 @@ func guardEvidence(start: Int64): Int64 {
     i
 }
 
+@Requires[x = -7 && y = 3]
+@Ensures[result = -1]
+func executableDivision(x: Int64, y: Int64): Int64 {
+    @Assert(x / y = -2)
+    var a = x / y
+    let b = -x / -y
+    let c = x % -y
+    @Assert(a = -2 && b = -2 && c = -1)
+    a *= -y
+    a += x
+    a -= y
+    a /= 2
+    a %= -3
+    return a + 1
+}
+
+@Requires[x = Int64.Min]
+@Ensures[result = 0]
+func executableMinRemainder(x: Int64): Int64 {
+    var r = x
+    r %= -1
+    return r
+}
+
+@Ensures[result = 3]
+func factor(): Int64 { 3 }
+
+@Ensures[result = 18]
+func updateFromCall(): Int64 {
+    var x = 3
+    x *= x + factor()
+    return x
+}
+
 func signedDivision(): Int64 {
     @Assert(-7 / 3 = -2 && -7 % 3 = -1)
     @Assert(7 / -3 = -2 && 7 % -3 = 1)
@@ -136,13 +198,14 @@ func guardedDivision(x: Int64): Int64 {
 
 @Given[xs: Seq<Int>]
 func appendValue(x: Int64): Int64 {
-    @Proof(let ys = xs ++ [x]; assert |ys| = |xs| + 1; assert ys[|xs|] = x)
-    @Assert(|xs| = 0 || (xs ++ [x])[0] = xs[0])
+    @Proof(let ys = xs ++ [x]; assert ys.size = xs.size + 1; assert ys[xs.size] = x)
+    @Assert(xs.size = 0 || (xs ++ [x])[0] = xs[0])
+    @Assert((xs ++ [x]).size = xs.size + 1)
     return x
 }
 
 @Given[token: Unit, units: Seq<Unit>, label: String]
-@Requires[|units| > 0 && label = "Aa"]
+@Requires[units.size > 0 && label = "Aa"]
 func ghostValues(): Bool {
     @Assert(token = () && units[0] = ())
     @Assert(label != "BB" && "" != "\0")
@@ -151,7 +214,7 @@ func ghostValues(): Bool {
 }
 
 @Given[rows: Seq<Seq<Unit>>]
-@Requires[|rows| > 0 && |rows[0]| > 0]
+@Requires[rows.size > 0 && rows[0].size > 0]
 @Ensures[forall i: Int :: old(i) = i]
 func nestedUnits(i: Int64): Int64 {
     @Assert(rows[0][0] = ())

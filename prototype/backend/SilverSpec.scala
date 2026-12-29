@@ -12,6 +12,7 @@ private[fcj] object SilverSpec {
   }
 
   def pureName(name: String): String = "pure_" + name
+  def ghostField(name: String, tpe: Type): v.Field = v.Field("ghost_" + name, typ(tpe))()
   private def name(b: Binder): String = s"b${b.id}_${b.name}"
   private def variable(b: Binder): v.LocalVar = v.LocalVar(name(b), typ(b.tpe))()
   def decl(b: Binder): v.LocalVarDecl = v.LocalVarDecl(name(b), typ(b.tpe))()
@@ -73,7 +74,7 @@ private[fcj] object SilverSpec {
   // Divide nonnegative magnitudes, then restore the sign for truncation
   // toward zero. Silver checks the divisor at the original evaluation site.
   // Lets keep nested divisions linear in the rendered program.
-  private def signed(op: String, left: v.Exp, right: v.Exp, id: Int): v.Exp = {
+  def signed(op: String, left: v.Exp, right: v.Exp, id: Int): v.Exp = {
     val dividend = v.LocalVarDecl(s"dividend$id", v.Int)()
     val divisor = v.LocalVarDecl(s"divisor$id", v.Int)()
     val magnitude = v.LocalVarDecl(s"magnitude$id", v.Int)()
@@ -97,8 +98,11 @@ private[fcj] object SilverSpec {
 
   private def expression(e: Expr, pure: Boolean): v.Exp = {
     var nextDivision = 0
+    def access(field: Field): v.FieldAccess =
+      v.FieldAccess(lower(field.receiver), ghostField(field.name, field.tpe))()
     def lower(expr: Expr): v.Exp = expr match {
       case Ref(binding) => variable(binding)
+      case Result(UnitType) if !pure => v.NullLit()()
       case Result(tpe) => if (pure) v.Result(typ(tpe))() else v.LocalVar("ret", typ(tpe))()
       case PureCall(name, args, tpe) =>
         v.FuncApp(pureName(name), args.map(lower))(v.NoPosition, v.NoInfo, typ(tpe), v.NoTrafos)
@@ -111,6 +115,14 @@ private[fcj] object SilverSpec {
         if (elements.isEmpty) v.EmptySeq(typ(tpe.element))()
         else v.ExplicitSeq(elements.map(lower))()
       case Index(base, index, _) => v.SeqIndex(lower(base), lower(index))()
+      case Update(base, index, value) => v.SeqUpdate(lower(base), lower(index), lower(value))()
+      case field: Field => access(field)
+      case Access(field) =>
+        val loc = access(field)
+        val permission = v.FieldAccessPredicate(loc, None)()
+        domain(field.declared, loc, field.name).fold[v.Exp](permission) { valid =>
+          v.And(permission, valid)()
+        }
       case Old(value) => v.Old(lower(value))()
       case Conditional(condition, yes, no) => v.CondExp(lower(condition), lower(yes), lower(no))()
       case Unary(op, operand, _) =>
@@ -144,12 +156,13 @@ private[fcj] object SilverSpec {
           case "==>" => v.Implies(a, b)()
           case "++" => v.SeqAppend(a, b)()
         }
-      case Quantified(kind, params, body) =>
+      case Quantified(kind, params, groups, body) =>
         val bindings = params.map(decl)
+        val triggers = groups.map(group => v.Trigger(group.map(lower))())
         val domain = params.iterator.flatMap(validity).reduceOption((a, b) => v.And(a, b)())
         val predicate = lower(body)
         def all(p: v.Exp): v.Exp =
-          v.Forall(bindings, Nil, domain.fold(p)(g => v.Implies(g, p)()))()
+          v.Forall(bindings, triggers, domain.fold(p)(g => v.Implies(g, p)()))()
         kind match {
           case "forall" => all(predicate)
           // The termination plugin inhales an existential witness before

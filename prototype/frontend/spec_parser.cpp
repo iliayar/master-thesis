@@ -199,6 +199,12 @@ struct Parser {
                 auto result = node(start, quantifier);
                 binders(result);
                 expect("::");
+                while (result.kind == "forall" && take("{")) {
+                    auto group = node(pos, "trigger");
+                    expressions(group);
+                    expect("}");
+                    result.children.push_back(std::move(group));
+                }
                 result.children.push_back(expression());
                 return result;
             }
@@ -238,11 +244,6 @@ struct Parser {
             }
             return sequence;
         }
-        if (take("|")) {
-            auto length = node(start, "unary", "| |", expression());
-            expect("|");
-            return length;
-        }
         specError(macro, pos, "expected expression");
     }
 
@@ -254,7 +255,9 @@ struct Parser {
             if (take(".")) {
                 base = node(start, "select", identifier(), std::move(base));
             } else if (take("[")) {
-                base = node(start, "index", {}, std::move(base), expression());
+                auto index = expression();
+                if (take(":=")) base = node(start, "update", {}, std::move(base), std::move(index), expression());
+                else base = node(start, "index", {}, std::move(base), std::move(index));
                 expect("]");
             } else if (take("(")) {
                 base = node(start, "call", {}, std::move(base));
@@ -406,6 +409,22 @@ struct Parser {
 
     SpecNode pureFunction()
     {
+        // A proof edit supplies the whole @Pure payload, including contracts.
+        // Keep contracts separate from parameters and the expression body.
+        auto contracts = node(pos, "contracts");
+        while (!macro.agentSite.empty() && !starts("func")) {
+            const auto start = pos;
+            auto name = identifier();
+            expect("[");
+            if (name == "Decreases") {
+                auto measure = node(start, "decreases");
+                expressions(measure);
+                contracts.children.push_back(node(start, "contract", name, std::move(measure)));
+            } else if (name == "Requires" || name == "Ensures") {
+                contracts.children.push_back(node(start, "contract", name, expression()));
+            } else specError(macro, start, "expected a pure contract or function");
+            expect("]");
+        }
         expect("func");
         const auto start = pos;
         auto function = node(start, "pure", identifier());
@@ -418,6 +437,7 @@ struct Parser {
         typeName(function.type);
         expect("{");
         function.children.push_back(expression());
+        function.children.push_back(std::move(contracts));
         expect("}");
         return function;
     }

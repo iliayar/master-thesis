@@ -1,0 +1,2178 @@
+{
+  "original": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "pow",
+        "visibility": "public",
+        "params": [
+          {
+            "name": "nInit",
+            "type": "Int64",
+            "id": 3
+          },
+          {
+            "name": "kInit",
+            "type": "Int64",
+            "id": 4
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": ">",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "nInit",
+                                  "type": "Int",
+                                  "id": 3
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": ">=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "kInit",
+                                  "type": "Int",
+                                  "id": 4
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "nInit",
+                              "type": "Int",
+                              "id": 3
+                            },
+                            {
+                              "kind": "number",
+                              "value": "9223372036854775807",
+                              "type": "Int"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "kInit",
+                          "type": "Int",
+                          "id": 4
+                        },
+                        {
+                          "kind": "number",
+                          "value": "9223372036854775807",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "call",
+                      "value": "powRec",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "nInit",
+                          "type": "Int",
+                          "id": 3
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "kInit",
+                          "type": "Int",
+                          "id": 4
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "9223372036854775807",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "result",
+                  "type": "Int"
+                },
+                {
+                  "kind": "call",
+                  "value": "powRec",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "nInit",
+                      "type": "Int",
+                      "id": 3
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "kInit",
+                      "type": "Int",
+                      "id": 4
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "var",
+            "name": "k",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "kInit",
+              "type": "Int64",
+              "id": 4
+            },
+            "id": 5
+          },
+          {
+            "kind": "var",
+            "name": "n",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "nInit",
+              "type": "Int64",
+              "id": 3
+            },
+            "id": 6
+          },
+          {
+            "kind": "var",
+            "name": "r",
+            "type": "Int64",
+            "value": {
+              "kind": "literal",
+              "type": "Int64",
+              "value": 1
+            },
+            "id": 7
+          },
+          {
+            "kind": "while",
+            "annotations": [],
+            "condition": {
+              "kind": "binary",
+              "op": ">",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "k",
+                "type": "Int64",
+                "id": 5
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 0
+              }
+            },
+            "body": [
+              {
+                "kind": "if",
+                "condition": {
+                  "kind": "binary",
+                  "op": "==",
+                  "type": "Bool",
+                  "left": {
+                    "kind": "binary",
+                    "op": "%",
+                    "type": "Int64",
+                    "left": {
+                      "kind": "ref",
+                      "name": "k",
+                      "type": "Int64",
+                      "id": 5
+                    },
+                    "right": {
+                      "kind": "literal",
+                      "type": "Int64",
+                      "value": 2
+                    }
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 1
+                  }
+                },
+                "then": [
+                  {
+                    "kind": "assign",
+                    "op": "*",
+                    "target": {
+                      "kind": "ref",
+                      "name": "r",
+                      "type": "Int64",
+                      "id": 7
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "n",
+                      "type": "Int64",
+                      "id": 6
+                    }
+                  }
+                ],
+                "else": []
+              },
+              {
+                "kind": "assign",
+                "op": "/",
+                "target": {
+                  "kind": "ref",
+                  "name": "k",
+                  "type": "Int64",
+                  "id": 5
+                },
+                "value": {
+                  "kind": "literal",
+                  "type": "Int64",
+                  "value": 2
+                }
+              },
+              {
+                "kind": "if",
+                "condition": {
+                  "kind": "binary",
+                  "op": ">",
+                  "type": "Bool",
+                  "left": {
+                    "kind": "ref",
+                    "name": "k",
+                    "type": "Int64",
+                    "id": 5
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 0
+                  }
+                },
+                "then": [
+                  {
+                    "kind": "assign",
+                    "op": "*",
+                    "target": {
+                      "kind": "ref",
+                      "name": "n",
+                      "type": "Int64",
+                      "id": 6
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "n",
+                      "type": "Int64",
+                      "id": 6
+                    }
+                  }
+                ],
+                "else": []
+              }
+            ]
+          },
+          {
+            "kind": "return",
+            "value": {
+              "kind": "ref",
+              "name": "r",
+              "type": "Int64",
+              "id": 7
+            }
+          }
+        ]
+      }
+    ],
+    "pure": [
+      {
+        "name": "powRec",
+        "visibility": "internal",
+        "params": [
+          {
+            "kind": "binder",
+            "value": "n",
+            "type": "Int",
+            "id": 1
+          },
+          {
+            "kind": "binder",
+            "value": "k",
+            "type": "Int",
+            "id": 2
+          }
+        ],
+        "returnType": "Int",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": ">=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 2
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 2
+                }
+              ]
+            }
+          }
+        ],
+        "body": {
+          "kind": "ifExpr",
+          "type": "Int",
+          "children": [
+            {
+              "kind": "binary",
+              "value": "==",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 2
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            },
+            {
+              "kind": "number",
+              "value": "1",
+              "type": "Int"
+            },
+            {
+              "kind": "binary",
+              "value": "*",
+              "type": "Int",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "n",
+                  "type": "Int",
+                  "id": 1
+                },
+                {
+                  "kind": "call",
+                  "value": "powRec",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "n",
+                      "type": "Int",
+                      "id": 1
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "-",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "k",
+                          "type": "Int",
+                          "id": 2
+                        },
+                        {
+                          "kind": "number",
+                          "value": "1",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "verified": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "pow",
+        "visibility": "public",
+        "params": [
+          {
+            "name": "nInit",
+            "type": "Int64",
+            "id": 5
+          },
+          {
+            "name": "kInit",
+            "type": "Int64",
+            "id": 6
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": ">",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "nInit",
+                                  "type": "Int",
+                                  "id": 5
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": ">=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "kInit",
+                                  "type": "Int",
+                                  "id": 6
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "nInit",
+                              "type": "Int",
+                              "id": 5
+                            },
+                            {
+                              "kind": "number",
+                              "value": "9223372036854775807",
+                              "type": "Int"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "kInit",
+                          "type": "Int",
+                          "id": 6
+                        },
+                        {
+                          "kind": "number",
+                          "value": "9223372036854775807",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "call",
+                      "value": "powRec",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "nInit",
+                          "type": "Int",
+                          "id": 5
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "kInit",
+                          "type": "Int",
+                          "id": 6
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "9223372036854775807",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "result",
+                  "type": "Int"
+                },
+                {
+                  "kind": "call",
+                  "value": "powRec",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "nInit",
+                      "type": "Int",
+                      "id": 5
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "kInit",
+                      "type": "Int",
+                      "id": 6
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "var",
+            "name": "k",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "kInit",
+              "type": "Int64",
+              "id": 6
+            },
+            "id": 7
+          },
+          {
+            "kind": "var",
+            "name": "n",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "nInit",
+              "type": "Int64",
+              "id": 5
+            },
+            "id": 8
+          },
+          {
+            "kind": "var",
+            "name": "r",
+            "type": "Int64",
+            "value": {
+              "kind": "literal",
+              "type": "Int64",
+              "value": 1
+            },
+            "id": 9
+          },
+          {
+            "kind": "while",
+            "annotations": [
+              {
+                "name": "Invariant",
+                "agentSite": "pow:6",
+                "tree": {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": ">=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 7
+                            },
+                            {
+                              "kind": "number",
+                              "value": "0",
+                              "type": "Int"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": ">",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 8
+                            },
+                            {
+                              "kind": "number",
+                              "value": "0",
+                              "type": "Int"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": ">",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "r",
+                          "type": "Int",
+                          "id": 9
+                        },
+                        {
+                          "kind": "number",
+                          "value": "0",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Invariant",
+                "agentSite": "pow:6",
+                "tree": {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "*",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "r",
+                          "type": "Int",
+                          "id": 9
+                        },
+                        {
+                          "kind": "call",
+                          "value": "powRec",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 8
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 7
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "call",
+                      "value": "powRec",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "nInit",
+                          "type": "Int",
+                          "id": 5
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "kInit",
+                          "type": "Int",
+                          "id": 6
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Invariant",
+                "agentSite": "pow:6",
+                "tree": {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "call",
+                      "value": "powRec",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "nInit",
+                          "type": "Int",
+                          "id": 5
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "kInit",
+                          "type": "Int",
+                          "id": 6
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "9223372036854775807",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Decreases",
+                "agentSite": "pow:6",
+                "tree": {
+                  "kind": "decreases",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "k",
+                      "type": "Int",
+                      "id": 7
+                    }
+                  ]
+                }
+              }
+            ],
+            "condition": {
+              "kind": "binary",
+              "op": ">",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "k",
+                "type": "Int64",
+                "id": 7
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 0
+              }
+            },
+            "body": [
+              {
+                "kind": "assert",
+                "agentSite": "pow:7",
+                "tree": {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "k",
+                          "type": "Int",
+                          "id": 7
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "+",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "*",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "number",
+                                  "value": "2",
+                                  "type": "Int"
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "/",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "k",
+                                      "type": "Int",
+                                      "id": 7
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "value": "2",
+                                      "type": "Int"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "%",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 7
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "2",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "||",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "%",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 7
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "2",
+                                  "type": "Int"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "number",
+                              "value": "0",
+                              "type": "Int"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "%",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 7
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "2",
+                                  "type": "Int"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "number",
+                              "value": "1",
+                              "type": "Int"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "assert",
+                "agentSite": "pow:7",
+                "tree": {
+                  "kind": "call",
+                  "value": "squarePower",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "n",
+                      "type": "Int",
+                      "id": 8
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "/",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "k",
+                          "type": "Int",
+                          "id": 7
+                        },
+                        {
+                          "kind": "number",
+                          "value": "2",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "if",
+                "condition": {
+                  "kind": "binary",
+                  "op": "==",
+                  "type": "Bool",
+                  "left": {
+                    "kind": "binary",
+                    "op": "%",
+                    "type": "Int64",
+                    "left": {
+                      "kind": "ref",
+                      "name": "k",
+                      "type": "Int64",
+                      "id": 7
+                    },
+                    "right": {
+                      "kind": "literal",
+                      "type": "Int64",
+                      "value": 2
+                    }
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 1
+                  }
+                },
+                "then": [
+                  {
+                    "kind": "assert",
+                    "agentSite": "pow:8",
+                    "tree": {
+                      "kind": "binary",
+                      "value": "=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "*",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "*",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "r",
+                                  "type": "Int",
+                                  "id": 9
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 8
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "call",
+                              "value": "powRec",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "*",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 8
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 8
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "/",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "k",
+                                      "type": "Int",
+                                      "id": 7
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "value": "2",
+                                      "type": "Int"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "call",
+                          "value": "powRec",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "nInit",
+                              "type": "Int",
+                              "id": 5
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "kInit",
+                              "type": "Int",
+                              "id": 6
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "assert",
+                    "agentSite": "pow:8",
+                    "tree": {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "*",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "r",
+                              "type": "Int",
+                              "id": 9
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 8
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "call",
+                          "value": "powRec",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "nInit",
+                              "type": "Int",
+                              "id": 5
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "kInit",
+                              "type": "Int",
+                              "id": 6
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "assign",
+                    "op": "*",
+                    "target": {
+                      "kind": "ref",
+                      "name": "r",
+                      "type": "Int64",
+                      "id": 9
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "n",
+                      "type": "Int64",
+                      "id": 8
+                    }
+                  }
+                ],
+                "else": []
+              },
+              {
+                "kind": "assert",
+                "agentSite": "pow:9",
+                "tree": {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "*",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "r",
+                          "type": "Int",
+                          "id": 9
+                        },
+                        {
+                          "kind": "call",
+                          "value": "powRec",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "*",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 8
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 8
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "/",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 7
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "2",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "call",
+                      "value": "powRec",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "nInit",
+                          "type": "Int",
+                          "id": 5
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "kInit",
+                          "type": "Int",
+                          "id": 6
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "assign",
+                "op": "/",
+                "target": {
+                  "kind": "ref",
+                  "name": "k",
+                  "type": "Int64",
+                  "id": 7
+                },
+                "value": {
+                  "kind": "literal",
+                  "type": "Int64",
+                  "value": 2
+                }
+              },
+              {
+                "kind": "if",
+                "condition": {
+                  "kind": "binary",
+                  "op": ">",
+                  "type": "Bool",
+                  "left": {
+                    "kind": "ref",
+                    "name": "k",
+                    "type": "Int64",
+                    "id": 7
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 0
+                  }
+                },
+                "then": [
+                  {
+                    "kind": "assert",
+                    "agentSite": "pow:11",
+                    "tree": {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "*",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 8
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 8
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "call",
+                              "value": "powRec",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "*",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 8
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 8
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 7
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "call",
+                              "value": "powRec",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "*",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 8
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 8
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 7
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "call",
+                              "value": "powRec",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "nInit",
+                                  "type": "Int",
+                                  "id": 5
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "kInit",
+                                  "type": "Int",
+                                  "id": 6
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "assign",
+                    "op": "*",
+                    "target": {
+                      "kind": "ref",
+                      "name": "n",
+                      "type": "Int64",
+                      "id": 8
+                    },
+                    "value": {
+                      "kind": "ref",
+                      "name": "n",
+                      "type": "Int64",
+                      "id": 8
+                    }
+                  }
+                ],
+                "else": []
+              }
+            ]
+          },
+          {
+            "kind": "return",
+            "value": {
+              "kind": "ref",
+              "name": "r",
+              "type": "Int64",
+              "id": 9
+            }
+          }
+        ]
+      }
+    ],
+    "pure": [
+      {
+        "name": "powRec",
+        "visibility": "internal",
+        "params": [
+          {
+            "kind": "binder",
+            "value": "n",
+            "type": "Int",
+            "id": 1
+          },
+          {
+            "kind": "binder",
+            "value": "k",
+            "type": "Int",
+            "id": 2
+          }
+        ],
+        "returnType": "Int",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": ">=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 2
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 2
+                }
+              ]
+            }
+          }
+        ],
+        "body": {
+          "kind": "ifExpr",
+          "type": "Int",
+          "children": [
+            {
+              "kind": "binary",
+              "value": "==",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 2
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            },
+            {
+              "kind": "number",
+              "value": "1",
+              "type": "Int"
+            },
+            {
+              "kind": "binary",
+              "value": "*",
+              "type": "Int",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "n",
+                  "type": "Int",
+                  "id": 1
+                },
+                {
+                  "kind": "call",
+                  "value": "powRec",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "n",
+                      "type": "Int",
+                      "id": 1
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "-",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "k",
+                          "type": "Int",
+                          "id": 2
+                        },
+                        {
+                          "kind": "number",
+                          "value": "1",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "squarePower",
+        "visibility": "private",
+        "params": [
+          {
+            "kind": "binder",
+            "value": "b",
+            "type": "Int",
+            "id": 3
+          },
+          {
+            "kind": "binder",
+            "value": "h",
+            "type": "Int",
+            "id": 4
+          }
+        ],
+        "returnType": "Bool",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": ">",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "b",
+                      "type": "Int",
+                      "id": 3
+                    },
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": ">=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "h",
+                      "type": "Int",
+                      "id": 4
+                    },
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "result",
+                              "type": "Bool"
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "call",
+                                  "value": "powRec",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "b",
+                                      "type": "Int",
+                                      "id": 3
+                                    },
+                                    {
+                                      "kind": "binary",
+                                      "value": "*",
+                                      "type": "Int",
+                                      "children": [
+                                        {
+                                          "kind": "number",
+                                          "value": "2",
+                                          "type": "Int"
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "h",
+                                          "type": "Int",
+                                          "id": 4
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "call",
+                                  "value": "powRec",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "binary",
+                                      "value": "*",
+                                      "type": "Int",
+                                      "children": [
+                                        {
+                                          "kind": "ref",
+                                          "value": "b",
+                                          "type": "Int",
+                                          "id": 3
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "b",
+                                          "type": "Int",
+                                          "id": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "h",
+                                      "type": "Int",
+                                      "id": 4
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "call",
+                              "value": "powRec",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "b",
+                                  "type": "Int",
+                                  "id": 3
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "+",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "binary",
+                                      "value": "*",
+                                      "type": "Int",
+                                      "children": [
+                                        {
+                                          "kind": "number",
+                                          "value": "2",
+                                          "type": "Int"
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "h",
+                                          "type": "Int",
+                                          "id": 4
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "value": "1",
+                                      "type": "Int"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "*",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "b",
+                                  "type": "Int",
+                                  "id": 3
+                                },
+                                {
+                                  "kind": "call",
+                                  "value": "powRec",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "binary",
+                                      "value": "*",
+                                      "type": "Int",
+                                      "children": [
+                                        {
+                                          "kind": "ref",
+                                          "value": "b",
+                                          "type": "Int",
+                                          "id": 3
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "b",
+                                          "type": "Int",
+                                          "id": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "h",
+                                      "type": "Int",
+                                      "id": 4
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": ">=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "call",
+                          "value": "powRec",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "*",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "b",
+                                  "type": "Int",
+                                  "id": 3
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "b",
+                                  "type": "Int",
+                                  "id": 3
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "h",
+                              "type": "Int",
+                              "id": 4
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "number",
+                          "value": "1",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "==>",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": ">",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "h",
+                          "type": "Int",
+                          "id": 4
+                        },
+                        {
+                          "kind": "number",
+                          "value": "0",
+                          "type": "Int"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": ">=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "call",
+                          "value": "powRec",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "*",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "b",
+                                  "type": "Int",
+                                  "id": 3
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "b",
+                                  "type": "Int",
+                                  "id": 3
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "h",
+                              "type": "Int",
+                              "id": 4
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "*",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "b",
+                              "type": "Int",
+                              "id": 3
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "b",
+                              "type": "Int",
+                              "id": 3
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "h",
+                  "type": "Int",
+                  "id": 4
+                }
+              ]
+            }
+          }
+        ],
+        "body": {
+          "kind": "binary",
+          "value": "||",
+          "type": "Bool",
+          "children": [
+            {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "h",
+                  "type": "Int",
+                  "id": 4
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            },
+            {
+              "kind": "call",
+              "value": "squarePower",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "b",
+                  "type": "Int",
+                  "id": 3
+                },
+                {
+                  "kind": "binary",
+                  "value": "-",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "h",
+                      "type": "Int",
+                      "id": 4
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "agentSite": "pow:pure"
+      }
+    ]
+  }
+}

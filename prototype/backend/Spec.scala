@@ -10,7 +10,7 @@ object Spec {
   case object UnitType extends Type
   case object RefType extends Type
   final case class SeqType(element: Type) extends Type
-  private def lifted(t: Type): Type = t match {
+  private[fcj] def lifted(t: Type): Type = t match {
     case Int64Type => IntType
     case SeqType(element) => SeqType(lifted(element))
     case _ => t
@@ -30,6 +30,8 @@ object Spec {
 
   sealed trait Expr extends Clause { def tpe: Type }
   final case class Ref(binding: Binder) extends Expr { def tpe: Type = binding.tpe }
+  final case class Field(receiver: Expr, name: String, tpe: Type, declared: Type) extends Expr
+  final case class Access(field: Field) extends Expr { def tpe: Type = BoolType }
   final case class Result(tpe: Type) extends Expr
   final case class PureCall(name: String, args: Vector[Expr], tpe: Type) extends Expr
   final case class Number(value: BigInt) extends Expr { def tpe: Type = IntType }
@@ -38,10 +40,11 @@ object Spec {
   case object UnitValue extends Expr { def tpe: Type = UnitType }
   final case class Sequence(elements: Vector[Expr], tpe: SeqType) extends Expr
   final case class Index(base: Expr, index: Expr, tpe: Type) extends Expr
+  final case class Update(base: Expr, index: Expr, value: Expr) extends Expr { def tpe: Type = base.tpe }
   final case class Old(value: Expr) extends Expr { def tpe: Type = value.tpe }
   final case class Unary(op: String, operand: Expr, tpe: Type) extends Expr
   final case class Binary(op: String, left: Expr, right: Expr, tpe: Type) extends Expr
-  final case class Quantified(kind: String, params: Vector[Binder], body: Expr) extends Expr {
+  final case class Quantified(kind: String, params: Vector[Binder], triggers: Vector[Vector[Expr]], body: Expr) extends Expr {
     def tpe: Type = BoolType
   }
   final case class Conditional(condition: Expr, yes: Expr, no: Expr) extends Expr {

@@ -36,6 +36,8 @@ private[fcj] object SpecSource {
     def group(level: Int, text: String): String = if (level < minimum) s"($text)" else text
     e match {
       case Ref(binding) => binding.name
+      case Field(receiver, name, _, _) => s"${expr(receiver)}.$name"
+      case Access(field) => s"acc(${expr(field)})"
       case Result(_) => "result"
       case PureCall(name, args, _) => s"$name(${expressions(args)})"
       case Number(value) => value.toString
@@ -44,8 +46,9 @@ private[fcj] object SpecSource {
       case UnitValue => "()"
       case Sequence(elements, _) => s"[${expressions(elements)}]"
       case Index(base, index, _) => s"${expr(base, 10)}[${expr(index)}]"
+      case Update(base, index, value) => s"${expr(base, 10)}[${expr(index)} := ${expr(value)}]"
       case Old(value) => s"old(${expr(value)})"
-      case Unary("| |", operand, _) => s"|${expr(operand)}|"
+      case Unary("| |", operand, _) => s"${expr(operand, 10)}.size"
       case Unary(op, operand, _) => group(9, op + expr(operand, 10))
       case Binary(op @ ("div" | "mod"), left, right, _) => s"$op(${expr(left)}, ${expr(right)})"
       case Binary(op, left, right, _) =>
@@ -54,9 +57,16 @@ private[fcj] object SpecSource {
         val l = expr(left, if (rightAssoc) p + 1 else p)
         val r = expr(right, if (rightAssoc) p else p + 1)
         group(p, s"$l $op $r")
-      case Quantified(kind, params, body) => group(0, s"$kind ${binders(params)} :: ${expr(body)}")
+      case Quantified(kind, params, triggers, body) =>
+        val patterns = triggers.iterator.map(ts => s"{${expressions(ts)}} ").mkString
+        group(0, s"$kind ${binders(params)} :: $patterns${expr(body)}")
       case Conditional(test, yes, no) => s"if (${expr(test)}) { ${expr(yes)} } else { ${expr(no)} }"
     }
+  }
+
+  def pure(f: FormalCangjie.PureFunction, modifier: String = ""): String = {
+    val contracts = f.annotations.iterator.map(a => s"${a.name}[${clause(a.tree)}]\n").mkString
+    s"${contracts}${modifier}func ${f.name}(${binders(f.params)}): ${typ(f.returnType)} { ${expr(f.body)} }"
   }
 
   private def block(proof: Proof): String = s"{ ${steps(proof)} }"

@@ -43,10 +43,10 @@ public abstract class Iterator<T> <: Iterable<T> {
 // A stable view. The RawArray model supplies the field contents.
 @Predicate
 func readable<T>(a: Array<T>, xs: Seq<T>) {
-    a.len = |xs| && a.len <= 9223372036854775807 && 0 <= a.start && (a.len > 0 ==>
+    a.len = xs.size && a.len <= 9223372036854775807 && 0 <= a.start && (a.len > 0 ==>
         acc(a.rawptr.contents, 1/2) &&
-        a.start + a.len <= |a.rawptr.contents| &&
-        |a.rawptr.contents| <= 9223372036854775807 &&
+        a.start + a.len <= a.rawptr.contents.size &&
+        a.rawptr.contents.size <= 9223372036854775807 &&
         xs = a.rawptr.contents[a.start..a.start + a.len])
 }
 
@@ -60,20 +60,20 @@ public class ArrayIterator<T> <: Iterator<T> {
     @Pure static func produced(q: Q): Seq<T> { q[0] }
 
     @Pure static func step(q: Q, r: Option<T>, p: Q): Bool {
-        if (|q[1]| = 0) {
+        if (q[1].size = 0) {
             r = None && p = q
         } else {
             r = Some(q[1][0]) && p = (q[0] ++ [q[1][0]], q[1][1..])
         }
     }
     @Pure static func leadsto(a: Q, b: Q): Bool {
-        a[0] ++ a[1] = b[0] ++ b[1] && |a[0]| <= |b[0]|
+        a[0] ++ a[1] = b[0] ++ b[1] && a[0].size <= b[0].size
     }
     @Predicate func cursor(q: Q) {
         acc(this.myData) && acc(this.end) && acc(this.myPosition) &&
         readable(this.myData, q[0] ++ q[1]) &&
-        this.end = |q[0]| + |q[1]| && this.end <= 9223372036854775807 &&
-        this.myPosition = |q[0]|
+        this.end = q[0].size + q[1].size && this.end <= 9223372036854775807 &&
+        this.myPosition = q[0].size
     }
 
     @Lemma @Decreases
@@ -81,7 +81,7 @@ public class ArrayIterator<T> <: Iterator<T> {
     @Ensures[step(q, r, p) ==> leadsto(q, p)]
     @Ensures[leadsto(q, p) ==> (forall a: Q :: leadsto(a, q) ==> leadsto(a, p))]
     static func history(q: Q, r: Option<T>, p: Q) {
-        @Assert(|q[1]| > 0 ==> q[1] = [q[1][0]] ++ q[1][1..])
+        @Assert(q[1].size > 0 ==> q[1] = [q[1][0]] ++ q[1][1..])
     }
 
     @Given[xs: Seq<T>]

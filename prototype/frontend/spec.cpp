@@ -133,6 +133,8 @@ std::string SpecChecker::declaredType(const SpecNode& node) const
 std::string SpecChecker::check(SpecNode& node, const std::string& expected)
 {
     node.type = infer(node, expected);
+    // A modeled object has an identity, not an implicit permission to its fields.
+    if (model && node.type == model->type) node.type = "Ref";
     if (!expected.empty() && node.type != expected) fail(node, "expected " + expected + ", got " + node.type);
     return node.type;
 }
@@ -147,7 +149,7 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
     if (kind == "string") return "String";
     if (kind == "ref") {
         const auto* binding = lookup(node.value);
-        if (node.value == "result" && (macro->name == "Ensures" || macro->name == "Witness")) {
+        if (node.value == "result" && (purePostcondition || macro->name == "Ensures" || macro->name == "Witness")) {
             if (binding || inOld) fail(node, "ambiguous or unavailable result");
             node.kind = "result";
             node.value.clear();
@@ -160,9 +162,50 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
         return binding->type;
     }
     if (kind == "call") return callType(node, expected);
-    if (definition && (kind == "select" || kind == "unfolding")) {
-        fail(node, "heap access and predicate unfolding are forbidden in @Pure");
+    if (kind == "select" && args[0].kind == "ref" && args[0].value == "Int64" && !lookup("Int64")) {
+        // Use the same trees as decimal literals. The magnitude of Min is
+        // outside Int64, so keep it unsigned until mathematical negation.
+        if (node.value == "Max") {
+            node.kind = "number";
+            node.value = "9223372036854775807";
+            args.clear();
+            return "Int";
+        }
+        if (node.value != "Min") fail(node, "expected Int64.Max or Int64.Min");
+        node.kind = "unary";
+        node.value = "-";
+        args[0].kind = "number";
+        args[0].value = "9223372036854775808";
+        return check(args[0], "Int");
     }
+    if (kind == "select") {
+        auto& ref = args.front();
+        const auto* receiver = model && ref.kind == "ref" ? lookup(ref.value) : nullptr;
+        const bool result = model && !definition && ref.kind == "ref" && ref.value == "result" &&
+            (macro->name == "Ensures" || macro->name == "Witness") && current->result == model->type;
+        if (node.value == "size" && !result && (!receiver || receiver->type != model->type)) {
+            if (!sequence(check(ref))) fail(node, ".size requires a sequence");
+            // Keep the checked sequence-length operator stable for proof replay.
+            node.kind = "unary";
+            node.value = "| |";
+            return "Int";
+        }
+        if (definition) fail(node, "heap access and predicate unfolding are forbidden in @Pure");
+        if (result) {
+            if (receiver || inOld) fail(ref, "ambiguous or unavailable result");
+            node.kind = "resultField";
+        } else {
+            if (!receiver || receiver->type != model->type) fail(ref, "expected a modeled receiver");
+            if (inOld && receiver->origin != Origin::Parameter) fail(ref, "not available at entry: " + ref.value);
+            node.kind = "field";
+            node.id = receiver->id;
+        }
+        auto field = fields.find(node.value);
+        if (field == fields.end()) fail(node, "unknown ghost field '" + node.value + "'");
+        args.clear();
+        return field->second;
+    }
+    if (definition && kind == "unfolding") fail(node, "heap access and predicate unfolding are forbidden in @Pure");
     if (kind == "sequence") {
         std::string item = sequence(expected) ? element(expected) : "";
         if (item.empty()) {
@@ -173,17 +216,15 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
         for (auto& arg : args) if (arg.type.empty()) check(arg, item);
         return "Seq<" + item + ">";
     }
-    if (kind == "index") {
-        auto type = check(args[0]);
+    if (kind == "index" || kind == "update") {
+        auto type = check(args[0], kind == "update" ? expected : "");
         if (!sequence(type)) fail(args[0], "indexing requires a sequence");
         check(args[1], "Int");
-        return element(type);
+        if (kind == "index") return element(type);
+        check(args[2], element(type));
+        return type;
     }
     if (kind == "unary") {
-        if (node.value == "| |") {
-            if (!sequence(check(args[0]))) fail(node, "length requires a sequence");
-            return "Int";
-        }
         if (node.value == "!") return check(args[0], "Bool");
         if (node.value == "-" || node.value == "+") return check(args[0], "Int");
         fail(node, "unsupported unary operator: " + node.value);
@@ -226,6 +267,10 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
         auto outer = depth();
         for (size_t i = 0; i + 1 < args.size(); ++i) {
             auto& param = args[i];
+            if (param.kind == "trigger") {
+                for (auto& term : param.children) check(term);
+                continue;
+            }
             for (size_t j = outer; j < depth(); ++j) {
                 if (scope[j].name == param.value) fail(param, "duplicate quantified variable");
             }
@@ -298,11 +343,35 @@ void SpecChecker::proof(SpecNode& node)
     leave(outer);
 }
 
+// Resources are not Boolean values: only allow them as conjuncts in
+// contracts and invariants, never in pure calls or under negation/old.
+void SpecChecker::resource(SpecNode& node)
+{
+    auto& args = node.children;
+    if (node.kind == "binary" && node.value == "&&") {
+        resource(args[0]);
+        resource(args[1]);
+    } else if (node.kind == "call" && args[0].kind == "ref" && args[0].value == "acc") {
+        if (lookup("acc") || args.size() != 2) fail(node, "expected acc(receiver.field)");
+        check(args[1]);
+        if (args[1].kind != "field" && args[1].kind != "resultField") fail(node, "expected acc(receiver.field)");
+        args.erase(args.begin());
+        node.kind = "acc";
+    } else {
+        check(node, "Bool");
+        return;
+    }
+    node.type = "Bool";
+}
+
 void SpecChecker::checkClause(SpecNode& node)
 {
     if (node.kind == "proof") proof(node);
     else if (node.kind == "decreases") {
         for (auto& measure : node.children) check(measure, "Int");
+    } else if (model && !definition && (macro->name == "Requires" || macro->name == "Ensures" ||
+        macro->name == "Invariant")) {
+        resource(node);
     } else check(node, "Bool");
 }
 
@@ -312,6 +381,46 @@ Json SpecChecker::clause(const Macro& annotation)
     auto node = parseSpec(annotation);
     checkClause(node);
     return encode(node);
+}
+
+Json SpecChecker::modelContracts(const Model& external)
+{
+    model = &external;
+    Json declarations = Json::array();
+    Json intrinsics = Json::array();
+    for (const auto& field : model->fields) {
+        Macro location{"Model", field.name, 1, 1};
+        macro = &location;
+        SpecNode node{"field", field.name, {}, 0, field.type};
+        auto type = declaredType(node);
+        if (!fields.emplace(field.name, type).second) fail(node, "duplicate ghost field");
+        declarations.push_back({{"name", field.name}, {"type", field.type}});
+    }
+    for (const auto& intrinsic : model->intrinsics) {
+        Contract context;
+        current = &context;
+        context.result = logical(intrinsic.result);
+        Json params = Json::array();
+        for (const auto& p : intrinsic.params) {
+            if (lookup(p.name) || p.name == "result" || p.name == "old" || p.name == "_") {
+                throw std::runtime_error("invalid model parameter: " + p.name);
+            }
+            scope.push_back({p.name, logical(p.type), nextId++, Origin::Parameter});
+            params.push_back({{"id", scope.back().id}, {"name", p.name}, {"type", p.type}});
+        }
+        Json annotations = Json::array();
+        for (const auto& a : intrinsic.contracts) {
+            if (a.name != "Requires" && a.name != "Ensures") specError(a, 0, "unexpected model annotation");
+            annotations.push_back(encodeAnnotation(a, clause(a)));
+        }
+        intrinsics.push_back({{"name", intrinsic.name}, {"params", std::move(params)}, {"returnType", intrinsic.result},
+            {"annotations", std::move(annotations)}});
+        scope.clear();
+    }
+    current = nullptr;
+    macro = nullptr;
+    return {{"package", model->package}, {"name", model->name}, {"type", model->type},
+        {"fields", std::move(declarations)}, {"intrinsics", std::move(intrinsics)}};
 }
 
 Json SpecChecker::pureFunctions(const std::vector<PureSource>& declarations)
@@ -332,7 +441,7 @@ Json SpecChecker::pureFunctions(const std::vector<PureSource>& declarations)
         auto& signature = it->second;
         definition = &signature;
         signature.result = declaredType(fn);
-        for (size_t i = 0; i + 1 < fn.children.size(); ++i) {
+        for (size_t i = 0; i + 2 < fn.children.size(); ++i) {
             signature.params.push_back(declaredType(fn.children[i]));
         }
     }
@@ -352,22 +461,31 @@ Json SpecChecker::pureFunctions(const std::vector<PureSource>& declarations)
         }
         Json annotations = Json::array();
         bool measure = false;
-        for (const auto& annotation : source.contracts) {
-            const auto& name = annotation.name;
+        auto contract = [&](const std::string& name, SpecNode& tree) {
             if (name == "Decreases") {
-                if (measure) specError(annotation, 0, "duplicate @Decreases on @Pure");
+                if (measure) fail(tree, "duplicate @Decreases on @Pure");
                 measure = true;
             } else if (name != "Requires" && name != "Ensures") {
-                specError(annotation, 0, "unexpected contract on @Pure");
+                fail(tree, "unexpected contract on @Pure");
             }
-            annotations.push_back(encodeAnnotation(annotation, clause(annotation)));
+            purePostcondition = name == "Ensures";
+            checkClause(tree);
+            purePostcondition = false;
+            annotations.push_back({{"name", name}, {"tree", encode(tree)}});
+        };
+        for (const auto& annotation : source.contracts) {
+            macro = &annotation;
+            auto tree = parseSpec(annotation);
+            contract(annotation.name, tree);
         }
         macro = &source.declaration;
-        auto& body = fn.children.back();
+        for (auto& clause : fn.children.back().children) contract(clause.value, clause.children.front());
+        auto& body = fn.children[definition->params.size()];
         check(body, definition->result);
         result.push_back({{"name", fn.value}, {"visibility", source.visibility},
             {"params", std::move(params)}, {"returnType", definition->result},
             {"annotations", std::move(annotations)}, {"body", encode(body)}});
+        if (!macro->agentSite.empty()) result.back()["agentSite"] = macro->agentSite;
     }
     definition = nullptr;
     scope.clear();

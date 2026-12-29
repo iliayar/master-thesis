@@ -9,18 +9,18 @@ class RawArray<T> {
 
     // Contract for the compiler's repeat initializer, not an implementation.
     @Requires[n > 0]
-    @Ensures[acc(result.contents) && |result.contents| == n]
+    @Ensures[acc(result.contents) && result.contents.size == n]
     @Ensures[forall k: Int :: 0 <= k && k < n ==> result.contents[k] == repeat]
     init(n: Int64, repeat!: T)
 }
 
 // These are std.core package functions, not methods of RawArray<T>.
-@Requires[acc(rawArr.contents) && 0 <= index && index < |rawArr.contents|]
+@Requires[acc(rawArr.contents) && 0 <= index && index < rawArr.contents.size]
 @Ensures[acc(rawArr.contents) && rawArr.contents == old(rawArr.contents) && result == rawArr.contents[index]]
 @Intrinsic
 func arrayGetUnchecked<T>(rawArr: RawArray<T>, index: Int64): T
 
-@Requires[acc(rawArr.contents) && 0 <= index && index < |rawArr.contents|]
+@Requires[acc(rawArr.contents) && 0 <= index && index < rawArr.contents.size]
 @Ensures[acc(rawArr.contents) && rawArr.contents == old(rawArr.contents)[index := element]]
 @Intrinsic
 func arraySetUnchecked<T>(rawArr: RawArray<T>, index: Int64, element: T): Unit

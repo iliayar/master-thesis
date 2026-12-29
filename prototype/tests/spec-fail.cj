@@ -136,8 +136,46 @@ func badRemainder(x: Int64): Int64 {
 
 @Given[xs: Seq<Int>]
 func badIndex(): Int64 {
-    @Assert(xs[|xs|] = 0)
+    @Assert(xs[xs.size] = 0)
     return 0
+}
+
+@Requires[x = Int64.Max]
+func badProduct(x: Int64): Int64 {
+    (x * 2) / 2
+}
+
+@Requires[x = Int64.Min]
+func badNegation(x: Int64): Int64 {
+    -x
+}
+
+@Requires[x = Int64.Min]
+func badQuotient(x: Int64): Int64 {
+    var y = x
+    y /= -1
+    return y
+}
+
+@Requires[x = 0]
+func badZeroDivisor(x: Int64): Int64 {
+    1 / x
+}
+
+@Requires[x = 0]
+func badZeroModulus(x: Int64): Int64 {
+    var y = 1
+    y %= x
+    return y
+}
+
+@Requires[x = 1]
+func badGuardDivisor(x: Int64): Int64 {
+    var i = x
+    while (1 / i > 0) {
+        i -= 1
+    }
+    return i
 }
 
 @Given[n: Int]

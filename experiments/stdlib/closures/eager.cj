@@ -11,7 +11,7 @@ public struct Array<T> {
     let start: Int64
     let len: Int64
 
-    @Requires[acc(rawptr.contents, 1/2) && 0 <= start && start + len <= |rawptr.contents| && |rawptr.contents| <= Int64.Max]
+    @Requires[acc(rawptr.contents, 1/2) && 0 <= start && start + len <= rawptr.contents.size && rawptr.contents.size <= Int64.Max]
     @Requires[0 <= index && index < len]
     @Ensures[acc(rawptr.contents, 1/2) && rawptr.contents = old(rawptr.contents) && result = rawptr.contents[start + index]]
     @Decreases
@@ -22,8 +22,8 @@ public struct Array<T> {
     }
 
     @Given[p: Probe, cells: Seq<T>, answers: Seq<Bool>]
-    @Requires[acc(rawptr.contents, 1/2) && rawptr.contents = cells && |cells| <= Int64.Max && |answers| = |cells|]
-    @Requires[0 <= start && 0 <= len && start + len <= |cells| && acc(p.calls) && p.calls = 0]
+    @Requires[acc(rawptr.contents, 1/2) && rawptr.contents = cells && cells.size <= Int64.Max && answers.size = cells.size]
+    @Requires[0 <= start && 0 <= len && start + len <= cells.size && acc(p.calls) && p.calls = 0]
     @ClosureContracts[predicate: [args(x); Given[k: Int]; Requires[acc(p.calls) && p.calls = k && 0 <= k && k < len && x = cells[start + k]]; Ensures[acc(p.calls) && p.calls = old(p.calls) + 1 && result = answers[start + k]]; Decreases]]
     @Ensures[acc(rawptr.contents, 1/2) && rawptr.contents = cells && acc(p.calls) && 0 <= p.calls && p.calls <= len]
     @Ensures[!result ==> p.calls = len]
@@ -50,7 +50,7 @@ class Probe {
     var calls: Int64 = 0
 }
 
-@Requires[acc(a.rawptr.contents, 1/2) && |a.rawptr.contents| <= Int64.Max && 0 <= a.start && 0 <= a.len && a.start + a.len <= |a.rawptr.contents|]
+@Requires[acc(a.rawptr.contents, 1/2) && a.rawptr.contents.size <= Int64.Max && 0 <= a.start && 0 <= a.len && a.start + a.len <= a.rawptr.contents.size]
 @Requires[acc(p.calls) && p.calls = 0]
 @Ensures[acc(a.rawptr.contents, 1/2) && a.rawptr.contents = old(a.rawptr.contents) && acc(p.calls) && 0 <= p.calls && p.calls <= a.len]
 @Ensures[!result ==> p.calls = a.len]

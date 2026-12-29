@@ -2,7 +2,10 @@
 
 #include "cangjie/Frontend/CompilerInstance.h"
 #include "cangjie/Utils/Utils.h"
+#include "cangjie/Utils/ConstantsUtils.h"
+#include "cangjie/Utils/FileUtil.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -24,7 +27,50 @@ public:
     }
 };
 
-void translate(const std::string& path, const char** envp, const std::string& mode)
+std::string readSource(const std::string& path)
+{
+    std::string reason;
+    auto code = FileUtil::ReadFileContent(path, reason);
+    if (!code) throw std::runtime_error(reason);
+    return std::move(*code);
+}
+
+void loadPackage(Frontend& compiler, const std::string& package, const std::vector<std::string>& roots)
+{
+    // Use cjc's module-qualified and flat .cjo layouts for model files.
+    const auto model = FileUtil::FindSerializationFile(package, ".model.cj", roots);
+    if (model.empty()) throw std::runtime_error("model for " + package + " not found on --import-path");
+    compiler.macros.model = fcj::parseModel(model);
+    if (compiler.macros.model.package != package) {
+        throw std::runtime_error(model + ": expected package " + package + ", got " + compiler.macros.model.package);
+    }
+
+    // Package-private intrinsics require source declarations, not public .cjo
+    // exports. Use the first matching source tree; never merge two versions.
+    auto relative = package;
+    std::replace(relative.begin(), relative.end(), '.', '/');
+    for (const auto& root : roots) {
+        const auto dir = std::filesystem::path(root) / relative;
+        if (!std::filesystem::is_directory(dir)) continue;
+        bool found = false;
+        for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+            const auto& path = entry.path();
+            if (path.extension() != ".cj" || path.stem().extension() == ".model" || !entry.is_regular_file()) continue;
+            auto file = std::filesystem::canonical(path).string();
+            if (compiler.bufferCache.count(file)) continue;
+            compiler.bufferCache.emplace(file, readSource(file));
+            found = true;
+        }
+        if (!found) continue;
+        std::cerr << "Using " << package << " sources from " << dir.string()
+                  << "; assuming intrinsic contracts from " << model << '\n';
+        return;
+    }
+    throw std::runtime_error("sources for " + package + " not found on --import-path (expected " + relative + ")");
+}
+
+void translate(const std::string& path, const char** envp, const std::string& mode,
+    const std::vector<std::string>& roots)
 {
     SourceManager sources;
     DiagnosticEngine diagnostics;
@@ -35,10 +81,21 @@ void translate(const std::string& path, const char** envp, const std::string& mo
     if (!options.environment.cangjieHome) throw std::runtime_error("set CANGJIE_HOME to the compiler SDK");
     options.cangjieHome = *options.environment.cangjieHome;
     options.executablePath = options.cangjieHome + "/bin/cjc-frontend";
-    if (!invocation.ParseArgs({options.executablePath, "--output-type=staticlib", std::filesystem::absolute(path).string()})) {
+    auto code = readSource(path);
+    const auto package = fcj::sourcePackage(path, code);
+    std::vector<std::string> args{options.executablePath, "--output-type=staticlib"};
+    for (const auto& root : roots) {
+        args.emplace_back("--import-path");
+        args.push_back(root);
+    }
+    if (package == CORE_PACKAGE_NAME) args.emplace_back("--no-prelude");
+    args.push_back(path);
+    if (!invocation.ParseArgs(args)) {
         throw std::runtime_error("invalid compiler arguments");
     }
     Frontend compiler(invocation, diagnostics);
+    compiler.bufferCache.emplace(path, std::move(code));
+    if (!package.empty()) loadPackage(compiler, package, options.importPaths);
     if (!compiler.Compile(CompileStage::SEMA) || diagnostics.GetErrorCount() != 0) {
         throw std::runtime_error("Cangjie compilation failed");
     }
@@ -49,15 +106,26 @@ void translate(const std::string& path, const char** envp, const std::string& mo
 
 int main(int argc, const char** argv, const char** envp)
 {
-    const std::string mode = argc == 3 ? argv[1] : "";
-    if (argc != 2 && (mode != "--inspect" && mode != "--proofs")) {
-        std::cerr << "usage: cj2fcj [--inspect|--proofs] source.cj\n";
+    std::string mode, path;
+    std::vector<std::string> roots;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--import-path" && i + 1 < argc) roots.emplace_back(argv[++i]);
+        else if ((arg == "--inspect" || arg == "--proofs") && mode.empty()) mode = arg;
+        else if (!arg.empty() && arg.front() != '-' && path.empty()) path = arg;
+        else {
+            path.clear();
+            break;
+        }
+    }
+    if (path.empty()) {
+        std::cerr << "usage: cj2fcj [--inspect|--proofs] [--import-path dir]... source.cj\n";
         return 2;
     }
     try {
-        translate(argv[argc - 1], envp, mode);
+        translate(std::filesystem::canonical(path).string(), envp, mode, roots);
     } catch (const std::exception& error) {
-        std::cerr << argv[argc - 1] << ':' << error.what() << '\n';
+        std::cerr << path << ": " << error.what() << '\n';
         return 1;
     }
     return 0;

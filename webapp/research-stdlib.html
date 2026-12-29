@@ -148,7 +148,7 @@ public operator func [](index: Int64): T {</code></pre>
 @Frozen
 public operator func [](range: Range&lt;Int64>): Array&lt;T> {</code></pre>
           <p><code>unitStep = range.step == 1</code>. On that path <code>lo</code> defaults to zero, <code>hi</code> to <code>n</code>; use the supplied endpoints when present, adding one with <strong>signed 64-bit wrap</strong> to a supplied closed end. \(\mathrm{legal} \iff 0 \le \mathit{lo} \le \mathit{hi} \le n\). Thus <code>n..n</code> is a legal empty view, and a closed <code>Int64.Max</code> end is not silently treated as an unbounded end. The wrapper calls <code>rangeSlice</code>, <code>normalize</code> and <code>isLegal</code> (<code>array.cj:138–141,208–251</code>); no element is read. The range setter checks step, then bounds, then equal lengths (<code>IllegalArgumentException</code> on mismatch) before copying. <code>slice(start,len)</code> returns the same kind of view, but actually evaluates <code>start + len</code> after its negative guards: an overflowing sum needs the selected arithmetic mode’s outcome, not the range subscript’s <code>@OverflowWrapping</code> contract. <code>splitAt(mid)</code> returns adjacent views (two copies of <code>this</code> when empty); an out-of-range midpoint raises <code>IllegalArgumentException</code>.</p>
-          <pre><code data-lang="text">@Requires[V(this,b,o,n) &amp;&amp; Cells(b,o,S,p) &amp;&amp; |S| == n]
+          <pre><code data-lang="text">@Requires[V(this,b,o,n) &amp;&amp; Cells(b,o,S,p) &amp;&amp; S.size == n]
 @Ensures[Cells(b,o,S,p) &amp;&amp; exists c: V(result,c,0,n)
          &amp;&amp; Cells(c,0,S,1) &amp;&amp; (n > 0 ==> fresh(c))]
 @Frozen

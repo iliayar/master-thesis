@@ -12,12 +12,12 @@ func advance(x: Int64): Int64 {
 
 @Given[before: Seq<Int>]
 @Requires[0 <= start && start <= 10]
-@Requires[forall k: Int :: 0 <= k && k < |before| ==> before[k] <= start]
+@Requires[forall k: Int :: 0 <= k && k < before.size ==> before[k] <= start]
 func run(start: Int64): Int64 {
     var i: Int64 = start
     while (i < 9) {
         @Invariant(0 <= i && i <= 10)
-        @Invariant(forall k: Int :: 0 <= k && k < |before| ==> before[k] <= i)
+        @Invariant(forall k: Int :: 0 <= k && k < before.size ==> before[k] <= i)
         @Decreases(10 - i)
         @Assert(i < 9)
         @Proof(var next: Int = i; if (i < 9) { next = i + 1; assert next < 10 })
@@ -32,7 +32,7 @@ func anchored(x: Int64): Int64 {
     @Assert(0 <= x)
     @Assert(x < 10)
     @CallProof[given history = []; bind h as afterCall](advance(x))
-    @Assert(|afterCall| = 1)
+    @Assert(afterCall.size = 1)
     x
     @Assert(afterCall[0] = x + 1)
 }

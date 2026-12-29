@@ -4,7 +4,6 @@
 #include "cangjie/Frontend/CompilerInstance.h"
 #include "cangjie/Lex/Lexer.h"
 #include "cangjie/Parse/Parser.h"
-#include "cangjie/Utils/FileUtil.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -262,7 +261,14 @@ struct Capture {
 
     void run()
     {
-        if (file.feature || file.package || file.imports.size() > 1) reject(file, "features, packages or imports");
+        if (file.feature || file.imports.size() > 1) reject(file, "features or imports");
+        if (macros.model.name.empty()) {
+            if (file.package) reject(file, "package without an external model");
+        } else if (!file.package || file.package->modifier || file.package->hasDoubleColon ||
+            file.package->hasMacro || file.package->hasCommon || file.package->hasSpecific ||
+            file.package->GetPackageName() != macros.model.package) {
+            reject(file, "expected the package of the external model");
+        }
         for (const auto& import : file.imports) {
             if (import->modifier || !import->annotations.empty() || !import->IsImportAll() ||
                 import->content.hasDoubleColon || import->content.GetPrefixPath() != "formal") {
@@ -290,6 +296,7 @@ struct Capture {
                 case ASTKind::IF_EXPR: callProof(static_cast<IfExpr&>(*node).condExpr); break;
                 case ASTKind::VAR_DECL: callProof(static_cast<VarDecl&>(*node).initializer); break;
                 case ASTKind::ASSIGN_EXPR: callProof(static_cast<AssignExpr&>(*node).rightExpr); break;
+                case ASTKind::UNARY_EXPR: callProof(static_cast<UnaryExpr&>(*node).expr); break;
                 case ASTKind::RETURN_EXPR: callProof(static_cast<ReturnExpr&>(*node).expr); break;
                 case ASTKind::PAREN_EXPR: callProof(static_cast<ParenExpr&>(*node).expr); break;
                 case ASTKind::FUNC_ARG: callProof(static_cast<FuncArg&>(*node).expr); break;
@@ -323,19 +330,16 @@ File* parseAndCapture(CompilerInstance& compiler, Macros& macros)
 {
     if (compiler.srcFilePaths.size() != 1) throw std::runtime_error("expected one source file");
     const auto& path = compiler.srcFilePaths.front();
-    std::string reason;
-    auto code = FileUtil::ReadFileContent(path, reason);
-    if (!code) throw std::runtime_error(reason);
-    auto masks = maskPureBodies(compiler, path, *code);
+    auto masks = maskPureBodies(compiler, path, compiler.bufferCache.at(path).code);
     if (compiler.diag.GetErrorCount()) return nullptr;
     compiler.loadSrcFilesFromCache = true;
-    compiler.bufferCache.emplace(path, std::move(*code));
     if (!compiler.CompilerInstance::PerformParse() || compiler.diag.GetErrorCount()) return nullptr;
     const auto& packages = compiler.srcPkgs;
-    if (packages.size() != 1 || packages.front()->files.size() != 1) {
-        throw std::runtime_error("expected one source file");
-    }
-    auto& file = *packages.front()->files.front();
+    if (packages.size() != 1) throw std::runtime_error("expected one source package");
+    const auto& files = packages.front()->files;
+    auto client = std::find_if(files.begin(), files.end(), [&](const auto& f) { return f->filePath == path; });
+    if (client == files.end()) throw std::runtime_error("client missing from source package: " + path);
+    auto& file = **client;
     Capture{compiler, file, macros, masks}.run();
     return compiler.diag.GetErrorCount() ? nullptr : &file;
 }

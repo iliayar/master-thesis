@@ -3,20 +3,32 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 java=(java -XX:ActiveProcessorCount=2 -cp "$PWD/build/classes:$VIPER_JAR")
 z3=$(command -v z3)
+stdlib=$1
+imports=(--import-path models --import-path "$stdlib")
 
 silicon() {
     "${java[@]}" -Xss16m viper.silicon.SiliconRunner --z3Exe "$z3" "$1.vpr" > "$1.log" 2>&1
 }
 
-for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj examples/pure.cj \
-             tests/spec-pass.cj tests/spec-fail.cj tests/pure-fail.cj; do
+roundtrip() {
+    local input=$1 example base
     example=$(basename "$input" .cj)
     base=$work/$example
-    build/cj2fcj "$input" > "$base.fcj.json"
+    if [[ -f ${input%.cj}.proof.json ]]; then
+        python3 harness.py --replay "${imports[@]}" "$input" > "$base.fcj.json"
+    else
+        build/cj2fcj "${imports[@]}" "$input" > "$base.fcj.json"
+    fi
     jq -e 'all(.. | objects; has("payload") | not)' "$base.fcj.json" > /dev/null
     "${java[@]}" fcj.Main "$base.fcj.json" "$base.cj" "$base.vpr"
-    build/cj2fcj "$base.cj" > "$base.roundtrip"
-    cmp "$base.fcj.json" "$base.roundtrip"
+    build/cj2fcj "${imports[@]}" "$base.cj" > "$base.roundtrip"
+    if [[ -f ${input%.cj}.proof.json ]]; then
+        # Reparsed standalone source owns every annotation; only ownership is lost.
+        jq 'walk(if type == "object" then del(.agentSite) else . end)' "$base.fcj.json" > "$base.standalone"
+        cmp "$base.standalone" "$base.roundtrip"
+    else
+        cmp "$base.fcj.json" "$base.roundtrip"
+    fi
     if silicon "$base"; then
         [[ $example != overflow && $example != *-fail ]] &&
             grep -F 'Silicon finished verification successfully' "$base.log" || { cat "$base.log"; exit 1; }
@@ -39,7 +51,64 @@ for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj exam
         cat "$base.log"
         exit 1
     fi
+}
+
+for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj examples/pure.cj \
+             tests/spec-pass.cj tests/spec-fail.cj tests/pure-fail.cj \
+             examples/bubble-sort.cj examples/reverse.cj tests/returns.cj tests/intrinsic-fail.cj; do
+    roundtrip "$input"
 done
+
+bad_package() {
+    local diagnostic=$1
+    shift
+    if build/cj2fcj "$@" examples/reverse.cj > "$work/wrong.json" 2> "$work/error"; then
+        echo "accepted invalid package: expected $diagnostic" >&2
+        exit 1
+    fi
+    test ! -s "$work/wrong.json"
+    grep -F "$diagnostic" "$work/error"
+}
+
+bad_package 'model for std.core not found' --import-path "$stdlib"
+bad_package 'sources for std.core not found' --import-path models
+model=models/std/std.core.model.cj
+mkdir "$work/std"
+# A malformed first match must not silently fall through to a later root.
+sed 's/package std.core/package other.core/' "$model" > "$work/std/std.core.model.cj"
+bad_package 'expected package std.core, got other.core' --import-path "$work" "${imports[@]}"
+sed 's/index: Int64/index: Bool/' "$model" > "$work/std/std.core.model.cj"
+bad_package 'no matching @Intrinsic signature' --import-path "$work" "${imports[@]}"
+# The SDK also supports a flat root when there is no module-qualified artifact.
+cp "$model" "$work/std.core.model.cj"
+rm "$work/std/std.core.model.cj"
+build/cj2fcj --import-path "$work" --import-path "$stdlib" examples/reverse.cj > "$work/flat.json"
+cmp "$work/reverse.fcj.json" "$work/flat.json"
+
+run_native() {
+    # The Nix SDK's interpreter and the shell's RUNPATH may use different glibc versions.
+    if [[ -n ${NIX_CC:-} ]]; then
+        local loader
+        loader=$(patchelf --print-interpreter "$1")
+        LD_LIBRARY_PATH="${loader%/*}:$LD_LIBRARY_PATH" "$1"
+    else
+        "$1"
+    fi
+}
+
+# The macro package depends on std.core. Erase from typed IR before
+# bootstrapping the package and link its native primitive implementations.
+for example in bubble-sort reverse returns; do
+    "${java[@]}" fcj.Main --erase < "$work/$example.fcj.json" > "$work/$example.erased.cj"
+done
+core=$(realpath "$stdlib/std/core")
+client=$PWD/tests/array-clients.cj
+(
+    cd "$work"
+    "$CANGJIE_HOME/bin/cjc" --no-prelude "$core"/*.cj bubble-sort.erased.cj reverse.erased.cj returns.erased.cj "$client" \
+        -lcangjie-std-coreFFI -o clients
+    run_native ./clients
+)
 
 cat > "$work/main.cj" <<'CJ'
 main() {
@@ -51,6 +120,10 @@ main() {
     println(countUp(9, false))
     println(canAdvance(0))
     println(canAdvance(9223372036854775807))
+    println(arithmeticUpdates(-7))
+    println(arithmeticUpdates(7))
+    println(arithmeticUpdates(-9223372036854775808))
+    println(minRemainder(-9223372036854775808))
 }
 CJ
 source_file=$PWD/examples/arithmetic.cj
@@ -58,14 +131,8 @@ source_file=$PWD/examples/arithmetic.cj
     cd "$work"
     for input in "$source_file" arithmetic.cj; do
         "$CANGJIE_HOME/bin/cjc" --int-overflow throwing "$input" main.cj -o run
-        # The Nix SDK's interpreter and the shell's RUNPATH may use different glibc versions.
-        if [[ -n ${NIX_CC:-} ]]; then
-            loader=$(patchelf --print-interpreter run)
-            actual=$(LD_LIBRARY_PATH="${loader%/*}:$LD_LIBRARY_PATH" ./run)
-        else
-            actual=$(./run)
-        fi
-        [[ $actual == $'9223372036854775807\n-9223372036854775808\n42\n3\n9\n3\ntrue\nfalse' ]] ||
+        actual=$(run_native ./run)
+        [[ $actual == $'9223372036854775807\n-9223372036854775808\n42\n3\n9\n3\ntrue\nfalse\n1\n-2\n2\n0' ]] ||
             { echo "unexpected output from $input: $actual" >&2; exit 1; }
     done
 )
@@ -89,7 +156,8 @@ reject() {
     grep -F "$2" "$work/error" || { cat "$work/error" >&2; exit 1; }
 }
 reject 'func bad(): Int64 { true }' 'Cangjie compilation failed'
-reject $'func good(): Int64 { 1 }\nfunc bad(x: Int64): Int64 { x * x }' 'unsupported:'
+reject $'func good(): Int64 { 1 }\nfunc bad(x: Int64): Int64 { x & x }' 'unsupported:'
+reject $'func bad(x: Int64): Int64 { var y = x; y &= x; y }' 'unsupported:'
 reject '@OverflowWrapping func wrap(x: Int64): Int64 { x + 1 }' 'unsupported:'
 reject $'func wrong(): Int64 {\n    @Invariant(false)\n    return 1\n}' 'unsupported:'
 reject 'func wrong(): Int64 { return @CallProof[given a](1 + 1) }' 'unsupported:'
@@ -156,12 +224,16 @@ bad_step '@Assert(x = 0 extra)' '@Assert:'
 bad_step $'@Assert(true &&\n        missing)' '3:9: @Assert: unbound name'
 bad_step '@Assert(result = x)' "unbound name 'result'"
 bad_step '@Assert(x)' 'expected Bool, got Int'
+bad_step '@Assert(Int64.MAX > x)' 'expected Int64.Max or Int64.Min'
+bad_step '@Assert(Int64.Min)' 'expected Bool, got Int'
 bad_step '@Assert(unknown(x))' 'expected a specification function'
 bad_step '@Assert(x + true = x)' 'expected Int, got Bool'
 bad_step '@Assert(forall k: Int, k: Bool :: true)' 'duplicate quantified variable'
 bad_step '@Assert(forall k: Int :: k + 1)' 'expected Bool, got Int'
 bad_step '@Assert((forall k: Int :: k = x) && k = x)' "unbound name 'k'"
 bad_step '@Assert(x[0] = 1)' 'indexing requires a sequence'
+bad_step '@Assert(x.size = 1)' '.size requires a sequence'
+bad_step '@Assert(|[x]| = 1)' 'expected expression'
 bad_step '@Assert([x, true] = [])' 'expected Int, got Bool'
 bad_step '@Proof(x = 2)' 'assignment requires a mutable proof local'
 bad_step '@Proof(let y = x; y = 2)' 'assignment requires a mutable proof local'
@@ -176,6 +248,7 @@ reject '@Given[y: Imaginary] func bad(): Int64 { 1 }' 'unknown specification typ
 reject '@Requires[result] func bad(): Bool { true }' "unbound name 'result'"
 reject '@Ensures[old(result)] func bad(): Bool { true }' 'unavailable result'
 reject '@Ensures[result + 1 = 2] func bad(): Bool { true }' 'expected Int, got Bool'
+reject '@Ensures[result = 1] func bad(): Unit {}' 'expected Unit, got Int'
 reject '@Decreases[true] func bad(): Bool { true }' 'expected Int, got Bool'
 reject '@Decreases[1,] func bad(): Bool { true }' '@Decreases:'
 reject $'func bad(): Bool { while (false) {\n @Invariant(1)\n }\n true }' 'expected Bool, got Int'
@@ -234,7 +307,7 @@ func caller(enabled: Bool): Bool {
     @Assert((enabled ==> false) ==> (forall k: Int :: k = k) && enabled)
     @Assert((forall k: Int :: k = k) = (exists k: Int :: k = 0))
     @Assert(n - (w - n) = -(w + n) && (n + w) * n = +(+n))
-    @Proof(var zs: Seq<Int64> = []; if (enabled) { zs = zs ++ [w] } else { }; assert |zs| >= 0)
+    @Proof(var zs: Seq<Int64> = []; if (enabled) { zs = zs ++ [w] } else { }; assert zs.size >= 0)
     enabled
 }
 CJ

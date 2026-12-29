@@ -10,12 +10,23 @@ object Viper {
   private def typ(t: Type): v.Type = t match {
     case Int64 => v.Int
     case Bool => v.Bool
+    case _: ModelType | UnitType => v.Ref
   }
 
   private def executable(b: Binding): v.LocalVarDecl = v.LocalVarDecl(s"b${b.id}_${b.name}", typ(b.tpe))()
 
-  private def bounds(vars: Iterable[v.LocalVarDecl]): Vector[v.Exp] =
-    vars.iterator.filter(_.typ == v.Int).map(x => fits(x.localVar)).toVector
+  private def valid(value: v.Exp, tpe: Type): Option[v.Exp] = tpe match {
+    case Int64 => Some(fits(value))
+    case _: ModelType => Some(v.NeCmp(value, v.NullLit()())())
+    case UnitType => Some(v.EqCmp(value, v.NullLit()())())
+    case Bool => None
+  }
+
+  private def bounds(vars: Vector[Binding]): Vector[v.Exp] =
+    vars.flatMap(b => valid(executable(b).localVar, b.tpe))
+
+  private def ordinaryResult(tpe: Type): Vector[v.LocalVarDecl] =
+    if (tpe == UnitType) Vector.empty else Vector(v.LocalVarDecl("ret", typ(tpe))())
 
   private def clauses(as: Vector[Annotation], name: String): Vector[Spec.Expr] =
     as.collect { case Annotation(`name`, _, e: Spec.Expr) => e }
@@ -42,9 +53,19 @@ object Viper {
       pre :+ DecreasesTuple(rank)(), post, Some(body))()
   }
 
+  // Only external declarations have no body. Their permissions and effects
+  // come entirely from the supplied model, not from the call syntax.
+  private def external(intrinsic: Intrinsic, index: Int): v.Method = {
+    val params = intrinsic.params.map(executable)
+    val result = ordinaryResult(intrinsic.returnType)
+    val pre = bounds(intrinsic.params) ++ clauses(intrinsic.annotations, "Requires").map(term)
+    val post = result.flatMap(r => valid(r.localVar, intrinsic.returnType)) ++ clauses(intrinsic.annotations, "Ensures").map(term)
+    v.Method(s"intrinsic_$index", params, result, pre, post, None)()
+  }
+
   private final case class Post(outputs: Vector[Spec.Binder], body: Spec.Expr)
   private def post(e: Spec.Expr, outputs: Vector[Spec.Binder] = Vector.empty): Post = e match {
-    case Spec.Quantified("exists", params, rest) => post(rest, outputs ++ params)
+    case Spec.Quantified("exists", params, _, rest) => post(rest, outputs ++ params)
     case _ => Post(outputs, e)
   }
 
@@ -87,12 +108,11 @@ object Viper {
   private def method(f: Function, contracts: Map[String, Contract]): v.Method = {
     val contract = contracts(f.name)
     val params = f.params.map(executable)
-    val result = v.LocalVarDecl("ret", typ(f.returnType))()
+    val result = ordinaryResult(f.returnType)
     var nextId = 0
 
-    // Only executable Int64s have range invariants. Mathematical ghost Ints,
-    // including call witnesses and proof temporaries, must never acquire them.
-    final class BlockBuilder(var live: Vector[v.LocalVarDecl]) {
+    // Track executable validity only, never constrain mathematical ghost Ints.
+    final class BlockBuilder(var live: Vector[Binding]) {
       private val locals = Vector.newBuilder[v.LocalVarDecl]
       private val body = Vector.newBuilder[v.Stmt]
 
@@ -106,6 +126,15 @@ object Viper {
         nextId += 1
         local(v.LocalVarDecl(s"${name}_$nextId", tpe)())
       }
+      private def callMethod(name: String, args: Vector[v.Exp], tpe: Type, outputs: Vector[v.LocalVar]): v.Exp = {
+        // Unit has no ordinary output. Still emit the call and bind all witnesses.
+        val temp = Option.when(tpe != UnitType)(fresh("call", typ(tpe)))
+        body += v.MethodCall(name, args, temp.toVector ++ outputs)(v.NoPosition, v.NoInfo, v.NoTrafos)
+        temp.getOrElse(v.NullLit()())
+      }
+      private def primitive(call: IntrinsicCall): v.Exp =
+        callMethod(s"intrinsic_${call.target}", call.args.map(evaluate), call.tpe, Vector.empty)
+
       private def invoke(call: Call, args: Vector[v.Exp]): v.Exp = {
         val target = contracts(call.name)
         val entries = call.proof.toVector.flatMap {
@@ -119,17 +148,15 @@ object Viper {
           body += v.LocalVarAssign(saved, term(supplied(b.id)))()
           saved
         }
-        val temp = fresh("call", typ(call.tpe))
         val outputs = target.outputs.map { b =>
           aliases.get(b.id).fold(fresh("unused", SilverSpec.typ(b.tpe)))(a => local(decl(a)))
         }
-        body += v.MethodCall("cj_" + call.name, args ++ inputs, temp +: outputs)(v.NoPosition, v.NoInfo, v.NoTrafos)
-        temp
+        callMethod("cj_" + call.name, args ++ inputs, call.tpe, outputs)
       }
 
-      private def evaluate(expr: Expr): v.Exp = expression(expr, invoke) { arithmetic =>
+      private def evaluate(expr: Expr): v.Exp = expression(expr, invoke, primitive) { (arithmetic, safe) =>
         val temp = fresh("tmp", v.Int)
-        body += v.Assert(fits(arithmetic))()
+        body += v.Assert(safe)()
         body += v.LocalVarAssign(temp, arithmetic)()
         temp
       }
@@ -145,7 +172,8 @@ object Viper {
         val tuple = measures(annotations)
         if (hasCall(condition)) {
           // Execute a guard call once per test, including the final false test.
-          // Calls in this fragment pass only values and cannot mutate the caller.
+          // Recheck the invariant after the final test as well: a modeled
+          // call may change the heap even when the guard becomes false.
           val running = fresh("testing", v.Bool)
           body += v.LocalVarAssign(running, v.TrueLit()())()
           val test = new BlockBuilder(live)
@@ -157,8 +185,8 @@ object Viper {
         } else {
           // Guard arithmetic has to be defined even on the last, false test.
           val checks = Vector.newBuilder[v.Exp]
-          val guard = expression(condition, invoke) { arithmetic =>
-            checks += fits(arithmetic)
+          val guard = expression(condition, invoke, primitive) { (arithmetic, safe) =>
+            checks += safe
             arithmetic
           }
           body += v.While(guard, inv ++ checks.result() ++ decreases(tuple), block(steps))()
@@ -178,9 +206,10 @@ object Viper {
           val value = evaluate(init)
           val variable = executable(binding)
           body += v.LocalVarAssign(local(variable), value)()
-          live :+= variable
-        case Assign(target, value) =>
-          val rhs = evaluate(value)
+          live :+= binding
+        case Assign(target, op, value) =>
+          // Only local targets are admitted. A call cannot alias or write the local.
+          val rhs = evaluate(op.fold(value)(Binary(_, target, value)))
           body += v.LocalVarAssign(executable(target.binding).localVar, rhs)()
         case If(condition, yes, no, witnesses) =>
           val guard = evaluate(condition)
@@ -193,52 +222,74 @@ object Viper {
         case While(condition, annotations, steps) => loop(condition, annotations, steps)
         case Return(value, _, witnesses) =>
           val rhs = evaluate(value)
-          body += v.LocalVarAssign(result.localVar, rhs)()
+          result.foreach(r => body += v.LocalVarAssign(r.localVar, rhs)())
           assignWitnesses(witnesses)
       }
     }
 
-    val code = new BlockBuilder(params)
+    val code = new BlockBuilder(f.params)
     val rank = measures(f.annotations)
     rank.foreach(code.checkMeasure)
     code.emit(f.body)
-    val pre = bounds(params) ++ contract.inputs.flatMap(validity) ++
+    val pre = bounds(f.params) ++ contract.inputs.flatMap(validity) ++
       clauses(f.annotations, "Requires").map(term) ++ decreases(rank)
-    val post = bounds(Seq(result)) ++ contract.outputs.flatMap(validity) ++ contract.posts.map(p => term(p.body))
-    v.Method("cj_" + f.name, params ++ contract.inputs.map(decl), result +: contract.outputs.map(decl),
+    val post = result.flatMap(r => valid(r.localVar, f.returnType)) ++ contract.outputs.flatMap(validity) ++ contract.posts.map(p => term(p.body))
+    v.Method("cj_" + f.name, params ++ contract.inputs.map(decl), result ++ contract.outputs.map(decl),
       pre, post, Some(code.finish()))()
   }
 
   private def hasCall(expr: Expr): Boolean = expr match {
-    case _: Call => true
+    case _: Call | _: IntrinsicCall => true
+    case Negate(value) => hasCall(value)
     case Binary(_, l, r) => hasCall(l) || hasCall(r)
     case _ => false
   }
 
-  private def expression(expr: Expr, invoke: (Call, Vector[v.Exp]) => v.Exp)(checked: v.Exp => v.Exp): v.Exp = expr match {
-    case Ref(binding) => executable(binding).localVar
-    case Integer(n) => v.IntLit(BigInt(n))()
-    case BooleanLit(true) => v.TrueLit()()
-    case BooleanLit(false) => v.FalseLit()()
-    case call: Call => invoke(call, call.args.map(arg => expression(arg, invoke)(checked)))
-    case Binary(op, left, right) =>
-      val a = expression(left, invoke)(checked)
-      val b = expression(right, invoke)(checked)
-      op match {
-        case Add => checked(v.Add(a, b)())
-        case Sub => checked(v.Sub(a, b)())
-        case Lt => v.LtCmp(a, b)()
-        case Le => v.LeCmp(a, b)()
-        case Gt => v.GtCmp(a, b)()
-        case Ge => v.GeCmp(a, b)()
-        case Eq => v.EqCmp(a, b)()
-        case Ne => v.NeCmp(a, b)()
-      }
+  private def expression(expr: Expr, invoke: (Call, Vector[v.Exp]) => v.Exp, primitive: IntrinsicCall => v.Exp)
+                        (checked: (v.Exp, v.Exp) => v.Exp): v.Exp = {
+    var nextDivision = 0
+    def bounded(value: v.Exp): v.Exp = checked(value, fits(value))
+    def lower(e: Expr): v.Exp = e match {
+      case Ref(binding) => executable(binding).localVar
+      case Integer(n) => v.IntLit(BigInt(n))()
+      case BooleanLit(true) => v.TrueLit()()
+      case BooleanLit(false) => v.FalseLit()()
+      case UnitLit => v.NullLit()()
+      case call: IntrinsicCall => primitive(call)
+      case call: Call => invoke(call, call.args.map(lower))
+      case Negate(value) => bounded(v.Minus(lower(value))())
+      case Binary(op, left, right) =>
+        val a = lower(left)
+        val b = lower(right)
+        op match {
+          case Add => bounded(v.Add(a, b)())
+          case Sub => bounded(v.Sub(a, b)())
+          case Mul => bounded(v.Mul(a, b)())
+          case Div | Mod =>
+            // Min / -1 overflows, but Min % -1 is defined and equals zero.
+            val nonzero = v.NeCmp(b, v.IntLit(0)())()
+            val safe = if (op == Mod) nonzero else v.And(nonzero, v.Or(
+              v.NeCmp(a, v.IntLit(BigInt(Long.MinValue))())(), v.NeCmp(b, v.IntLit(-1)())())())()
+            nextDivision += 1
+            checked(SilverSpec.signed(op.symbol, a, b, nextDivision), safe)
+          case Lt => v.LtCmp(a, b)()
+          case Le => v.LeCmp(a, b)()
+          case Gt => v.GtCmp(a, b)()
+          case Ge => v.GeCmp(a, b)()
+          case Eq => v.EqCmp(a, b)()
+          case Ne => v.NeCmp(a, b)()
+        }
+    }
+    lower(expr)
   }
 
   def lower(program: Program): v.Program = {
     val contracts = program.functions.iterator.map(f => f.name -> new Contract(f)).toMap
-    v.Program(Nil, Nil, program.pure.map(function), Nil, program.functions.map(method(_, contracts)), Nil)()
+    val fields = program.model.toVector.flatMap(_.fields.toVector.sortBy(_._1).map {
+      case (name, tpe) => SilverSpec.ghostField(name, tpe)
+    })
+    val imported = program.model.toVector.flatMap(_.intrinsics.zipWithIndex.map { case (m, i) => external(m, i) })
+    v.Program(Nil, fields, program.pure.map(function), Nil, imported ++ program.functions.map(method(_, contracts)), Nil)()
   }
 
   def render(program: Program): String = {
@@ -248,6 +299,7 @@ object Viper {
     // Silver auto-imports the order only for nonempty tuples. An unranked
     // recursive call must still generate a failed decrease, not a missing domain.
     val imports = if (program.pure.nonEmpty) "import <decreases/int.vpr>\n\n" else ""
-    imports + FastPrettyPrinter.pretty(silver) + "\n"
+    val assumptions = program.model.fold("")(m => s"// Client proof assuming contracts of ${m.pkg}.${m.tpe}\n")
+    assumptions + imports + FastPrettyPrinter.pretty(silver) + "\n"
   }
 }

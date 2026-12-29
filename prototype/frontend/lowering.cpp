@@ -1,3 +1,4 @@
+#include "model_binding.h"
 #include "spec.h"
 
 #include <algorithm>
@@ -19,15 +20,6 @@ using namespace Cangjie::AST;
 namespace {
 using Json = nlohmann::ordered_json;
 
-const char* typeOf(const Node& node)
-{
-    switch (node.TyKind()) {
-        case TypeKind::TYPE_INT64: return "Int64";
-        case TypeKind::TYPE_BOOLEAN: return "Bool";
-        default: reject(node, "expected Int64 or Bool");
-    }
-}
-
 const std::string& nameOf(const Decl& decl)
 {
     const auto& name = decl.identifier.Val();
@@ -38,12 +30,14 @@ const std::string& nameOf(const Decl& decl)
     return name;
 }
 
-const char* operation(const BinaryExpr& expr)
+const char* operation(const Node& expr, TokenKind op)
 {
-    // TODO: retain the resolved overflow policy when accepting wrapping arithmetic.
-    switch (expr.op) {
+    switch (op) {
         case TokenKind::ADD: return "+";
         case TokenKind::SUB: return "-";
+        case TokenKind::MUL: return "*";
+        case TokenKind::DIV: return "/";
+        case TokenKind::MOD: return "%";
         case TokenKind::LT: return "<";
         case TokenKind::LE: return "<=";
         case TokenKind::GT: return ">";
@@ -100,6 +94,8 @@ struct Lowering {
     const File& file;
     SpecChecker specs;
     ProofSites& proofs;
+    ModelBinding binding;
+    bool returnsUnit = false;
     Json expression(const Node& node);
     Json statement(const Node& node, bool tail);
     Json block(const Block& body, bool returnsValue);
@@ -116,13 +112,27 @@ struct Lowering {
     {
         Json list = Json::array();
         auto head = take(node);
-        proofs.add(node, head, {"Invariant"});
+        if (std::any_of(head.begin(), head.end(), [](const Macro& m) { return m.name == "Decreases"; })) {
+            proofs.add(node, head, {"Invariant"});
+        } else {
+            proofs.add(node, head, {"Invariant", "Decreases"});
+        }
         for (auto& macro : head) {
             list.push_back(encodeAnnotation(macro, specs.clause(macro)));
         }
         return list;
     }
 };
+
+Json unitValue()
+{
+    return {{"kind", "unit"}, {"type", "Unit"}};
+}
+
+Json unitResult()
+{
+    return {{"kind", "result"}, {"value", unitValue()}};
+}
 
 Json Lowering::expression(const Node& node)
 {
@@ -135,20 +145,30 @@ Json Lowering::expression(const Node& node)
                 reject(node, "nonlocal reference");
             }
             const auto& name = nameOf(*target);
-            return {{"kind", "ref"}, {"name", name}, {"type", typeOf(node)}, {"id", specs.reference(*target, name)}};
+            return {{"kind", "ref"}, {"name", name}, {"type", binding.valueType(node)},
+                {"id", specs.reference(*target, name)}};
         }
         case ASTKind::LIT_CONST_EXPR: {
             const auto& lit = static_cast<const LitConstExpr&>(node);
-            Json result = {{"kind", "literal"}, {"type", typeOf(node)}};
+            if (lit.kind == LitConstKind::UNIT) return unitValue();
+            Json result = {{"kind", "literal"}, {"type", scalarType(node)}};
             if (lit.kind == LitConstKind::BOOL) result["value"] = lit.constNumValue.asBoolean;
             else if (lit.kind == LitConstKind::INTEGER && !lit.constNumValue.asInt.IsOutOfRange()) {
                 result["value"] = lit.constNumValue.asInt.Int64();
             } else reject(node, "literal");
             return result;
         }
+        case ASTKind::UNARY_EXPR: {
+            const auto& expr = static_cast<const UnaryExpr&>(node);
+            if (expr.desugarExpr || expr.op != TokenKind::SUB) reject(node, "expected built-in negation");
+            return {{"kind", "negate"}, {"type", scalarType(node)}, {"value", expression(*expr.expr)}};
+        }
         case ASTKind::BINARY_EXPR: {
             const auto& expr = static_cast<const BinaryExpr&>(node);
-            Json result = {{"kind", "binary"}, {"op", operation(expr)}, {"type", typeOf(node)}};
+            if (expr.desugarExpr) reject(node, "overloaded binary operator");
+            scalarType(*expr.leftExpr);
+            scalarType(*expr.rightExpr);
+            Json result = {{"kind", "binary"}, {"op", operation(node, expr.op)}, {"type", scalarType(node)}};
             result["left"] = expression(*expr.leftExpr);
             result["right"] = expression(*expr.rightExpr);
             return result;
@@ -156,15 +176,25 @@ Json Lowering::expression(const Node& node)
         case ASTKind::CALL_EXPR: {
             const auto& call = static_cast<const CallExpr&>(node);
             auto target = call.resolvedFunction;
-            if (call.baseFunc->astKind != ASTKind::REF_EXPR || !target || target->curFile.get() != &file ||
-                !call.defaultArgs.empty()) {
-                reject(node, "expected a direct call to a function in this file");
+            if (!call.baseFunc || call.baseFunc->astKind != ASTKind::REF_EXPR || !target ||
+                !call.defaultArgs.empty() || call.desugarExpr) {
+                reject(node, "expected a direct call without default arguments");
             }
-            Json result = {{"kind", "call"}, {"name", nameOf(*target)}, {"type", typeOf(node)}, {"args", Json::array()}};
+            const bool external = target->curFile.get() != &file;
+            Json result;
+            if (external) {
+                if (macros.nodes.count(&node)) reject(node, "call evidence on an external intrinsic");
+                auto index = binding.intrinsic(call);
+                result = {{"kind", "intrinsic"}, {"target", index}, {"type", macros.model.intrinsics[index].result},
+                    {"args", Json::array()}};
+            } else {
+                result = {{"kind", "call"}, {"name", nameOf(*target)}, {"type", binding.valueType(node)}, {"args", Json::array()}};
+            }
             for (const auto& arg : call.args) {
                 if (arg->withInout || !arg->name.Val().empty()) reject(*arg, "expected a positional argument");
                 result["args"].push_back(expression(*arg->expr));
             }
+            if (external) return result;
             // Evaluate arguments first: a nested call may bind evidence for this call.
             auto evidence = take(node);
             if (evidence.empty()) proofs.add(node, evidence, {"CallProof"});
@@ -185,15 +215,20 @@ Json Lowering::statement(const Node& node, bool tail)
         case ASTKind::VAR_DECL: {
             const auto& local = static_cast<const VarDecl&>(node);
             if (local.isConst || !local.initializer) reject(node, "expected let or var with initializer");
-            Json result = {{"kind", local.isVar ? "var" : "let"}, {"name", nameOf(local)}, {"type", typeOf(local)}};
+            const auto* type = binding.valueType(local);
+            Json result = {{"kind", local.isVar ? "var" : "let"}, {"name", nameOf(local)}, {"type", type}};
             result["value"] = expression(*local.initializer);
-            result["id"] = specs.variable(local, nameOf(local), typeOf(local), false);
+            result["id"] = specs.variable(local, nameOf(local), type, false);
             return result;
         }
         case ASTKind::ASSIGN_EXPR: {
             const auto& assign = static_cast<const AssignExpr&>(node);
-            if (assign.isCompound || assign.leftValue->astKind != ASTKind::REF_EXPR) reject(node, "expected local assignment");
+            if (assign.desugarExpr || assign.leftValue->astKind != ASTKind::REF_EXPR) reject(node, "expected local assignment");
             Json result = {{"kind", "assign"}};
+            if (assign.isCompound) {
+                scalarType(*assign.leftValue);
+                result["op"] = operation(node, COMPOUND_ASSIGN_EXPR_MAP.at(assign.op));
+            }
             result["target"] = expression(*assign.leftValue);
             result["value"] = expression(*assign.rightExpr);
             return result;
@@ -203,8 +238,10 @@ Json Lowering::statement(const Node& node, bool tail)
             Json result = {{"kind", "if"}};
             result["condition"] = expression(*branch.condExpr);
             result["then"] = block(*branch.thenBody, tail);
-            if (!branch.elseBody) result["else"] = Json::array();
-            else if (branch.elseBody->astKind == ASTKind::BLOCK) {
+            if (!branch.elseBody) {
+                result["else"] = Json::array();
+                if (tail && returnsUnit) result["else"].push_back(unitResult());
+            } else if (branch.elseBody->astKind == ASTKind::BLOCK) {
                 result["else"] = block(static_cast<const Block&>(*branch.elseBody), tail);
             } else if (branch.elseBody->astKind == ASTKind::IF_EXPR) {
                 result["else"] = Json::array({statement(*branch.elseBody, tail)});
@@ -223,10 +260,10 @@ Json Lowering::statement(const Node& node, bool tail)
         }
         case ASTKind::RETURN_EXPR: {
             const auto& ret = static_cast<const ReturnExpr&>(node);
-            if (!tail || !ret.expr) reject(node, "expected a final return with a value");
-            if (ret.expr->astKind == ASTKind::IF_EXPR) return statement(*ret.expr, true);
+            if (!tail || (!ret.expr && !returnsUnit)) reject(node, "expected a final return");
+            if (ret.expr && ret.expr->astKind == ASTKind::IF_EXPR) return statement(*ret.expr, true);
             Json result = {{"kind", "return"}};
-            result["value"] = expression(*ret.expr);
+            result["value"] = ret.expr ? expression(*ret.expr) : unitValue();
             return result;
         }
         default:
@@ -239,13 +276,13 @@ Json Lowering::statement(const Node& node, bool tail)
 
 // Unlike an assertion, a witness is checked in the scope *after* evaluating
 // the result, regardless of which side of an implicit result it was written on.
-std::vector<Macro> extractWitnesses(const Block& body, bool returnsValue, std::vector<Macro>& steps)
+std::vector<Macro> extractWitnesses(const Node* last, bool returnsValue, std::vector<Macro>& steps)
 {
     std::vector<Macro> witnesses;
     auto kept = steps.begin();
     for (auto it = steps.begin(); it != steps.end(); ++it) {
         if (it->name == "Witness") {
-            if (!returnsValue || (it->before && it->before != &*body.body.back())) {
+            if (!returnsValue || (it->before && it->before != last)) {
                 specError(*it, 0, "expected a final return or implicit result");
             }
             witnesses.push_back(std::move(*it));
@@ -265,20 +302,37 @@ Json Lowering::block(const Block& body, bool returnsValue)
     auto append = [&](const Macro& step) {
         statements.push_back(encodeAnnotation(step, specs.clause(step)));
     };
+    // Sema's UnitifyIf can append () to a discarded branch. Normalize it
+    // before identifying the last source statement and its proof anchors.
+    size_t count = body.body.size();
+    if (count && (!returnsValue || returnsUnit)) {
+        const auto& last = *body.body.back();
+        if (last.astKind == ASTKind::LIT_CONST_EXPR && last.TestAttr(Attribute::COMPILER_ADD) &&
+            static_cast<const LitConstExpr&>(last).kind == LitConstKind::UNIT) --count;
+    }
     auto original = take(body);
-    auto witnesses = extractWitnesses(body, returnsValue, original);
+    auto witnesses = extractWitnesses(count ? &*body.body[count - 1] : nullptr, returnsValue, original);
     auto next = original.begin();
     auto emitProofs = [&](const Node* anchor) {
         while (next != original.end() && next->before == anchor) append(*next++);
     };
-    for (size_t i = 0; i < body.body.size(); ++i) {
-        const auto& node = *body.body[i];
-        const bool last = i + 1 == body.body.size();
-        // Sema's UnitifyIf appends () to both arms of a discarded if/else.
-        if (last && !returnsValue && node.astKind == ASTKind::LIT_CONST_EXPR &&
-            node.TestAttr(Attribute::COMPILER_ADD) && static_cast<const LitConstExpr&>(node).kind == LitConstKind::UNIT) {
-            continue;
+    auto finish = [&](const Node& node, size_t anchor) {
+        if (specs.hasOutputs() || proofs.canInfer) {
+            auto key = proofs.function + ":" + std::to_string(anchor) + ":w";
+            proofs.add(node, witnesses, {"Witness"}, key);
+            // checkExits removes this temporary key after checking both arms.
+            if (proofs.inspect && specs.hasOutputs()) statements.back()["witnessSite"] = key;
         }
+        for (const auto& witness : witnesses) statements.back()["witnesses"].push_back(specs.witness(witness));
+    };
+    if (returnsValue && returnsUnit && !count) {
+        // Empty arms need distinct witness sites, separate from the if join.
+        statements.push_back(unitResult());
+        finish(body, ++proofs.index);
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const auto& node = *body.body[i];
+        const bool last = i + 1 == count;
         emitProofs(&node);
         std::vector<Macro> steps;
         proofs.add(node, steps, {"Assert", "Proof"});
@@ -286,17 +340,13 @@ Json Lowering::block(const Block& body, bool returnsValue)
         // Anchor before descending into calls/branches. Keep existing step IDs
         // stable even when a helper gains an inferred existential contract.
         const auto anchor = proofs.index;
-        statements.push_back(statement(node, returnsValue && last));
-        if (returnsValue && last) {
-            if (specs.hasOutputs() || proofs.canInfer) {
-                auto key = proofs.function + ":" + std::to_string(anchor) + ":w";
-                proofs.add(node, witnesses, {"Witness"}, key);
-                // checkExits removes this temporary key after checking both arms.
-                // An authorized helper can acquire its outputs in the same patch.
-                if (proofs.inspect && specs.hasOutputs()) statements.back()["witnessSite"] = key;
-            }
-            for (const auto& witness : witnesses) statements.back()["witnesses"].push_back(specs.witness(witness));
-        }
+        const bool tail = returnsValue && last;
+        const bool fallthrough = tail && returnsUnit && (node.astKind == ASTKind::VAR_DECL ||
+            node.astKind == ASTKind::WHILE_EXPR || node.astKind == ASTKind::ASSIGN_EXPR ||
+            (node.astKind == ASTKind::CALL_EXPR && node.TyKind() != TypeKind::TYPE_UNIT));
+        statements.push_back(statement(node, tail && !fallthrough));
+        if (fallthrough) statements.push_back(unitResult());
+        if (tail) finish(node, anchor);
     }
     emitProofs(nullptr);
     if (next != original.end()) reject(body, "lost or reordered proof anchor");
@@ -311,17 +361,18 @@ Json Lowering::function(const Decl& decl)
     if (fn.generic || fn.isConst || !fn.funcBody) reject(fn, "expected a non-const, non-generic function");
     const auto& body = *fn.funcBody;
     if (body.generic || body.paramLists.size() != 1 || body.paramLists[0]->hasVariableLenArg ||
-        !body.retType || !body.body || body.body->body.empty()) {
-        reject(fn, "expected parameters, explicit return type and function body");
+        !body.body || (!body.retType && static_cast<const FuncTy&>(*fn.GetTy()).retTy->kind != TypeKind::TYPE_UNIT)) {
+        reject(fn, "expected parameters, a function body and an explicit non-Unit return type");
     }
     if (specs.hasPure(nameOf(fn))) reject(fn, "executable and @Pure declarations share a name");
+    const auto* resultType = body.retType ? binding.valueType(*body.retType) : "Unit";
     Json result = {{"name", nameOf(fn)}, {"visibility", functionVisibility(fn)},
-        {"params", Json::array()}, {"returnType", typeOf(*body.retType)}};
-    specs.beginContract(fn, typeOf(*body.retType));
+        {"params", Json::array()}, {"returnType", resultType}};
+    specs.beginContract(fn, resultType);
     for (const auto& param : body.paramLists[0]->params) {
         if (param->isNamedParam || param->assignment || param->hasLetOrVar) reject(*param, "non-positional parameter");
         const auto& name = nameOf(*param);
-        const auto type = typeOf(*param);
+        const auto* type = binding.valueType(*param);
         result["params"].push_back({{"name", name}, {"type", type}, {"id", specs.variable(*param, name, type, true)}});
     }
     auto contracts = take(fn);
@@ -340,7 +391,16 @@ void writeJson(std::ostream& out, const File& file, Macros& macros, std::istream
     if (file.decls.empty() && macros.pure.empty()) throw std::runtime_error("expected at least one function");
     Json program = {{"version", 8}, {"functions", Json::array()}};
     ProofSites proofs(request, inspect);
-    Lowering lowering{macros, file, {}, proofs};
+    Lowering lowering{macros, file, {}, proofs, ModelBinding(file, macros.model)};
+    if (!macros.model.name.empty()) program["model"] = lowering.specs.modelContracts(macros.model);
+    // Helpers are proof declarations, not Cangjie source edits. Register
+    // them before checking bodies so forward calls use the usual resolver.
+    for (const auto& decl : file.decls) {
+        if (decl->astKind != ASTKind::FUNC_DECL) reject(*decl, "expected a top-level function");
+        std::vector<Macro> helpers;
+        proofs.add(*decl, helpers, {"Pure"}, nameOf(*decl) + ":pure");
+        for (auto& helper : helpers) macros.pure.push_back({std::move(helper), {}, "private"});
+    }
     program["pure"] = lowering.specs.pureFunctions(macros.pure);
     auto& functions = program["functions"];
     std::unordered_set<std::string> names;
@@ -354,6 +414,7 @@ void writeJson(std::ostream& out, const File& file, Macros& macros, std::istream
         proofs.index = 1; // Slot 1 is reserved for inferred contracts.
         proofs.canInfer = inspect && proofs.sites.contains(proofs.function + ":1");
         lowering.specs.beginBody(fn);
+        lowering.returnsUnit = functions[i]["returnType"] == "Unit";
         functions[i]["body"] = lowering.block(*fn.funcBody->body, true);
         lowering.specs.checkExits(fn, functions[i]["body"], inspect ? &proofs.sites : nullptr);
     }

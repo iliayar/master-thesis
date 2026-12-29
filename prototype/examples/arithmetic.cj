@@ -30,3 +30,17 @@ func canAdvance(x: Int64): Bool {
         false
     }
 }
+
+func arithmeticUpdates(x: Int64): Int64 {
+    var r = x % 10
+    r *= 2
+    r += 2
+    r -= 1
+    r /= -3
+    r %= 3
+    return r
+}
+
+func minRemainder(x: Int64): Int64 {
+    x % -1
+}

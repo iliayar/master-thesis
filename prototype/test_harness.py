@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from harness import Toolchain, agent_proofs, apply_edits, migrate, ROOT
+from harness import Toolchain, agent_proofs, apply_edits, migrate, verify_edits, ROOT
 
 
 def site(program, kind, function):
@@ -114,6 +114,7 @@ public func entry(x: Int64): Int64 {
         self.assertEqual(agent_proofs(restored['verified']), proofs)
         self.assertEqual(restored['verified'], json.loads(translated.stdout))
 
+        self.assertEqual(tools.verify(proofs), '')
         tools.source.unlink()
         view = cli('--view', state)
         self.assertEqual(view.returncode, 0, view.stderr)
@@ -122,6 +123,11 @@ public func entry(x: Int64): Int64 {
         self.assertIn('@Ensures[result = x]\npublic func entry', view.stdout)
         self.assertEqual(view.stdout.count('@Assert(x = x)'), 2)
         self.assertIn('@Proof(assert x = x)', view.stdout)
+        viper = cli('--view-viper', state)
+        self.assertEqual(viper.returncode, 0, viper.stderr)
+        self.assertIn('method cj_h(', viper.stdout)
+        self.assertIn('method cj_entry(', viper.stdout)
+        self.assertEqual(viper.stdout, (tools.work / 'checked.vpr').read_text())
 
         tools.source.write_text(source.replace('{ x }', '{ 0 }').replace('>= 0', '> 0'))
         inspection = json.loads(cli('--inspect', tools.source).stdout)
@@ -131,6 +137,28 @@ public func entry(x: Int64): Int64 {
         self.assertEqual(failed.returncode, 1, failed.stderr)
         self.assertIn('Postcondition of cj_entry', failed.stderr)
         self.assertEqual(state.read_bytes(), saved)
+
+    def test_model_replay_uses_current_import_paths(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / 'client.cj'
+            source.write_bytes((ROOT / 'examples/reverse.cj').read_bytes())
+            state = source.with_suffix('.proof.json')
+
+            def cli(*args):
+                return subprocess.run([sys.executable, ROOT / 'harness.py', *args], capture_output=True, text=True)
+
+            result = cli(source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('assuming std.core.RawArray<Int64> contracts', result.stdout)
+            saved = state.read_bytes()
+            # A saved model can be displayed but cannot supply missing dependencies.
+            view = cli('--view-viper', state)
+            self.assertEqual(view.returncode, 0, view.stderr)
+            self.assertIn('Client proof assuming contracts of std.core.RawArray<Int64>', view.stdout)
+            missing = cli('--import-path', work, '--import-path', ROOT / 'models', source)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn('sources for std.core not found', missing.stderr)
+            self.assertEqual(state.read_bytes(), saved)
 
     def test_protected_sites_and_payloads(self):
         tools = self.tools((ROOT / 'examples/repair.cj').read_text())
@@ -154,6 +182,66 @@ public func entry(x: Int64): Int64 {
         self.assertEqual(apply_edits(program['sites'], proofs, [dict(edit, annotations=[])]), {})
         self.assertEqual(tools.verify(proofs), '')
         self.assertEqual(agent_proofs(json.loads(tools.checked.read_bytes())), proofs)
+
+    def test_verifier_edit_rejection_and_retry(self):
+        tools = self.tools((ROOT / 'examples/repair.cj').read_text())
+        program = tools.inspect()
+        key = site(program, 'Invariant', 'countToTen')
+        sites = program['sites']
+
+        def attempt(kind, payload, timeout=60):
+            edits = [dict(site=key, annotations=[dict(kind=kind, payload=payload)])]
+            return verify_edits(tools, sites, {}, edits, timeout)
+
+        for timeout in (0, -1, 181, True, 1.5, '60'):
+            with self.subTest(timeout=timeout):
+                proofs, feedback = attempt('Invariant', 'i <= 10', timeout)
+                self.assertEqual(proofs, {})
+                self.assertIn('timeout_seconds', feedback['diagnostics'])
+        self.assertIn('expected one of', attempt('Requires', 'false')[1]['diagnostics'])
+        proofs, rejected = attempt('Invariant', 'i <= missing')
+        self.assertEqual(proofs, {})
+        self.assertIn('unbound name', rejected['diagnostics'])
+        proofs, failed = attempt('Invariant', 'true')
+        self.assertEqual(failed['status'], 'failed')
+        self.assertIn('Postcondition of cj_countToTen', failed['diagnostics'])
+        self.assertEqual(proofs[key][0]['payload'], 'true')
+        proofs, passed = attempt('Invariant', 'i <= 10', 180)
+        self.assertEqual(passed['status'], 'verified')
+        self.assertEqual(agent_proofs(json.loads(tools.checked.read_bytes())), proofs)
+
+    def test_proof_helpers_and_quantifier_triggers(self):
+        tools = self.tools('''@Given[xs: Seq<Int>]
+@Ensures[result]
+public func entry(): Bool { true }
+''')
+        sites = tools.inspect()
+        helper = site(sites, 'Pure', 'entry')
+        step = site(sites, 'Assert', 'entry')
+        proofs = {
+            helper: [{'kind': 'Pure', 'payload': 'Ensures[result = x]\nfunc same(x: Int): Int { x }'}],
+            step: [{'kind': 'Assert', 'payload': 'forall i: Int :: {same(i)} {xs[i]} 0 <= i && i < xs.size ==> same(i) = i'}],
+        }
+        self.assertEqual(tools.verify(proofs), '')
+        saved = json.loads(tools.checked.read_bytes())
+        self.assertEqual(agent_proofs(saved), proofs)
+        for group, error in [
+            ('{i}', 'trigger term'),
+            ('{same(i + 1)}', 'invalid expression in forall trigger'),
+            ('{same(i)} {same(j)}', 'cover all bound variables'),
+        ]:
+            with self.subTest(group=group):
+                proofs[step][0]['payload'] = f'forall i: Int, j: Int :: {group} same(i) = i && same(j) = j'
+                with self.assertRaisesRegex(ValueError, error):
+                    tools.verify(proofs)
+        # A helper still has to establish its contract, even if never called.
+        proofs[helper][0]['payload'] = 'Ensures[false] func lie(): Bool { true }'
+        self.assertIn('Postcondition of pure_lie', tools.verify({helper: proofs[helper]}))
+        for payload in ('func axiom(): Bool', 'func entry(): Bool { true }',
+                        'Ensures[missing] func typo(): Bool { true }'):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):
+                    tools.verify({helper: [{'kind': 'Pure', 'payload': payload}]})
 
     def test_missing_evidence_and_helper(self):
         text = '''@Given[q: Int]

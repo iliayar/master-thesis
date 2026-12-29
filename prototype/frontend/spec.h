@@ -42,12 +42,15 @@ class SpecChecker {
     };
     std::unordered_map<std::string, PureSignature> pure;
     const PureSignature* definition = nullptr;
+    const Model* model = nullptr;
+    std::unordered_map<std::string, std::string> fields;
     std::unordered_map<const Node*, Contract> contracts;
     Contract* current = nullptr;
     std::vector<Symbol> scope;
     int nextId = 1;
     const Macro* macro = nullptr;
     bool inOld = false;
+    bool purePostcondition = false;
 
     [[noreturn]] void fail(const SpecNode& node, const std::string& message) const;
     const Symbol* lookup(const std::string& name) const;
@@ -57,11 +60,13 @@ class SpecChecker {
     std::string infer(SpecNode& node, const std::string& expected);
     std::string check(SpecNode& node, const std::string& expected = {});
     void proof(SpecNode& node);
+    void resource(SpecNode& node);
     void checkClause(SpecNode& node);
 
 public:
     // Register contracts for all functions before visiting any body. The
     // compiler-selected declaration, not a string lookup, identifies a callee.
+    nlohmann::ordered_json modelContracts(const Model& external);
     nlohmann::ordered_json pureFunctions(const std::vector<PureSource>& declarations);
     bool hasPure(const std::string& name) const { return pure.count(name); }
     void beginContract(const Node& fn, const std::string& result);

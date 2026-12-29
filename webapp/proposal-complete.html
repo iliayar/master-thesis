@@ -391,7 +391,7 @@ func clientB(x: X) {
             <tr><td>Boolean, specification <code>Int</code> or any integer in <code>@Pure</code></td><td>\(\texttt{true}\)</td></tr>
             <tr><td>Struct or tuple with fields \(f_i:T_i\)</td><td>\(\displaystyle\bigwedge_i\mathsf{valid}_{T_i}(v.f_i)\)</td></tr>
             <tr><td>Enum</td><td>For each constructor, its tag implies validity of each of its payload fields. A payload-free case needs no check.</td></tr>
-            <tr><td>Ghost sequence of \(U\)</td><td>\(\forall i:\texttt{Int}.\;0\le i\lt |v|\Rightarrow\mathsf{valid}_U(v[i])\)</td></tr>
+            <tr><td>Ghost sequence of \(U\)</td><td>\(\forall i:\texttt{Int}.\;0\le i\lt v.\texttt{size}\Rightarrow\mathsf{valid}_U(v[i])\). For <code>v: Seq&lt;U&gt;</code>, <code>v.size</code> is the number of elements as a mathematical <code>Int</code>.</td></tr>
           </tbody>
         </table>
         <p>Recurse on components of the value, never through references. Validity grants no permissions. For abstract \(T\), keep \(\mathsf{valid}_T\) abstract and substitute the actual type’s condition at instantiation. In <code>@Pure</code>, use \(\texttt{true}\) for integer components, including those introduced by substitution. This does not change the declared type or validity of a field read from the executable heap.</p>
@@ -715,6 +715,11 @@ method client(x: Ref)
           </tbody>
         </table>
         <p id="proof-quantifiers"><span class="discussion-label">Discussed</span> <strong><a href="https://viper.ethz.ch/tutorial/quantifiers.html">Quantifiers.</a></strong> First lower <a href="#ghost-outputs">leading existential method postconditions</a> to ghost outputs. Remaining quantifiers follow Viper’s rules, including triggers. A <code>forall</code> may carry <a href="https://viper.ethz.ch/tutorial/quantified-permissions-injectivity.html">quantified permissions</a>. Distinct indices requiring positive shares must select distinct receivers for a given field, or distinct argument tuples for a given predicate. Reuse this proof through an injective encoding of the same keys; otherwise re-establish it for the translated keys. An <code>exists</code> must have a pure Boolean body and cannot claim resources.</p>
+        <p id="quantifier-triggers"><strong>Triggers on <code>forall</code>.</strong> Write optional <a href="https://viper.ethz.ch/tutorial/quantifiers.html">Viper trigger groups</a> after <code>::</code>. For example, a bubble sort loop can record that each element of the finished suffix is at least as large as every earlier element:</p>
+        <pre><code>@Invariant(forall p: Int, q: Int :: {a.contents[p], a.contents[q]}
+    0 &lt;= p &amp;&amp; p &lt; q &amp;&amp; limit &lt;= q &amp;&amp; q &lt; n ==&gt; a.contents[p] &lt;= a.contents[q])</code></pre>
+        <p>The two reads in one group must match together. Separate groups are alternatives. Each group must cover every variable bound by this quantifier. Each term must mention a bound variable and have structure, such as a sequence lookup or a pure call. A variable alone, arithmetic, Boolean operators and <code>acc</code> are not patterns. Resolve terms in the quantifier’s scope and check Viper’s trigger restrictions after lowering. If no group is supplied, let Viper infer triggers.</p>
+        <p>Triggers guide instantiation, not the meaning of the assertion. They introduce no reads at runtime, grant no permissions and do not replace the bounds checks on the body. The agent can tune triggers in its own annotations, not rewrite user contracts. A poor trigger can miss an instance or cause a matching loop; a timeout is not a proof.</p>
         <p>Use the <a href="#type-validity">validity guard</a> below only when it selects exactly the values of the source type. Non-nullness alone does not distinguish classes erased to <code>Ref</code>. Without an exact domain, leave the quantifier unverified. This also applies to nested types and generic instantiations.</p>
         <table class="translation-table">
           <caption>Assertions and annotation language</caption>
@@ -724,7 +729,7 @@ method client(x: Ref)
             <tr><td>\(\texttt{old}(e)\)</td><td>\(\texttt{old}(\llbracket e\rrbracket)\) with mutable locals replaced by their entry snapshots and <a href="#mut-receiver"><code>mut</code> receivers</a> by their entry values throughout \(e\).</td></tr>
             <tr><td>Logical \(e_1=e_2\)</td><td>\(\llbracket e_1\rrbracket\mathbin{\texttt{==}}\llbracket e_2\rrbracket\)</td></tr>
             <tr><td>Overloaded <code>==</code>, <code>!=</code></td><td>Call the selected operator’s checked pure specification. Prove its precondition; reject if no specification exists.</td></tr>
-            <tr><td>\(\forall x:T.\,P\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\Rightarrow\llbracket P\rrbracket\)</td></tr>
+            <tr><td>\(\forall x:T.\,P\) with optional <a href="#quantifier-triggers">trigger groups</a> \(G\)</td><td>\(\texttt{forall }x:\llbracket T\rrbracket\texttt{ :: }\llbracket G\rrbracket\) \(\mathsf{valid}_T(x)\Rightarrow\llbracket P\rrbracket\). Translate each term in place, preserving group boundaries.</td></tr>
             <tr><td>\(\exists x:T.\,e\) with pure \(e\)</td><td>\(\texttt{exists }x:\llbracket T\rrbracket\texttt{ :: }\) \(\mathsf{valid}_T(x)\land\llbracket e\rrbracket\)</td></tr>
             <tr><td>\(p(\bar a)\) for a predicate \(p\)</td><td>\(p(\bar a)\), without unfolding.</td></tr>
             <tr><td>\(\texttt{unfolding }p(\bar a)\texttt{ in }e\) with pure \(e\)</td><td>\(\texttt{unfolding }p(\bar a)\texttt{ in }\llbracket e\rrbracket\). The predicate stays folded outside \(e\).</td></tr>

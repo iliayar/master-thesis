@@ -1,0 +1,4404 @@
+{
+  "original": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "bubbleSort",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "a",
+            "type": "RawArray<Int64>",
+            "id": 10
+          }
+        ],
+        "returnType": "Unit",
+        "annotations": [
+          {
+            "name": "Given",
+            "tree": {
+              "kind": "given",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "key",
+                  "type": "Int",
+                  "id": 11
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "acc",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "field",
+                      "value": "contents",
+                      "type": "Seq<Int>",
+                      "id": 10
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "9223372036854775807",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "acc",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "field",
+                      "value": "contents",
+                      "type": "Seq<Int>",
+                      "id": 10
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "old",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 10
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "forall",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "p",
+                  "type": "Int",
+                  "id": 12
+                },
+                {
+                  "kind": "binder",
+                  "value": "q",
+                  "type": "Int",
+                  "id": 13
+                },
+                {
+                  "kind": "binary",
+                  "value": "==>",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "<=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "p",
+                                  "type": "Int",
+                                  "id": 12
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "p",
+                                  "type": "Int",
+                                  "id": 12
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "q",
+                                  "type": "Int",
+                                  "id": 13
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "q",
+                              "type": "Int",
+                              "id": 13
+                            },
+                            {
+                              "kind": "unary",
+                              "value": "| |",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 10
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 10
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "p",
+                              "type": "Int",
+                              "id": 12
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 10
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "q",
+                              "type": "Int",
+                              "id": 13
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "call",
+                  "value": "occurrences",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "field",
+                      "value": "contents",
+                      "type": "Seq<Int>",
+                      "id": 10
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "key",
+                      "type": "Int",
+                      "id": 11
+                    }
+                  ]
+                },
+                {
+                  "kind": "call",
+                  "value": "occurrences",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "old",
+                      "type": "Seq<Int>",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "old",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 10
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "key",
+                      "type": "Int",
+                      "id": 11
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "let",
+            "name": "n",
+            "type": "Int64",
+            "value": {
+              "kind": "intrinsic",
+              "target": 0,
+              "type": "Int64",
+              "args": [
+                {
+                  "kind": "ref",
+                  "name": "a",
+                  "type": "RawArray<Int64>",
+                  "id": 10
+                }
+              ]
+            },
+            "id": 14
+          },
+          {
+            "kind": "var",
+            "name": "limit",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "n",
+              "type": "Int64",
+              "id": 14
+            },
+            "id": 15
+          },
+          {
+            "kind": "while",
+            "annotations": [],
+            "condition": {
+              "kind": "binary",
+              "op": ">",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "limit",
+                "type": "Int64",
+                "id": 15
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 1
+              }
+            },
+            "body": [
+              {
+                "kind": "var",
+                "name": "j",
+                "type": "Int64",
+                "value": {
+                  "kind": "literal",
+                  "type": "Int64",
+                  "value": 0
+                },
+                "id": 16
+              },
+              {
+                "kind": "while",
+                "annotations": [],
+                "condition": {
+                  "kind": "binary",
+                  "op": "<",
+                  "type": "Bool",
+                  "left": {
+                    "kind": "ref",
+                    "name": "j",
+                    "type": "Int64",
+                    "id": 16
+                  },
+                  "right": {
+                    "kind": "binary",
+                    "op": "-",
+                    "type": "Int64",
+                    "left": {
+                      "kind": "ref",
+                      "name": "limit",
+                      "type": "Int64",
+                      "id": 15
+                    },
+                    "right": {
+                      "kind": "literal",
+                      "type": "Int64",
+                      "value": 1
+                    }
+                  }
+                },
+                "body": [
+                  {
+                    "kind": "let",
+                    "name": "left",
+                    "type": "Int64",
+                    "value": {
+                      "kind": "intrinsic",
+                      "target": 1,
+                      "type": "Int64",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "a",
+                          "type": "RawArray<Int64>",
+                          "id": 10
+                        },
+                        {
+                          "kind": "ref",
+                          "name": "j",
+                          "type": "Int64",
+                          "id": 16
+                        }
+                      ]
+                    },
+                    "id": 17
+                  },
+                  {
+                    "kind": "let",
+                    "name": "right",
+                    "type": "Int64",
+                    "value": {
+                      "kind": "intrinsic",
+                      "target": 1,
+                      "type": "Int64",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "a",
+                          "type": "RawArray<Int64>",
+                          "id": 10
+                        },
+                        {
+                          "kind": "binary",
+                          "op": "+",
+                          "type": "Int64",
+                          "left": {
+                            "kind": "ref",
+                            "name": "j",
+                            "type": "Int64",
+                            "id": 16
+                          },
+                          "right": {
+                            "kind": "literal",
+                            "type": "Int64",
+                            "value": 1
+                          }
+                        }
+                      ]
+                    },
+                    "id": 18
+                  },
+                  {
+                    "kind": "if",
+                    "condition": {
+                      "kind": "binary",
+                      "op": ">",
+                      "type": "Bool",
+                      "left": {
+                        "kind": "ref",
+                        "name": "left",
+                        "type": "Int64",
+                        "id": 17
+                      },
+                      "right": {
+                        "kind": "ref",
+                        "name": "right",
+                        "type": "Int64",
+                        "id": 18
+                      }
+                    },
+                    "then": [
+                      {
+                        "kind": "evaluate",
+                        "value": {
+                          "kind": "intrinsic",
+                          "target": 2,
+                          "type": "Unit",
+                          "args": [
+                            {
+                              "kind": "ref",
+                              "name": "a",
+                              "type": "RawArray<Int64>",
+                              "id": 10
+                            },
+                            {
+                              "kind": "ref",
+                              "name": "j",
+                              "type": "Int64",
+                              "id": 16
+                            },
+                            {
+                              "kind": "ref",
+                              "name": "right",
+                              "type": "Int64",
+                              "id": 18
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "kind": "evaluate",
+                        "value": {
+                          "kind": "intrinsic",
+                          "target": 2,
+                          "type": "Unit",
+                          "args": [
+                            {
+                              "kind": "ref",
+                              "name": "a",
+                              "type": "RawArray<Int64>",
+                              "id": 10
+                            },
+                            {
+                              "kind": "binary",
+                              "op": "+",
+                              "type": "Int64",
+                              "left": {
+                                "kind": "ref",
+                                "name": "j",
+                                "type": "Int64",
+                                "id": 16
+                              },
+                              "right": {
+                                "kind": "literal",
+                                "type": "Int64",
+                                "value": 1
+                              }
+                            },
+                            {
+                              "kind": "ref",
+                              "name": "left",
+                              "type": "Int64",
+                              "id": 17
+                            }
+                          ]
+                        }
+                      }
+                    ],
+                    "else": []
+                  },
+                  {
+                    "kind": "assign",
+                    "target": {
+                      "kind": "ref",
+                      "name": "j",
+                      "type": "Int64",
+                      "id": 16
+                    },
+                    "value": {
+                      "kind": "binary",
+                      "op": "+",
+                      "type": "Int64",
+                      "left": {
+                        "kind": "ref",
+                        "name": "j",
+                        "type": "Int64",
+                        "id": 16
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "type": "Int64",
+                        "value": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "assign",
+                "target": {
+                  "kind": "ref",
+                  "name": "limit",
+                  "type": "Int64",
+                  "id": 15
+                },
+                "value": {
+                  "kind": "binary",
+                  "op": "-",
+                  "type": "Int64",
+                  "left": {
+                    "kind": "ref",
+                    "name": "limit",
+                    "type": "Int64",
+                    "id": 15
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "result",
+            "value": {
+              "kind": "unit",
+              "type": "Unit"
+            }
+          }
+        ]
+      }
+    ],
+    "model": {
+      "package": "std.core",
+      "name": "RawArray",
+      "type": "RawArray<Int64>",
+      "fields": [
+        {
+          "name": "contents",
+          "type": "Seq<Int64>"
+        }
+      ],
+      "intrinsics": [
+        {
+          "name": "arraySize",
+          "params": [
+            {
+              "id": 1,
+              "name": "rawArr",
+              "type": "RawArray<Int64>"
+            }
+          ],
+          "returnType": "Int64",
+          "annotations": [
+            {
+              "name": "Requires",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "acc",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "<=",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "unary",
+                        "value": "| |",
+                        "type": "Int",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 1
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "number",
+                        "value": "9223372036854775807",
+                        "type": "Int"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "acc",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "=",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      },
+                      {
+                        "kind": "old",
+                        "type": "Seq<Int>",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 1
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "=",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "result",
+                    "type": "Int"
+                  },
+                  {
+                    "kind": "unary",
+                    "value": "| |",
+                    "type": "Int",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "arrayGetUnchecked",
+          "params": [
+            {
+              "id": 2,
+              "name": "rawArr",
+              "type": "RawArray<Int64>"
+            },
+            {
+              "id": 3,
+              "name": "index",
+              "type": "Int64"
+            }
+          ],
+          "returnType": "Int64",
+          "annotations": [
+            {
+              "name": "Requires",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "binary",
+                    "value": "&&",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "acc",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 2
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "binary",
+                        "value": "<=",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "number",
+                            "value": "0",
+                            "type": "Int"
+                          },
+                          {
+                            "kind": "ref",
+                            "value": "index",
+                            "type": "Int",
+                            "id": 3
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "<",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 3
+                      },
+                      {
+                        "kind": "unary",
+                        "value": "| |",
+                        "type": "Int",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 2
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "acc",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 2
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "=",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 2
+                      },
+                      {
+                        "kind": "old",
+                        "type": "Seq<Int>",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 2
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "=",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "result",
+                    "type": "Int"
+                  },
+                  {
+                    "kind": "index",
+                    "type": "Int",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 2
+                      },
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 3
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "arraySetUnchecked",
+          "params": [
+            {
+              "id": 4,
+              "name": "rawArr",
+              "type": "RawArray<Int64>"
+            },
+            {
+              "id": 5,
+              "name": "index",
+              "type": "Int64"
+            },
+            {
+              "id": 6,
+              "name": "element",
+              "type": "Int64"
+            }
+          ],
+          "returnType": "Unit",
+          "annotations": [
+            {
+              "name": "Requires",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "binary",
+                    "value": "&&",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "acc",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 4
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "binary",
+                        "value": "<=",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "number",
+                            "value": "0",
+                            "type": "Int"
+                          },
+                          {
+                            "kind": "ref",
+                            "value": "index",
+                            "type": "Int",
+                            "id": 5
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "<",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 5
+                      },
+                      {
+                        "kind": "unary",
+                        "value": "| |",
+                        "type": "Int",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 4
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "acc",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "field",
+                    "value": "contents",
+                    "type": "Seq<Int>",
+                    "id": 4
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "=",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "field",
+                    "value": "contents",
+                    "type": "Seq<Int>",
+                    "id": 4
+                  },
+                  {
+                    "kind": "update",
+                    "type": "Seq<Int>",
+                    "children": [
+                      {
+                        "kind": "old",
+                        "type": "Seq<Int>",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 4
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 5
+                      },
+                      {
+                        "kind": "ref",
+                        "value": "element",
+                        "type": "Int",
+                        "id": 6
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pure": [
+      {
+        "name": "occurrences",
+        "visibility": "internal",
+        "params": [
+          {
+            "kind": "binder",
+            "value": "xs",
+            "type": "Seq<Int>",
+            "id": 7
+          },
+          {
+            "kind": "binder",
+            "value": "n",
+            "type": "Int",
+            "id": 8
+          },
+          {
+            "kind": "binder",
+            "value": "key",
+            "type": "Int",
+            "id": 9
+          }
+        ],
+        "returnType": "Int",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "n",
+                      "type": "Int",
+                      "id": 8
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "n",
+                      "type": "Int",
+                      "id": 8
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "xs",
+                          "type": "Seq<Int>",
+                          "id": 7
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "n",
+                  "type": "Int",
+                  "id": 8
+                }
+              ]
+            }
+          }
+        ],
+        "body": {
+          "kind": "ifExpr",
+          "type": "Int",
+          "children": [
+            {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "n",
+                  "type": "Int",
+                  "id": 8
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            },
+            {
+              "kind": "number",
+              "value": "0",
+              "type": "Int"
+            },
+            {
+              "kind": "binary",
+              "value": "+",
+              "type": "Int",
+              "children": [
+                {
+                  "kind": "call",
+                  "value": "occurrences",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "xs",
+                      "type": "Seq<Int>",
+                      "id": 7
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "-",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "n",
+                          "type": "Int",
+                          "id": 8
+                        },
+                        {
+                          "kind": "number",
+                          "value": "1",
+                          "type": "Int"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "key",
+                      "type": "Int",
+                      "id": 9
+                    }
+                  ]
+                },
+                {
+                  "kind": "ifExpr",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "xs",
+                              "type": "Seq<Int>",
+                              "id": 7
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "-",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 8
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "1",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "key",
+                          "type": "Int",
+                          "id": 9
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "verified": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "bubbleSort",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "a",
+            "type": "RawArray<Int64>",
+            "id": 15
+          }
+        ],
+        "returnType": "Unit",
+        "annotations": [
+          {
+            "name": "Given",
+            "tree": {
+              "kind": "given",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "key",
+                  "type": "Int",
+                  "id": 16
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "acc",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "field",
+                      "value": "contents",
+                      "type": "Seq<Int>",
+                      "id": 15
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 15
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "9223372036854775807",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "acc",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "field",
+                      "value": "contents",
+                      "type": "Seq<Int>",
+                      "id": 15
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 15
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "old",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "forall",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "p",
+                  "type": "Int",
+                  "id": 17
+                },
+                {
+                  "kind": "binder",
+                  "value": "q",
+                  "type": "Int",
+                  "id": 18
+                },
+                {
+                  "kind": "binary",
+                  "value": "==>",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "<=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "p",
+                                  "type": "Int",
+                                  "id": 17
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "p",
+                                  "type": "Int",
+                                  "id": 17
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "q",
+                                  "type": "Int",
+                                  "id": 18
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "q",
+                              "type": "Int",
+                              "id": 18
+                            },
+                            {
+                              "kind": "unary",
+                              "value": "| |",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "p",
+                              "type": "Int",
+                              "id": 17
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "q",
+                              "type": "Int",
+                              "id": 18
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "call",
+                  "value": "occurrences",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "field",
+                      "value": "contents",
+                      "type": "Seq<Int>",
+                      "id": 15
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 15
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "key",
+                      "type": "Int",
+                      "id": 16
+                    }
+                  ]
+                },
+                {
+                  "kind": "call",
+                  "value": "occurrences",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "old",
+                      "type": "Seq<Int>",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 15
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "old",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "key",
+                      "type": "Int",
+                      "id": 16
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "let",
+            "name": "n",
+            "type": "Int64",
+            "value": {
+              "kind": "intrinsic",
+              "target": 0,
+              "type": "Int64",
+              "args": [
+                {
+                  "kind": "ref",
+                  "name": "a",
+                  "type": "RawArray<Int64>",
+                  "id": 15
+                }
+              ]
+            },
+            "id": 19
+          },
+          {
+            "kind": "var",
+            "name": "limit",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "n",
+              "type": "Int64",
+              "id": 19
+            },
+            "id": 20
+          },
+          {
+            "kind": "while",
+            "annotations": [
+              {
+                "name": "Invariant",
+                "agentSite": "bubbleSort:5",
+                "tree": {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "acc",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "unary",
+                              "value": "| |",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 19
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "n",
+                          "type": "Int",
+                          "id": 19
+                        },
+                        {
+                          "kind": "unary",
+                          "value": "| |",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "old",
+                              "type": "Seq<Int>",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Invariant",
+                "agentSite": "bubbleSort:5",
+                "tree": {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "number",
+                          "value": "0",
+                          "type": "Int"
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "limit",
+                          "type": "Int",
+                          "id": 20
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "limit",
+                          "type": "Int",
+                          "id": 20
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "n",
+                          "type": "Int",
+                          "id": 19
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Invariant",
+                "agentSite": "bubbleSort:5",
+                "tree": {
+                  "kind": "forall",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binder",
+                      "value": "p",
+                      "type": "Int",
+                      "id": 21
+                    },
+                    {
+                      "kind": "binder",
+                      "value": "q",
+                      "type": "Int",
+                      "id": 22
+                    },
+                    {
+                      "kind": "trigger",
+                      "children": [
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "p",
+                              "type": "Int",
+                              "id": 21
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "q",
+                              "type": "Int",
+                              "id": 22
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "==>",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "&&",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "&&",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "binary",
+                                      "value": "<=",
+                                      "type": "Bool",
+                                      "children": [
+                                        {
+                                          "kind": "number",
+                                          "value": "0",
+                                          "type": "Int"
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "p",
+                                          "type": "Int",
+                                          "id": 21
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "binary",
+                                      "value": "<",
+                                      "type": "Bool",
+                                      "children": [
+                                        {
+                                          "kind": "ref",
+                                          "value": "p",
+                                          "type": "Int",
+                                          "id": 21
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "q",
+                                          "type": "Int",
+                                          "id": 22
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "<=",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "limit",
+                                      "type": "Int",
+                                      "id": 20
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "q",
+                                      "type": "Int",
+                                      "id": 22
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "q",
+                                  "type": "Int",
+                                  "id": 22
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 19
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "index",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "p",
+                                  "type": "Int",
+                                  "id": 21
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "index",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "q",
+                                  "type": "Int",
+                                  "id": 22
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Invariant",
+                "agentSite": "bubbleSort:5",
+                "tree": {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "call",
+                      "value": "occurrences",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "field",
+                          "value": "contents",
+                          "type": "Seq<Int>",
+                          "id": 15
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "n",
+                          "type": "Int",
+                          "id": 19
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "key",
+                          "type": "Int",
+                          "id": 16
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "call",
+                      "value": "occurrences",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "old",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "n",
+                          "type": "Int",
+                          "id": 19
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "key",
+                          "type": "Int",
+                          "id": 16
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Decreases",
+                "agentSite": "bubbleSort:5",
+                "tree": {
+                  "kind": "decreases",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "limit",
+                      "type": "Int",
+                      "id": 20
+                    }
+                  ]
+                }
+              }
+            ],
+            "condition": {
+              "kind": "binary",
+              "op": ">",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "limit",
+                "type": "Int64",
+                "id": 20
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 1
+              }
+            },
+            "body": [
+              {
+                "kind": "var",
+                "name": "j",
+                "type": "Int64",
+                "value": {
+                  "kind": "literal",
+                  "type": "Int64",
+                  "value": 0
+                },
+                "id": 23
+              },
+              {
+                "kind": "while",
+                "annotations": [
+                  {
+                    "name": "Invariant",
+                    "agentSite": "bubbleSort:8",
+                    "tree": {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "acc",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "unary",
+                                  "value": "| |",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "field",
+                                      "value": "contents",
+                                      "type": "Seq<Int>",
+                                      "id": 15
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 19
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 19
+                            },
+                            {
+                              "kind": "unary",
+                              "value": "| |",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "old",
+                                  "type": "Seq<Int>",
+                                  "children": [
+                                    {
+                                      "kind": "field",
+                                      "value": "contents",
+                                      "type": "Seq<Int>",
+                                      "id": 15
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "Invariant",
+                    "agentSite": "bubbleSort:8",
+                    "tree": {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "&&",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "<",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "number",
+                                      "value": "1",
+                                      "type": "Int"
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "limit",
+                                      "type": "Int",
+                                      "id": 20
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "<=",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "limit",
+                                      "type": "Int",
+                                      "id": 20
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 19
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "j",
+                                  "type": "Int",
+                                  "id": 23
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "j",
+                              "type": "Int",
+                              "id": 23
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "limit",
+                              "type": "Int",
+                              "id": 20
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "Invariant",
+                    "agentSite": "bubbleSort:8",
+                    "tree": {
+                      "kind": "forall",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binder",
+                          "value": "p",
+                          "type": "Int",
+                          "id": 24
+                        },
+                        {
+                          "kind": "binder",
+                          "value": "q",
+                          "type": "Int",
+                          "id": 25
+                        },
+                        {
+                          "kind": "trigger",
+                          "children": [
+                            {
+                              "kind": "index",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "p",
+                                  "type": "Int",
+                                  "id": 24
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "index",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "q",
+                                  "type": "Int",
+                                  "id": 25
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "==>",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "&&",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "&&",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "binary",
+                                      "value": "&&",
+                                      "type": "Bool",
+                                      "children": [
+                                        {
+                                          "kind": "binary",
+                                          "value": "<=",
+                                          "type": "Bool",
+                                          "children": [
+                                            {
+                                              "kind": "number",
+                                              "value": "0",
+                                              "type": "Int"
+                                            },
+                                            {
+                                              "kind": "ref",
+                                              "value": "p",
+                                              "type": "Int",
+                                              "id": 24
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "kind": "binary",
+                                          "value": "<",
+                                          "type": "Bool",
+                                          "children": [
+                                            {
+                                              "kind": "ref",
+                                              "value": "p",
+                                              "type": "Int",
+                                              "id": 24
+                                            },
+                                            {
+                                              "kind": "ref",
+                                              "value": "q",
+                                              "type": "Int",
+                                              "id": 25
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "binary",
+                                      "value": "<=",
+                                      "type": "Bool",
+                                      "children": [
+                                        {
+                                          "kind": "ref",
+                                          "value": "limit",
+                                          "type": "Int",
+                                          "id": 20
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "q",
+                                          "type": "Int",
+                                          "id": 25
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "<",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "q",
+                                      "type": "Int",
+                                      "id": 25
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "n",
+                                      "type": "Int",
+                                      "id": 19
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "index",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "field",
+                                      "value": "contents",
+                                      "type": "Seq<Int>",
+                                      "id": 15
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "p",
+                                      "type": "Int",
+                                      "id": 24
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "index",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "field",
+                                      "value": "contents",
+                                      "type": "Seq<Int>",
+                                      "id": 15
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "q",
+                                      "type": "Int",
+                                      "id": 25
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "Invariant",
+                    "agentSite": "bubbleSort:8",
+                    "tree": {
+                      "kind": "forall",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binder",
+                          "value": "p",
+                          "type": "Int",
+                          "id": 26
+                        },
+                        {
+                          "kind": "trigger",
+                          "children": [
+                            {
+                              "kind": "index",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "p",
+                                  "type": "Int",
+                                  "id": 26
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "==>",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "&&",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "<=",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "number",
+                                      "value": "0",
+                                      "type": "Int"
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "p",
+                                      "type": "Int",
+                                      "id": 26
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "<",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "p",
+                                      "type": "Int",
+                                      "id": 26
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "j",
+                                      "type": "Int",
+                                      "id": 23
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "index",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "field",
+                                      "value": "contents",
+                                      "type": "Seq<Int>",
+                                      "id": 15
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "p",
+                                      "type": "Int",
+                                      "id": 26
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "index",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "field",
+                                      "value": "contents",
+                                      "type": "Seq<Int>",
+                                      "id": 15
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "j",
+                                      "type": "Int",
+                                      "id": 23
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "Invariant",
+                    "agentSite": "bubbleSort:8",
+                    "tree": {
+                      "kind": "binary",
+                      "value": "=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "call",
+                          "value": "occurrences",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 19
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "key",
+                              "type": "Int",
+                              "id": 16
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "call",
+                          "value": "occurrences",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "old",
+                              "type": "Seq<Int>",
+                              "children": [
+                                {
+                                  "kind": "field",
+                                  "value": "contents",
+                                  "type": "Seq<Int>",
+                                  "id": 15
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 19
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "key",
+                              "type": "Int",
+                              "id": 16
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "Decreases",
+                    "agentSite": "bubbleSort:8",
+                    "tree": {
+                      "kind": "decreases",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "-",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "-",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "limit",
+                                  "type": "Int",
+                                  "id": 20
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "1",
+                                  "type": "Int"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "j",
+                              "type": "Int",
+                              "id": 23
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "condition": {
+                  "kind": "binary",
+                  "op": "<",
+                  "type": "Bool",
+                  "left": {
+                    "kind": "ref",
+                    "name": "j",
+                    "type": "Int64",
+                    "id": 23
+                  },
+                  "right": {
+                    "kind": "binary",
+                    "op": "-",
+                    "type": "Int64",
+                    "left": {
+                      "kind": "ref",
+                      "name": "limit",
+                      "type": "Int64",
+                      "id": 20
+                    },
+                    "right": {
+                      "kind": "literal",
+                      "type": "Int64",
+                      "value": 1
+                    }
+                  }
+                },
+                "body": [
+                  {
+                    "kind": "let",
+                    "name": "left",
+                    "type": "Int64",
+                    "value": {
+                      "kind": "intrinsic",
+                      "target": 1,
+                      "type": "Int64",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "a",
+                          "type": "RawArray<Int64>",
+                          "id": 15
+                        },
+                        {
+                          "kind": "ref",
+                          "name": "j",
+                          "type": "Int64",
+                          "id": 23
+                        }
+                      ]
+                    },
+                    "id": 27
+                  },
+                  {
+                    "kind": "let",
+                    "name": "right",
+                    "type": "Int64",
+                    "value": {
+                      "kind": "intrinsic",
+                      "target": 1,
+                      "type": "Int64",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "a",
+                          "type": "RawArray<Int64>",
+                          "id": 15
+                        },
+                        {
+                          "kind": "binary",
+                          "op": "+",
+                          "type": "Int64",
+                          "left": {
+                            "kind": "ref",
+                            "name": "j",
+                            "type": "Int64",
+                            "id": 23
+                          },
+                          "right": {
+                            "kind": "literal",
+                            "type": "Int64",
+                            "value": 1
+                          }
+                        }
+                      ]
+                    },
+                    "id": 28
+                  },
+                  {
+                    "kind": "if",
+                    "condition": {
+                      "kind": "binary",
+                      "op": ">",
+                      "type": "Bool",
+                      "left": {
+                        "kind": "ref",
+                        "name": "left",
+                        "type": "Int64",
+                        "id": 27
+                      },
+                      "right": {
+                        "kind": "ref",
+                        "name": "right",
+                        "type": "Int64",
+                        "id": 28
+                      }
+                    },
+                    "then": [
+                      {
+                        "kind": "assert",
+                        "agentSite": "bubbleSort:12",
+                        "tree": {
+                          "kind": "call",
+                          "value": "countUpdate",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "j",
+                              "type": "Int",
+                              "id": 23
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "right",
+                              "type": "Int",
+                              "id": 28
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 19
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "key",
+                              "type": "Int",
+                              "id": 16
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "kind": "evaluate",
+                        "value": {
+                          "kind": "intrinsic",
+                          "target": 2,
+                          "type": "Unit",
+                          "args": [
+                            {
+                              "kind": "ref",
+                              "name": "a",
+                              "type": "RawArray<Int64>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "ref",
+                              "name": "j",
+                              "type": "Int64",
+                              "id": 23
+                            },
+                            {
+                              "kind": "ref",
+                              "name": "right",
+                              "type": "Int64",
+                              "id": 28
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "kind": "assert",
+                        "agentSite": "bubbleSort:13",
+                        "tree": {
+                          "kind": "call",
+                          "value": "countUpdate",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "field",
+                              "value": "contents",
+                              "type": "Seq<Int>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "+",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "j",
+                                  "type": "Int",
+                                  "id": 23
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "1",
+                                  "type": "Int"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "left",
+                              "type": "Int",
+                              "id": 27
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "n",
+                              "type": "Int",
+                              "id": 19
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "key",
+                              "type": "Int",
+                              "id": 16
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "kind": "evaluate",
+                        "value": {
+                          "kind": "intrinsic",
+                          "target": 2,
+                          "type": "Unit",
+                          "args": [
+                            {
+                              "kind": "ref",
+                              "name": "a",
+                              "type": "RawArray<Int64>",
+                              "id": 15
+                            },
+                            {
+                              "kind": "binary",
+                              "op": "+",
+                              "type": "Int64",
+                              "left": {
+                                "kind": "ref",
+                                "name": "j",
+                                "type": "Int64",
+                                "id": 23
+                              },
+                              "right": {
+                                "kind": "literal",
+                                "type": "Int64",
+                                "value": 1
+                              }
+                            },
+                            {
+                              "kind": "ref",
+                              "name": "left",
+                              "type": "Int64",
+                              "id": 27
+                            }
+                          ]
+                        }
+                      }
+                    ],
+                    "else": []
+                  },
+                  {
+                    "kind": "assign",
+                    "target": {
+                      "kind": "ref",
+                      "name": "j",
+                      "type": "Int64",
+                      "id": 23
+                    },
+                    "value": {
+                      "kind": "binary",
+                      "op": "+",
+                      "type": "Int64",
+                      "left": {
+                        "kind": "ref",
+                        "name": "j",
+                        "type": "Int64",
+                        "id": 23
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "type": "Int64",
+                        "value": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "assign",
+                "target": {
+                  "kind": "ref",
+                  "name": "limit",
+                  "type": "Int64",
+                  "id": 20
+                },
+                "value": {
+                  "kind": "binary",
+                  "op": "-",
+                  "type": "Int64",
+                  "left": {
+                    "kind": "ref",
+                    "name": "limit",
+                    "type": "Int64",
+                    "id": 20
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "result",
+            "value": {
+              "kind": "unit",
+              "type": "Unit"
+            }
+          }
+        ]
+      }
+    ],
+    "model": {
+      "package": "std.core",
+      "name": "RawArray",
+      "type": "RawArray<Int64>",
+      "fields": [
+        {
+          "name": "contents",
+          "type": "Seq<Int64>"
+        }
+      ],
+      "intrinsics": [
+        {
+          "name": "arraySize",
+          "params": [
+            {
+              "id": 1,
+              "name": "rawArr",
+              "type": "RawArray<Int64>"
+            }
+          ],
+          "returnType": "Int64",
+          "annotations": [
+            {
+              "name": "Requires",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "acc",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "<=",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "unary",
+                        "value": "| |",
+                        "type": "Int",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 1
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "number",
+                        "value": "9223372036854775807",
+                        "type": "Int"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "acc",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "=",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      },
+                      {
+                        "kind": "old",
+                        "type": "Seq<Int>",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 1
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "=",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "result",
+                    "type": "Int"
+                  },
+                  {
+                    "kind": "unary",
+                    "value": "| |",
+                    "type": "Int",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "arrayGetUnchecked",
+          "params": [
+            {
+              "id": 2,
+              "name": "rawArr",
+              "type": "RawArray<Int64>"
+            },
+            {
+              "id": 3,
+              "name": "index",
+              "type": "Int64"
+            }
+          ],
+          "returnType": "Int64",
+          "annotations": [
+            {
+              "name": "Requires",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "binary",
+                    "value": "&&",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "acc",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 2
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "binary",
+                        "value": "<=",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "number",
+                            "value": "0",
+                            "type": "Int"
+                          },
+                          {
+                            "kind": "ref",
+                            "value": "index",
+                            "type": "Int",
+                            "id": 3
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "<",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 3
+                      },
+                      {
+                        "kind": "unary",
+                        "value": "| |",
+                        "type": "Int",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 2
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "acc",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 2
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "=",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 2
+                      },
+                      {
+                        "kind": "old",
+                        "type": "Seq<Int>",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 2
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "=",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "result",
+                    "type": "Int"
+                  },
+                  {
+                    "kind": "index",
+                    "type": "Int",
+                    "children": [
+                      {
+                        "kind": "field",
+                        "value": "contents",
+                        "type": "Seq<Int>",
+                        "id": 2
+                      },
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 3
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "arraySetUnchecked",
+          "params": [
+            {
+              "id": 4,
+              "name": "rawArr",
+              "type": "RawArray<Int64>"
+            },
+            {
+              "id": 5,
+              "name": "index",
+              "type": "Int64"
+            },
+            {
+              "id": 6,
+              "name": "element",
+              "type": "Int64"
+            }
+          ],
+          "returnType": "Unit",
+          "annotations": [
+            {
+              "name": "Requires",
+              "tree": {
+                "kind": "binary",
+                "value": "&&",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "binary",
+                    "value": "&&",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "acc",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 4
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "binary",
+                        "value": "<=",
+                        "type": "Bool",
+                        "children": [
+                          {
+                            "kind": "number",
+                            "value": "0",
+                            "type": "Int"
+                          },
+                          {
+                            "kind": "ref",
+                            "value": "index",
+                            "type": "Int",
+                            "id": 5
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "binary",
+                    "value": "<",
+                    "type": "Bool",
+                    "children": [
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 5
+                      },
+                      {
+                        "kind": "unary",
+                        "value": "| |",
+                        "type": "Int",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 4
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "acc",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "field",
+                    "value": "contents",
+                    "type": "Seq<Int>",
+                    "id": 4
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Ensures",
+              "tree": {
+                "kind": "binary",
+                "value": "=",
+                "type": "Bool",
+                "children": [
+                  {
+                    "kind": "field",
+                    "value": "contents",
+                    "type": "Seq<Int>",
+                    "id": 4
+                  },
+                  {
+                    "kind": "update",
+                    "type": "Seq<Int>",
+                    "children": [
+                      {
+                        "kind": "old",
+                        "type": "Seq<Int>",
+                        "children": [
+                          {
+                            "kind": "field",
+                            "value": "contents",
+                            "type": "Seq<Int>",
+                            "id": 4
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "ref",
+                        "value": "index",
+                        "type": "Int",
+                        "id": 5
+                      },
+                      {
+                        "kind": "ref",
+                        "value": "element",
+                        "type": "Int",
+                        "id": 6
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pure": [
+      {
+        "name": "occurrences",
+        "visibility": "internal",
+        "params": [
+          {
+            "kind": "binder",
+            "value": "xs",
+            "type": "Seq<Int>",
+            "id": 7
+          },
+          {
+            "kind": "binder",
+            "value": "n",
+            "type": "Int",
+            "id": 8
+          },
+          {
+            "kind": "binder",
+            "value": "key",
+            "type": "Int",
+            "id": 9
+          }
+        ],
+        "returnType": "Int",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "n",
+                      "type": "Int",
+                      "id": 8
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "n",
+                      "type": "Int",
+                      "id": 8
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "xs",
+                          "type": "Seq<Int>",
+                          "id": 7
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "n",
+                  "type": "Int",
+                  "id": 8
+                }
+              ]
+            }
+          }
+        ],
+        "body": {
+          "kind": "ifExpr",
+          "type": "Int",
+          "children": [
+            {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "n",
+                  "type": "Int",
+                  "id": 8
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            },
+            {
+              "kind": "number",
+              "value": "0",
+              "type": "Int"
+            },
+            {
+              "kind": "binary",
+              "value": "+",
+              "type": "Int",
+              "children": [
+                {
+                  "kind": "call",
+                  "value": "occurrences",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "xs",
+                      "type": "Seq<Int>",
+                      "id": 7
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "-",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "n",
+                          "type": "Int",
+                          "id": 8
+                        },
+                        {
+                          "kind": "number",
+                          "value": "1",
+                          "type": "Int"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "key",
+                      "type": "Int",
+                      "id": 9
+                    }
+                  ]
+                },
+                {
+                  "kind": "ifExpr",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "xs",
+                              "type": "Seq<Int>",
+                              "id": 7
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "-",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "n",
+                                  "type": "Int",
+                                  "id": 8
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "1",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "key",
+                          "type": "Int",
+                          "id": 9
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "countUpdate",
+        "visibility": "private",
+        "params": [
+          {
+            "kind": "binder",
+            "value": "xs",
+            "type": "Seq<Int>",
+            "id": 10
+          },
+          {
+            "kind": "binder",
+            "value": "i",
+            "type": "Int",
+            "id": 11
+          },
+          {
+            "kind": "binder",
+            "value": "v",
+            "type": "Int",
+            "id": 12
+          },
+          {
+            "kind": "binder",
+            "value": "m",
+            "type": "Int",
+            "id": 13
+          },
+          {
+            "kind": "binder",
+            "value": "k",
+            "type": "Int",
+            "id": 14
+          }
+        ],
+        "returnType": "Bool",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "number",
+                              "value": "0",
+                              "type": "Int"
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "i",
+                              "type": "Int",
+                              "id": 11
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "i",
+                              "type": "Int",
+                              "id": 11
+                            },
+                            {
+                              "kind": "unary",
+                              "value": "| |",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "xs",
+                                  "type": "Seq<Int>",
+                                  "id": 10
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "number",
+                          "value": "0",
+                          "type": "Int"
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "m",
+                          "type": "Int",
+                          "id": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "m",
+                      "type": "Int",
+                      "id": 13
+                    },
+                    {
+                      "kind": "unary",
+                      "value": "| |",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "xs",
+                          "type": "Seq<Int>",
+                          "id": 10
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "result",
+                  "type": "Bool"
+                },
+                {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "call",
+                      "value": "occurrences",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "update",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "xs",
+                              "type": "Seq<Int>",
+                              "id": 10
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "i",
+                              "type": "Int",
+                              "id": 11
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "v",
+                              "type": "Int",
+                              "id": 12
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "m",
+                          "type": "Int",
+                          "id": 13
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "k",
+                          "type": "Int",
+                          "id": 14
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "-",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "+",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "call",
+                              "value": "occurrences",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "xs",
+                                  "type": "Seq<Int>",
+                                  "id": 10
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "m",
+                                  "type": "Int",
+                                  "id": 13
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 14
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ifExpr",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "&&",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "binary",
+                                      "value": "<",
+                                      "type": "Bool",
+                                      "children": [
+                                        {
+                                          "kind": "ref",
+                                          "value": "i",
+                                          "type": "Int",
+                                          "id": 11
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "m",
+                                          "type": "Int",
+                                          "id": 13
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "binary",
+                                      "value": "=",
+                                      "type": "Bool",
+                                      "children": [
+                                        {
+                                          "kind": "ref",
+                                          "value": "v",
+                                          "type": "Int",
+                                          "id": 12
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "k",
+                                          "type": "Int",
+                                          "id": 14
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "1",
+                                  "type": "Int"
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "ifExpr",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "&&",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "<",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "i",
+                                      "type": "Int",
+                                      "id": 11
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "m",
+                                      "type": "Int",
+                                      "id": 13
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "binary",
+                                  "value": "=",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "index",
+                                      "type": "Int",
+                                      "children": [
+                                        {
+                                          "kind": "ref",
+                                          "value": "xs",
+                                          "type": "Seq<Int>",
+                                          "id": 10
+                                        },
+                                        {
+                                          "kind": "ref",
+                                          "value": "i",
+                                          "type": "Int",
+                                          "id": 11
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "ref",
+                                      "value": "k",
+                                      "type": "Int",
+                                      "id": 14
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "number",
+                              "value": "1",
+                              "type": "Int"
+                            },
+                            {
+                              "kind": "number",
+                              "value": "0",
+                              "type": "Int"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "m",
+                  "type": "Int",
+                  "id": 13
+                }
+              ]
+            }
+          }
+        ],
+        "body": {
+          "kind": "binary",
+          "value": "||",
+          "type": "Bool",
+          "children": [
+            {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "m",
+                  "type": "Int",
+                  "id": 13
+                },
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                }
+              ]
+            },
+            {
+              "kind": "call",
+              "value": "countUpdate",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "xs",
+                  "type": "Seq<Int>",
+                  "id": 10
+                },
+                {
+                  "kind": "ref",
+                  "value": "i",
+                  "type": "Int",
+                  "id": 11
+                },
+                {
+                  "kind": "ref",
+                  "value": "v",
+                  "type": "Int",
+                  "id": 12
+                },
+                {
+                  "kind": "binary",
+                  "value": "-",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "m",
+                      "type": "Int",
+                      "id": 13
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    }
+                  ]
+                },
+                {
+                  "kind": "ref",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 14
+                }
+              ]
+            }
+          ]
+        },
+        "agentSite": "bubbleSort:pure"
+      }
+    ]
+  }
+}
