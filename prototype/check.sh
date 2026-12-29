@@ -4,18 +4,37 @@ trap 'rm -rf "$work"' EXIT
 java=(java -XX:ActiveProcessorCount=2 -cp "$PWD/build/classes:$VIPER_JAR")
 z3=$(command -v z3)
 
-for example in arithmetic overflow; do
+silicon() {
+    "${java[@]}" -Xss16m viper.silicon.SiliconRunner --z3Exe "$z3" "$1.vpr" > "$1.log" 2>&1
+}
+
+for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj tests/spec-pass.cj tests/spec-fail.cj; do
+    example=$(basename "$input" .cj)
     base=$work/$example
-    build/cj2fcj "examples/$example.cj" > "$base.fcj.json"
+    build/cj2fcj "$input" > "$base.fcj.json"
     "${java[@]}" fcj.Main "$base.fcj.json" "$base.cj" "$base.vpr"
     build/cj2fcj "$base.cj" > "$base.roundtrip"
     cmp "$base.fcj.json" "$base.roundtrip"
-    if "${java[@]}" viper.silicon.SiliconRunner --z3Exe "$z3" "$base.vpr" > "$base.log" 2>&1; then
-        [[ $example == arithmetic ]] && grep -F 'Silicon finished verification successfully' "$base.log" || { tail -30 "$base.log"; exit 1; }
-    else
-        [[ $example == overflow ]] && grep -F 'Silicon found 1 error' "$base.log" &&
+    if silicon "$base"; then
+        [[ $example != overflow && $example != spec-fail ]] &&
+            grep -F 'Silicon finished verification successfully' "$base.log" || { cat "$base.log"; exit 1; }
+    elif [[ $example == overflow ]]; then
+        grep -F 'Silicon found 1 error' "$base.log" &&
             grep -E '\[0\] Assert might fail\. Assertion .* \+ 1 <= 9223372036854775807' "$base.log" ||
-            { tail -30 "$base.log"; exit 1; }
+            { cat "$base.log"; exit 1; }
+    elif [[ $example == spec-fail ]]; then
+        # Require a verification error in each negative method; a parser
+        # failure or one unrelated error must not make the suite pass.
+        grep -E '^Silicon found [0-9]+ errors' "$base.log" || { tail -60 "$base.log"; exit 1; }
+        awk '/^method cj_/ { name=$2; sub(/\(.*/, "", name) } { print name }' "$base.vpr" > "$work/methods"
+        sed -nE 's/^  \[ *[0-9]+\].*spec-fail\.vpr@([0-9]+)\..*/\1/p' "$base.log" |
+            awk 'NR==FNR { names[NR]=$1; next } { print names[$1] }' "$work/methods" - |
+            sort -u > "$work/failed"
+        sed -nE 's/^func (bad[A-Za-z]+)\(.*/cj_\1/p' "$input" | sort > "$work/expected"
+        diff -u "$work/expected" "$work/failed" || { cat "$base.log"; exit 1; }
+    else
+        cat "$base.log"
+        exit 1
     fi
 done
 
@@ -148,7 +167,7 @@ jq -e '
   .functions[0] as $f | .functions[1].annotations as $contracts |
   $f.body[0].value.annotations[0].tree.children as $ev |
   $f.body[1].tree as $forall | $f.body[2].tree as $implies |
-  $f.annotations[1].tree.children[0].type == "Seq<Seq<Int>>" and
+  $f.annotations[1].tree.children[0].type == "Seq<Seq<Int64>>" and
   $ev[0].id == $contracts[0].tree.children[0].id and
   $ev[1].id == $contracts[1].tree.children[0].id and
   $forall.children[0].id != $f.body[0].id and
@@ -179,14 +198,7 @@ for corrupt in 'del(.functions[0].body[1].tree)' \
     test ! -e "$work/invalid.vpr"
 done
 
-# Type-checked specifications must round-trip without reaching Silicon.
-build/cj2fcj examples/macros.cj > "$work/macros.json"
-cp "$work/arithmetic.vpr" "$work/macros.vpr"
-"${java[@]}" fcj.Main "$work/macros.json" "$work/macros.cj" "$work/macros.vpr"
-test ! -e "$work/macros.vpr"
 diff -u examples/macros.cj "$work/macros.cj"
-build/cj2fcj "$work/macros.cj" > "$work/macros.roundtrip"
-cmp "$work/macros.json" "$work/macros.roundtrip"
 formal=$PWD/../cangjie/formal.cj
 (
     cd "$work"

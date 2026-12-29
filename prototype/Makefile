@@ -19,9 +19,10 @@ translate: build/cj2fcj build/classes/fcj/Main.class
 	build/cj2fcj "$(INPUT)" > "$(BASE).fcj.json"
 	$(BACKEND) "$(BASE).fcj.json" "$(BASE).cj" "$(BASE).vpr"
 
+# Silicon recursively evaluates quantified invariants and termination checks.
+SILICON := $(JAVA) -Xss16m -cp "$(VIPER_JAR)" viper.silicon.SiliconRunner
 verify: translate
-	@test -f "$(BASE).vpr" || { echo 'Specification lowering to Viper is not supported' >&2; exit 1; }
-	$(JAVA) -cp "$(VIPER_JAR)" viper.silicon.SiliconRunner --z3Exe "$$(command -v z3)" "$(BASE).vpr"
+	$(SILICON) --z3Exe "$$(command -v z3)" "$(BASE).vpr"
 
 check: build/cj2fcj build/classes/fcj/Main.class
 	bash check.sh

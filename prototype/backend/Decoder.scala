@@ -49,6 +49,7 @@ object Decoder {
       require(end > 4 * depth && tag.endsWith(">" * depth), s"invalid specification type: $tag")
       val base: Spec.Type = tag.substring(4 * depth, end) match {
         case "Int" => Spec.IntType
+        case "Int64" if Set("binder", "let", "var")(text("kind")) => Spec.Int64Type
         case "Bool" => Spec.BoolType
         case "String" => Spec.StringType
         case "Unit" => Spec.UnitType
@@ -254,7 +255,7 @@ object Decoder {
               val output = entry.reference(outputs, entry.specType)
               outputs -= output.id
               val alias = scope.binder(value)
-              require(alias.tpe == output.tpe, "witness type mismatch")
+              require(alias.declared == output.declared, "witness type mismatch")
               Spec.Witness(output, alias)
             case other => deserializationError(s"unknown call evidence: $other")
           }
@@ -410,7 +411,7 @@ object Decoder {
   def decode(text: String): Program = {
     val root = text.parseJson
     root.shape("version", "functions")
-    require(root.field("version") == JsNumber(4), "expected FormalCangjie v4")
+    require(root.field("version") == JsNumber(5), "expected FormalCangjie v5")
     val nodes = root.field("functions").items
     require(nodes.nonEmpty, "expected at least one function")
     val ids = collection.mutable.Set.empty[Int]

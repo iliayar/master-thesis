@@ -241,7 +241,7 @@ Json Lowering::function(const Decl& decl)
 void writeJson(std::ostream& out, const File& file, Macros& macros)
 {
     if (file.decls.empty()) throw std::runtime_error("expected at least one function");
-    Json program = {{"version", 4}, {"functions", Json::array()}};
+    Json program = {{"version", 5}, {"functions", Json::array()}};
     Lowering lowering{macros, file, {}};
     auto& functions = program["functions"];
     for (const auto& decl : file.decls) functions.push_back(lowering.function(*decl));

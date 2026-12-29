@@ -93,8 +93,10 @@ void SpecChecker::bind(SpecNode& node, Origin origin, std::string type)
     }
     if (origin != Origin::Quantified && lookup(node.value)) fail(node, "duplicate binding '" + node.value + "'");
     node.id = nextId++;
-    node.type = std::move(type);
-    scope.push_back({node.value, node.type, node.id, origin});
+    // Keep the declared domain on the binder. Reads lift Int64 to mathematical
+    // Int, including inside sequences, without losing the binder's range.
+    if (node.type.empty()) node.type = type;
+    scope.push_back({node.value, std::move(type), node.id, origin});
 }
 
 std::string SpecChecker::declaredType(const SpecNode& node) const
@@ -337,8 +339,14 @@ Json SpecChecker::call(const Node& call, const Node& callee, const std::vector<M
             if (formal == params.end()) fail(item, "unknown " + item.kind + " '" + item.value + "'");
             if (!supplied.insert(formal->id).second) fail(item, "duplicate evidence for '" + item.value + "'");
             item.id = formal->id;
-            item.type = formal->type;
-            if (input) check(item.children.front(), item.type);
+            auto& value = item.children.front();
+            if (input) {
+                item.type = formal->type;
+                check(value, item.type);
+            } else {
+                value.type = formal->type;
+                item.type = declaredType(value);
+            }
         }
         // Binds become visible only after all inputs have been evaluated.
         for (auto& item : evidence.children) {

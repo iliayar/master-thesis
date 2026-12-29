@@ -5,11 +5,19 @@ package fcj
 object Spec {
   sealed trait Type
   case object IntType extends Type
+  case object Int64Type extends Type
   case object BoolType extends Type
   case object StringType extends Type
   case object UnitType extends Type
   final case class SeqType(element: Type) extends Type
-  final case class Binder(id: Int, name: String, tpe: Type, mutable: Boolean = false)
+  private def lifted(t: Type): Type = t match {
+    case Int64Type => IntType
+    case SeqType(element) => SeqType(lifted(element))
+    case _ => t
+  }
+  final case class Binder(id: Int, name: String, declared: Type, mutable: Boolean = false) {
+    val tpe: Type = lifted(declared)
+  }
 
   sealed trait Payload
   final case class Given(params: Vector[Binder]) extends Payload
