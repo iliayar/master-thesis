@@ -64,6 +64,10 @@ object Decoder {
       case _ => deserializationError("expected a positive binding id")
     }
     def name: String = identifier("name")
+    def visibility: String = text("visibility") match {
+      case v @ ("public" | "protected" | "internal" | "private") => v
+      case other => deserializationError(s"unknown function visibility: $other")
+    }
     def identifier(key: String): String = {
       val n = text(key)
       require(n.matches("[a-zA-Z_][a-zA-Z_0-9]*") && n != "_", s"invalid name: $n")
@@ -447,16 +451,14 @@ object Decoder {
           require(kind != "return" || i == nodes.size - 1, "statement after explicit return")
           val tpe = expected.getOrElse(deserializationError("unexpected return"))
           val value = checked("value", tpe)
-          val evidence = witnesses("kind", "value")
-          require(missing.isEmpty, "missing output witness")
-          Return(value, kind == "return", evidence)
+          Return(value, kind == "return", witnesses("kind", "value"))
         case _ => deserializationError(s"unknown statement: $kind")
       }
     }.toVector
   }
 
   private def pureSignature(node: JsValue): PureSignature = {
-    node.shape("name", "params", "returnType", "annotations", "payload", "body")
+    node.shape("name", "visibility", "params", "returnType", "annotations", "payload", "body")
     require(!reservedFunctions(node.name), s"reserved @Pure name: ${node.name}")
     val params = node.field("params").items.map(readBinder(_, pure = true))
     require(params.distinctBy(_.name).size == params.size, "duplicate @Pure parameter")
@@ -476,11 +478,11 @@ object Decoder {
     val body = checkedSpec(node.field("body"), scope.copy(pureBody = true), sig.result)
     val source = node.text("payload")
     require(source.trim.nonEmpty, "empty @Pure declaration")
-    PureFunction(node.name, sig.params, sig.result, contracts, source, body)
+    PureFunction(node.name, node.visibility, sig.params, sig.result, contracts, source, body)
   }
 
   private def signature(node: JsValue, resolution: Resolution): Signature = {
-    node.shape("name", "params", "returnType", "annotations", "body")
+    node.shape("name", "visibility", "params", "returnType", "annotations", "body")
     require(!resolution.pure.contains(node.name), s"duplicate function ${node.name}")
     val scope = Scope(resolution)
     val params = node.field("params").items.map { p =>
@@ -522,7 +524,7 @@ object Decoder {
   def decode(text: String): Program = {
     val root = text.parseJson
     root.shape("version", "pure", "functions")
-    require(root.field("version") == JsNumber(6), "expected FormalCangjie v6")
+    require(root.field("version") == JsNumber(7), "expected FormalCangjie v7")
     val pureNodes = root.field("pure").items
     val nodes = root.field("functions").items
     require(pureNodes.nonEmpty || nodes.nonEmpty, "expected at least one function")
@@ -535,7 +537,7 @@ object Decoder {
     Program(pure, nodes.map { node =>
       val sig = signatures(node.name)
       try {
-        Function(node.name, sig.params, sig.result, sig.annotations,
+        Function(node.name, node.visibility, sig.params, sig.result, sig.annotations,
           block(node.field("body"), sig.scope, Some(sig.result), sig.outputs))
       } catch {
         case e: IllegalArgumentException => throw new IllegalArgumentException(s"${node.name}: ${e.getMessage}", e)

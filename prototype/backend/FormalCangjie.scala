@@ -40,9 +40,9 @@ object FormalCangjie {
   final case class Evaluate(call: Call) extends Stmt
   final case class Return(value: Expr, explicit: Boolean, witnesses: Vector[Annotation]) extends Stmt
 
-  final case class Function(name: String, params: Vector[Binding], returnType: Type,
+  final case class Function(name: String, visibility: String, params: Vector[Binding], returnType: Type,
                             annotations: Vector[Annotation], body: Block)
-  final case class PureFunction(name: String, params: Vector[Spec.Binder], returnType: Spec.Type,
+  final case class PureFunction(name: String, visibility: String, params: Vector[Spec.Binder], returnType: Spec.Type,
                                 annotations: Vector[Annotation], source: String, body: Spec.Expr)
   final case class Program(pure: Vector[PureFunction], functions: Vector[Function]) {
     private def annotated(expr: Expr): Boolean = expr match {

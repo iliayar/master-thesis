@@ -13,7 +13,7 @@ BASE := build/$(basename $(notdir $(INPUT)))
 JAVA := java -XX:ActiveProcessorCount=2
 BACKEND := $(JAVA) -cp "build/classes:$(VIPER_JAR)" fcj.Main
 
-.PHONY: translate verify check
+.PHONY: translate verify check harness-env
 translate: build/cj2fcj build/classes/fcj/Main.class
 	rm -f "$(BASE).vpr"
 	build/cj2fcj "$(INPUT)" > "$(BASE).fcj.json"
@@ -26,6 +26,10 @@ verify: translate
 
 check: build/cj2fcj build/classes/fcj/Main.class
 	bash check.sh
+
+# Keep the compiler build and runtime environment identical for harness.py.
+harness-env: build/cj2fcj build/classes/fcj/Main.class
+	@printf '%s\n' "$$CANGJIE_HOME" "$$LD_LIBRARY_PATH"
 
 build/cj2fcj: frontend/main.cpp frontend/macros.cpp frontend/lowering.cpp frontend/spec_parser.cpp frontend/spec.cpp \
              frontend/formal_cangjie.h frontend/spec.h $(SDK_LIB)/libcangjie-lsp.so

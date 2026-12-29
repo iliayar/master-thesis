@@ -8,6 +8,7 @@
 namespace Cangjie { class CompilerInstance; }
 
 namespace Cangjie::AST {
+struct Decl;
 struct File;
 struct Node;
 }
@@ -26,6 +27,7 @@ struct Macro {
 struct PureSource {
     Macro declaration;
     std::vector<Macro> contracts;
+    std::string visibility;
 };
 
 struct Macros {
@@ -33,6 +35,8 @@ struct Macros {
     std::vector<PureSource> pure;
 };
 
+std::string functionVisibility(const Cangjie::AST::Decl& decl);
 Cangjie::AST::File* parseAndCapture(Cangjie::CompilerInstance& compiler, Macros& macros);
-void writeJson(std::ostream& out, const Cangjie::AST::File& file, Macros& macros);
+void writeJson(std::ostream& out, const Cangjie::AST::File& file, Macros& macros,
+    std::istream* request, bool inspect);
 }

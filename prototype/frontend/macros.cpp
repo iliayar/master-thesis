@@ -14,6 +14,17 @@ using namespace Cangjie;
 using namespace Cangjie::AST;
 
 namespace {
+const char* visibilityName(TokenKind kind)
+{
+    switch (kind) {
+        case TokenKind::PUBLIC: return "public";
+        case TokenKind::PROTECTED: return "protected";
+        case TokenKind::INTERNAL: return "internal";
+        case TokenKind::PRIVATE: return "private";
+        default: return nullptr;
+    }
+}
+
 struct MaskedPure {
     Position func;
     Position leftBrace;
@@ -88,7 +99,7 @@ struct Capture {
         return {name(call), compiler.GetSourceManager().GetContentBetween(start, end), start.line, start.column};
     }
 
-    Macro pureDeclaration(const Decl& decl, std::vector<Macro>& contracts)
+    PureSource pureDeclaration(const Decl& decl, std::vector<Macro> contracts)
     {
         if (decl.astKind == ASTKind::MACRO_EXPAND_DECL) {
             // @Pure(func ... { ... }): exclude trivia outside the declaration
@@ -102,7 +113,13 @@ struct Capture {
             // Regenerated source uses one macro: @Pure(Requires[...] ... func ...).
             // Split on SDK delimiters, not text: payloads may contain nested
             // sequence indices, literals and comments.
+            std::string visibility = "internal";
             while (first != args.end() && first->kind != TokenKind::FUNC) {
+                if (auto access = visibilityName(first->kind)) {
+                    visibility = access;
+                    first = std::find_if(first + 1, args.end(), significant);
+                    break;
+                }
                 const auto& id = first->Value();
                 if (id != "Requires" && id != "Ensures" && id != "Decreases") {
                     reject(decl, "expected a pure contract or function");
@@ -124,18 +141,20 @@ struct Capture {
                 reject(decl, "expected @Pure(func ... { expression })");
             }
             const auto& start = first->Begin();
-            return {"Pure", compiler.GetSourceManager().GetContentBetween(start, last->End()), start.line, start.column};
+            return {{"Pure", compiler.GetSourceManager().GetContentBetween(start, last->End()), start.line, start.column},
+                std::move(contracts), std::move(visibility)};
         }
         if (decl.astKind != ASTKind::FUNC_DECL || nextMask == masks.size()) {
             reject(decl, "@Pure requires a function definition");
         }
         auto& mask = masks[nextMask++];
         const auto& body = static_cast<const FuncDecl&>(decl).funcBody;
-        if (!decl.annotations.empty() || !decl.modifiers.empty() || !body || !body->body ||
-            decl.begin != mask.func || body->body->leftCurlPos != mask.leftBrace || decl.end != mask.end) {
+        if (!decl.annotations.empty() || !body || !body->body ||
+            decl.keywordPos != mask.func || body->body->leftCurlPos != mask.leftBrace || decl.end != mask.end) {
             reject(decl, "expected @Pure func ... { expression }");
         }
-        return {"Pure", std::move(mask.payload), mask.func.line, mask.func.column};
+        return {{"Pure", std::move(mask.payload), mask.func.line, mask.func.column},
+            std::move(contracts), functionVisibility(decl)};
     }
 
     void contracts(OwnedPtr<Decl>& decl)
@@ -167,8 +186,7 @@ struct Capture {
             for (const auto& attribute : attributes) {
                 if (attribute.name == "Given") reject(*decl, "@Given on a pure function");
             }
-            auto definition = pureDeclaration(*decl, attributes);
-            macros.pure.push_back({std::move(definition), std::move(attributes)});
+            macros.pure.push_back(pureDeclaration(*decl, std::move(attributes)));
             decl.reset();
             return;
         }
@@ -289,6 +307,17 @@ struct Capture {
     }
 };
 } // namespace
+
+std::string functionVisibility(const Decl& decl)
+{
+    // Top-level functions default to package access. Never silently discard
+    // other modifiers (e.g. foreign) when admitting visibility modifiers.
+    if (decl.modifiers.empty()) return "internal";
+    if (decl.modifiers.size() == 1) {
+        if (auto access = visibilityName(decl.modifiers.begin()->modifier)) return access;
+    }
+    reject(decl, "expected only a visibility modifier");
+}
 
 File* parseAndCapture(CompilerInstance& compiler, Macros& macros)
 {

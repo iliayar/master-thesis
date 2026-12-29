@@ -55,6 +55,16 @@ func checkWitness(x: Int64): Int64 {
     n
 }
 
+@Ensures[exists p: Int :: x > 0 ==> p = result]
+func optionalWitness(x: Int64): Int64 {
+    if (x > 0) {
+        @Witness(p = result)
+        x
+    } else {
+        0
+    }
+}
+
 @Ensures[exists p: Int :: p > result]
 func forward(x: Int64): Int64 {
     @Witness(p = fromCall)

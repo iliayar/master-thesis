@@ -50,17 +50,18 @@ object Cangjie {
 
   def render(program: Program): String = {
     val imports = if (program.hasMacros) "import formal.*\n\n" else ""
+    def modifier(visibility: String): String = if (visibility == "internal") "" else visibility + " "
     def contracts(as: Vector[Annotation]): String =
       as.iterator.map(a => s"@${a.name}[${a.source}]\n").mkString
     // Erase the contract and declaration together: cjc reparses nested
     // declaration macros and cannot attach a contract to an empty expansion.
     val pure = program.pure.iterator.map { f =>
       val clauses = f.annotations.iterator.map(a => s"${a.name}[${a.source}]\n").mkString
-      s"@Pure($clauses${f.source})\n"
+      s"@Pure($clauses${modifier(f.visibility)}${f.source})\n"
     }
     val functions = program.functions.iterator.map { f =>
       val params = f.params.map(declaration).mkString(", ")
-      s"${contracts(f.annotations)}func ${f.name}($params): ${f.returnType} ${block(f.body, "")}\n"
+      s"${contracts(f.annotations)}${modifier(f.visibility)}func ${f.name}($params): ${f.returnType} ${block(f.body, "")}\n"
     }
     imports + (pure ++ functions).mkString("\n")
   }

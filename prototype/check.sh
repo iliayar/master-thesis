@@ -182,14 +182,12 @@ reject $'func bad(): Bool { while (false) {\n @Invariant(1)\n }\n true }' 'expec
 bad_witness() {
     reject $'@Ensures[exists p: Int :: p > x]\nfunc f(x: Int64): Int64 {\n    '"$1"$'\n}' "$2"
 }
-bad_witness 'x' "missing @Witness for 'p'"
 bad_witness $'@Witness(p = p)\n    x' "unbound name 'p'"
 bad_witness $'@Witness(other = x)\n    x' "unknown output witness 'other'"
 bad_witness $'@Witness(p = false)\n    x' 'expected Int, got Bool'
 bad_witness $'@Witness(p == x)\n    x' "expected assignment '='"
 bad_witness $'@Witness(p = x, p = 1)\n    x' 'duplicate output witness'
 bad_witness $'@Witness(p = x)\n    let y = x\n    y' 'expected a final return'
-bad_witness $'if (x > 0) {\n        @Witness(p = x)\n        x\n    } else { x }' "missing @Witness for 'p'"
 bad_witness $'@Witness(p = x)\n    if (x > 0) {\n        @Witness(p = x)\n        x\n    } else { x }' 'duplicate output witness'
 reject $'@Ensures[true ==> (exists p: Int :: p = x)]\nfunc f(x: Int64): Int64 {\n    @Witness(p = x)\n    x\n}' "unknown output witness 'p'"
 
@@ -205,6 +203,21 @@ bad_call '@CallProof[given q = 1, q = 2](f())' 'duplicate evidence'
 bad_call '@CallProof[given q = 1; bind r as p](f())' "unknown bind 'r'"
 bad_call '@CallProof[given q = later; bind p as later](f())' "unbound name 'later'"
 bad_call $'if (true) { @CallProof[given q = 1; bind p as y](f()) }\n    @Assert(y = 1)\n    1' "unbound name 'y'"
+
+cat > "$work/visibility.cj" <<'CJ'
+@Pure private func valid(x: Int): Bool { x >= 0 }
+private func localOnly(): Int64 { 1 }
+internal func packageOnly(): Int64 { localOnly() }
+protected func moduleOnly(): Int64 { packageOnly() }
+@Ensures[valid(result)]
+public func entry(): Int64 { moduleOnly() }
+CJ
+build/cj2fcj "$work/visibility.cj" > "$work/visibility.json"
+"${java[@]}" fcj.Main "$work/visibility.json" "$work/generated.cj" "$work/visibility.vpr"
+build/cj2fcj "$work/generated.cj" > "$work/visibility.roundtrip"
+cmp "$work/visibility.json" "$work/visibility.roundtrip"
+jq -e '.pure[0].visibility == "private" and
+       [.functions[].visibility] == ["private", "internal", "protected", "public"]' "$work/visibility.json" > /dev/null
 
 # A forward call and a quantified variable shadowing an executable local.
 cat > "$work/typed.cj" <<'CJ'
@@ -244,8 +257,8 @@ build/cj2fcj "$work/typed.out.cj" > "$work/typed.roundtrip"
 cmp "$work/typed.json" "$work/typed.roundtrip"
 
 # Scala consumes the checked tree; it cannot silently discard it on bad IR.
-for corrupt in 'del(.functions[0].body[1].tree)' \
-               'del(.functions[1].body[0].witnesses)' \
+for corrupt in '.functions[0].visibility = "unknown"' \
+               'del(.functions[0].body[1].tree)' \
                '.functions[1].body[0].witnesses |= (. + .)' \
                '.functions[1].body[0].witnesses[0].tree.children[0].id = 9999' \
                'del(.functions[0].body[1].tree.children[0].id)' \

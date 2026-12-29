@@ -24,7 +24,7 @@ public:
     }
 };
 
-void translate(const std::string& path, const char** envp)
+void translate(const std::string& path, const char** envp, const std::string& mode)
 {
     SourceManager sources;
     DiagnosticEngine diagnostics;
@@ -42,20 +42,22 @@ void translate(const std::string& path, const char** envp)
     if (!compiler.Compile(CompileStage::SEMA) || diagnostics.GetErrorCount() != 0) {
         throw std::runtime_error("Cangjie compilation failed");
     }
-    fcj::writeJson(std::cout, *compiler.source, compiler.macros);
+    fcj::writeJson(std::cout, *compiler.source, compiler.macros, mode == "--proofs" ? &std::cin : nullptr,
+        mode == "--inspect");
 }
 } // namespace
 
 int main(int argc, const char** argv, const char** envp)
 {
-    if (argc != 2) {
-        std::cerr << "usage: cj2fcj source.cj\n";
+    const std::string mode = argc == 3 ? argv[1] : "";
+    if (argc != 2 && (mode != "--inspect" && mode != "--proofs")) {
+        std::cerr << "usage: cj2fcj [--inspect|--proofs] source.cj\n";
         return 2;
     }
     try {
-        translate(argv[1], envp);
+        translate(argv[argc - 1], envp, mode);
     } catch (const std::exception& error) {
-        std::cerr << argv[1] << ':' << error.what() << '\n';
+        std::cerr << argv[argc - 1] << ':' << error.what() << '\n';
         return 1;
     }
     return 0;

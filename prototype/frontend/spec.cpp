@@ -352,7 +352,8 @@ Json SpecChecker::pureFunctions(const std::vector<PureSource>& declarations)
         macro = &source.declaration;
         auto& body = fn.children.back();
         check(body, definition->result);
-        result.push_back({{"name", fn.value}, {"params", std::move(params)}, {"returnType", definition->result},
+        result.push_back({{"name", fn.value}, {"visibility", source.visibility},
+            {"params", std::move(params)}, {"returnType", definition->result},
             {"annotations", std::move(annotations)}, {"payload", source.declaration.payload}, {"body", encode(body)}});
     }
     definition = nullptr;
@@ -427,38 +428,51 @@ Json SpecChecker::witness(const Macro& annotation)
     return {{"name", annotation.name}, {"payload", annotation.payload}, {"tree", encode(values)}};
 }
 
-void SpecChecker::checkExits(const Node& fn, const Json& body) const
+void SpecChecker::checkExits(const Node& fn, Json& body, Json* sites) const
 {
-    if (current->outputs.empty()) return;
-    std::unordered_set<int> required;
-    for (const auto& output : current->outputs) required.insert(output.id);
+    if (!hasOutputs()) return;
+    using Outputs = std::unordered_set<int>;
+    Outputs outputs;
+    for (const auto& output : current->outputs) outputs.insert(output.id);
 
-    // A witness on a tail if executes at the join; its branches must supply
-    // exactly the remaining outputs. Other statements cannot return here.
-    auto visit = [&](auto& self, const Json& block, std::unordered_set<int> missing) -> void {
+    // Each output may be assigned at most once per path. Viper checks the
+    // postcondition for arbitrary values of any outputs left unassigned.
+    auto visit = [&](auto& self, Json& block, Outputs available) -> Outputs {
         for (auto it = block.rbegin(); it != block.rend(); ++it) {
             const auto& kind = it->at("kind");
             if (kind == "assert" || kind == "proof") continue;
             if (it->contains("witnesses")) {
                 for (const auto& annotation : it->at("witnesses")) {
                     for (const auto& item : annotation.at("tree").at("children")) {
-                        if (!missing.erase(item.at("id").get<int>())) reject(fn, "duplicate output witness");
+                        if (!available.erase(item.at("id").get<int>())) reject(fn, "duplicate output witness");
                     }
                 }
             }
             if (kind == "if") {
-                self(self, it->at("then"), missing);
-                self(self, it->at("else"), std::move(missing));
-            } else if (!missing.empty()) {
-                for (const auto& output : current->outputs) {
-                    if (missing.count(output.id)) reject(fn, ("missing @Witness for '" + output.name + "'").c_str());
+                auto yes = self(self, it->at("then"), available);
+                auto no = self(self, it->at("else"), std::move(available));
+                if (!sites) return {};
+                // A join may fill a slot only if neither arm already wrote it.
+                available.clear();
+                for (int id : yes) if (no.count(id)) available.insert(id);
+            }
+            if (sites && it->contains("witnessSite")) {
+                auto key = it->at("witnessSite").get<std::string>();
+                it->erase("witnessSite");
+                if (available.empty()) {
+                    sites->erase(key);
+                } else {
+                    auto& slots = sites->at(key)["outputs"];
+                    for (const auto& output : current->outputs) {
+                        if (available.count(output.id)) slots[output.name] = output.type;
+                    }
                 }
             }
-            return;
+            return available;
         }
         reject(fn, "missing result for output witness");
     };
-    visit(visit, body, std::move(required));
+    visit(visit, body, std::move(outputs));
 }
 
 Json SpecChecker::call(const Node& call, const Node& callee, const std::vector<Macro>& macros)

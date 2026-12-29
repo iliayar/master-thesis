@@ -69,7 +69,8 @@ public:
     nlohmann::ordered_json finishContract(const std::vector<Macro>& macros);
     void beginBody(const Node& fn);
     nlohmann::ordered_json witness(const Macro& annotation);
-    void checkExits(const Node& fn, const nlohmann::ordered_json& body) const;
+    bool hasOutputs() const { return !current->outputs.empty(); }
+    void checkExits(const Node& fn, nlohmann::ordered_json& body, nlohmann::ordered_json* sites) const;
     size_t depth() const { return scope.size(); }
     void leave(size_t depth) { scope.resize(depth); }
     nlohmann::ordered_json clause(const Macro& annotation);

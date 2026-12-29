@@ -53,6 +53,11 @@ func badMachineWitness(): Bool {
     true
 }
 
+@Ensures[exists p: Int :: p > x]
+func badOmittedWitness(x: Int64): Int64 {
+    x
+}
+
 @Ensures[exists p: Int :: p = x + 1]
 func badProposal(x: Int64): Int64 {
     @Witness(p = x)
