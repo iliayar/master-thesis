@@ -1,5 +1,3 @@
-import formal.*
-
 @Requires[k >= 0]
 @Decreases[k]
 @Pure func powRec(n: Int64, k: Int64): Int64 {

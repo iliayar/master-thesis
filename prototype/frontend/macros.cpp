@@ -75,6 +75,25 @@ std::vector<MaskedPure> maskPureBodies(CompilerInstance& compiler, const std::st
     return masks;
 }
 
+// This name selects the source to read. After Sema, ModelBinding checks
+// the resolved interface, its type argument and the actual operator targets.
+const std::string& boundName(const Generic& generic)
+{
+    constexpr auto error = "expected exactly where T <: B<T>";
+    if (generic.typeParameters.size() != 1 || generic.genericConstraints.size() != 1) reject(generic, error);
+    const auto& bounds = generic.genericConstraints.front()->upperBounds;
+    if (bounds.size() != 1) reject(generic, error);
+    const auto& bound = *bounds.front();
+    if (bound.astKind == ASTKind::REF_TYPE) {
+        const auto& ref = static_cast<const RefType&>(bound);
+        if (!ref.ref.identifier.IsRaw() && ref.typeArguments.size() == 1) return ref.ref.identifier.Val();
+    } else if (bound.astKind == ASTKind::QUALIFIED_TYPE) {
+        const auto& ref = static_cast<const QualifiedType&>(bound);
+        if (!ref.field.IsRaw() && ref.typeArguments.size() == 1) return ref.field.Val();
+    }
+    reject(bound, error);
+}
+
 // Work on the parser's actual wrappers, before macro loading or conditional
 // compilation. Only the executable argument of CallProof is parsed again.
 struct Capture {
@@ -194,7 +213,7 @@ struct Capture {
         macros.nodes.emplace(&*decl, std::move(attributes));
     }
 
-    template<class T> void callProof(OwnedPtr<T>& expr)
+    template<class T> void callProof(OwnedPtr<T>& expr, bool statement = false)
     {
         if (!expr || expr->astKind != ASTKind::MACRO_EXPAND_EXPR) return;
         auto& call = *expr->GetInvocation();
@@ -205,8 +224,16 @@ struct Capture {
         parser.SetCompileOptions(compiler.invocation.globalOptions);
         parser.SetCurFile(&file);
         auto executable = parser.ParseExpr();
-        if (compiler.diag.GetErrorCount() || !executable || executable->astKind != ASTKind::CALL_EXPR ||
-            !parser.Skip(TokenKind::END)) {
+        if (compiler.diag.GetErrorCount() || !executable || !parser.Skip(TokenKind::END)) {
+            reject(*expr, "@CallProof must wrap exactly one call");
+        }
+        if (statement && executable->astKind == ASTKind::ASSIGN_EXPR) {
+            const auto& setter = static_cast<const AssignExpr&>(*executable);
+            if (setter.isCompound || setter.leftValue->astKind != ASTKind::SUBSCRIPT_EXPR) {
+                reject(*expr, "expected a plain index setter");
+            }
+        } else if (executable->astKind != ASTKind::CALL_EXPR && executable->astKind != ASTKind::MEMBER_ACCESS &&
+            executable->astKind != ASTKind::SUBSCRIPT_EXPR) {
             reject(*expr, "@CallProof must wrap exactly one call");
         }
         macros.nodes[&*executable].push_back(capture(*expr, call));
@@ -227,6 +254,22 @@ struct Capture {
         nodes.erase(nodes.begin(), nodes.begin() + count);
     }
 
+    Macro ghost(const MacroExpandExpr& wrapper)
+    {
+        const auto& call = wrapper.invocation;
+        if (call.hasAttr || call.hasParenthesis || call.isCompileTimeVisible || !wrapper.annotations.empty() ||
+            !wrapper.modifiers.empty() || !call.decl || call.decl->astKind != ASTKind::VAR_DECL) {
+            reject(wrapper, "expected @Ghost let or var with initializer");
+        }
+        const auto& local = static_cast<const VarDecl&>(*call.decl);
+        if (local.isConst || !local.initializer || !local.annotations.empty() || !local.modifiers.empty()) {
+            reject(local, "expected @Ghost let or var with initializer");
+        }
+        // Remove the entire declaration before Sema. Only SpecChecker binds it.
+        const auto& start = local.keywordPos;
+        return {name(call), compiler.GetSourceManager().GetContentBetween(start, local.end), start.line, start.column};
+    }
+
     void statements(Block& block)
     {
         // Keep proof steps separate from annotations on the executable node.
@@ -239,16 +282,17 @@ struct Capture {
             auto& node = nodes[i];
             if (node->astKind == ASTKind::MACRO_EXPAND_EXPR) {
                 auto& call = *node->GetInvocation();
-                if ((name(call) == "Assert" || name(call) == "Proof" || name(call) == "Witness") &&
-                    !call.hasAttr && call.hasParenthesis) {
+                const bool isGhost = name(call) == "Ghost";
+                if (isGhost || ((name(call) == "Assert" || name(call) == "Proof" || name(call) == "Witness") &&
+                    !call.hasAttr && call.hasParenthesis)) {
                     // Check before lowering folds `return if ...` into a tail branch.
                     if (kept && nodes[kept - 1]->astKind == ASTKind::RETURN_EXPR) {
                         reject(*node, "proof step after explicit return");
                     }
-                    proofs.push_back(capture(*node, call));
+                    proofs.push_back(isGhost ? ghost(static_cast<const MacroExpandExpr&>(*node)) : capture(*node, call));
                     continue;
                 }
-                callProof(node);
+                callProof(node, true);
             }
             // Anchor to the surviving call, never to its discarded wrapper.
             while (pending < proofs.size()) proofs[pending++].before = &*node;
@@ -261,25 +305,39 @@ struct Capture {
 
     void run()
     {
-        if (file.feature || file.imports.size() > 1) reject(file, "features or imports");
-        if (macros.model.name.empty()) {
-            if (file.package) reject(file, "package without an external model");
-        } else if (!file.package || file.package->modifier || file.package->hasDoubleColon ||
-            file.package->hasMacro || file.package->hasCommon || file.package->hasSpecific ||
-            file.package->GetPackageName() != macros.model.package) {
-            reject(file, "expected the package of the external model");
+        if (file.feature) reject(file, "features");
+        if (file.package && (file.package->modifier || file.package->hasDoubleColon ||
+            file.package->hasMacro || file.package->hasCommon || file.package->hasSpecific)) {
+            reject(file, "expected an ordinary package declaration");
         }
-        for (const auto& import : file.imports) {
-            if (import->modifier || !import->annotations.empty() || !import->IsImportAll() ||
-                import->content.hasDoubleColon || import->content.GetPrefixPath() != "formal") {
-                reject(*import, "only import formal.* is supported");
-            }
+        const auto package = file.package ? file.package->GetPackageName() : "";
+        // Only executable declarations can introduce the client's symbolic
+        // element type. Inspect them after unwrapping their contracts.
+        std::string bound;
+        for (auto& decl : file.decls) {
+            contracts(decl);
+            if (!decl || decl->astKind != ASTKind::FUNC_DECL) continue;
+            const auto& generic = static_cast<const FuncDecl&>(*decl).funcBody->generic;
+            if (!generic) continue;
+            if (!bound.empty()) reject(*decl, "expected one executable function in a generic client");
+            bound = boundName(*generic);
         }
-        file.imports.clear();
-        for (auto& decl : file.decls) contracts(decl);
         if (nextMask != masks.size()) reject(file, "unmatched @Pure body");
         auto& decls = file.decls;
         decls.erase(std::remove_if(decls.begin(), decls.end(), [](const auto& decl) { return !decl; }), decls.end());
+        for (const auto& import : file.imports) {
+            const auto owner = import->content.GetPrefixPath();
+            if (import->modifier || !import->annotations.empty() || import->content.hasDoubleColon ||
+                !import->IsImportSingle() || owner.empty() || owner == package || !macros.model.name.empty()) {
+                reject(*import, "expected a single contracted class import");
+            }
+            macros.model = importContracts(owner, import->content.identifier.Val(),
+                compiler.invocation.frontendOptions.importPaths, bound);
+            macros.model.clientPackage = package;
+        }
+        if (!macros.model.imported && package != macros.model.package) {
+            reject(file, "expected the package of the external model");
+        }
         Walker(&file, [&](Ptr<Node> node) {
             if (node->astKind == ASTKind::ANNOTATION || node->IsMacroCallNode()) {
                 reject(*node, "unknown or misplaced annotation or macro");
@@ -296,6 +354,13 @@ struct Capture {
                 case ASTKind::IF_EXPR: callProof(static_cast<IfExpr&>(*node).condExpr); break;
                 case ASTKind::VAR_DECL: callProof(static_cast<VarDecl&>(*node).initializer); break;
                 case ASTKind::ASSIGN_EXPR: callProof(static_cast<AssignExpr&>(*node).rightExpr); break;
+                case ASTKind::MEMBER_ACCESS: callProof(static_cast<MemberAccess&>(*node).baseExpr); break;
+                case ASTKind::SUBSCRIPT_EXPR: {
+                    auto& subscript = static_cast<SubscriptExpr&>(*node);
+                    callProof(subscript.baseExpr);
+                    for (auto& index : subscript.indexExprs) callProof(index);
+                    break;
+                }
                 case ASTKind::UNARY_EXPR: callProof(static_cast<UnaryExpr&>(*node).expr); break;
                 case ASTKind::RETURN_EXPR: callProof(static_cast<ReturnExpr&>(*node).expr); break;
                 case ASTKind::PAREN_EXPR: callProof(static_cast<ParenExpr&>(*node).expr); break;

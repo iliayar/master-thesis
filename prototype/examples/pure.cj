@@ -1,5 +1,3 @@
-import formal.*
-
 @Pure func sorted(xs: Seq<Int64>): Bool {
     forall i: UInt32 :: 0 < i && i < xs.size ==> xs[i - 1] <= xs[i]
 }

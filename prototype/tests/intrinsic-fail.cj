@@ -1,7 +1,5 @@
 package std.core
 
-import formal.*
-
 @Requires[acc(a.contents) && a.contents.size = 1]
 func badIndex(a: RawArray<Int64>): Int64 {
     arrayGetUnchecked(a, 1)

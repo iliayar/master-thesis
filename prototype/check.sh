@@ -4,7 +4,8 @@ trap 'rm -rf "$work"' EXIT
 java=(java -XX:ActiveProcessorCount=2 -cp "$PWD/build/classes:$VIPER_JAR")
 z3=$(command -v z3)
 stdlib=$1
-imports=(--import-path models --import-path "$stdlib")
+modules=$2
+imports=(--import-path models --import-path "$stdlib" --import-path "$modules")
 
 silicon() {
     "${java[@]}" -Xss16m viper.silicon.SiliconRunner --z3Exe "$z3" "$1.vpr" > "$1.log" 2>&1
@@ -45,7 +46,7 @@ roundtrip() {
         sed -nE 's/^  \[ *[0-9]+\].*\.vpr@([0-9]+)\..*/\1/p' "$base.log" |
             awk 'NR==FNR { names[NR]=$1; next } { print names[$1] }' "$work/definitions" - |
             sort -u > "$work/failed"
-        sed -nE 's/^(@Pure )?func (bad[A-Za-z]+)\(.*/\2/p' "$input" | sort > "$work/expected"
+        sed -nE 's/^(@Pure )?func (bad[A-Za-z]+)(<[^>]+>)?\(.*/\2/p' "$input" | sort > "$work/expected"
         diff -u "$work/expected" "$work/failed" || { tail -65 "$base.log"; exit 1; }
     else
         cat "$base.log"
@@ -54,15 +55,16 @@ roundtrip() {
 }
 
 for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj examples/pure.cj \
-             tests/spec-pass.cj tests/spec-fail.cj tests/pure-fail.cj \
-             examples/bubble-sort.cj examples/reverse.cj tests/returns.cj tests/intrinsic-fail.cj; do
+             tests/spec-pass.cj tests/spec-fail.cj tests/pure-fail.cj tests/order-fail.cj tests/ordering.cj \
+             examples/bubble-sort.cj examples/generic-bubble-sort.cj tests/collection-fail.cj \
+             examples/reverse.cj tests/returns.cj tests/intrinsic-fail.cj; do
     roundtrip "$input"
 done
 
 bad_package() {
     local diagnostic=$1
     shift
-    if build/cj2fcj "$@" examples/reverse.cj > "$work/wrong.json" 2> "$work/error"; then
+    if build/cj2fcj "$@" "$package_client" > "$work/wrong.json" 2> "$work/error"; then
         echo "accepted invalid package: expected $diagnostic" >&2
         exit 1
     fi
@@ -70,6 +72,17 @@ bad_package() {
     grep -F "$diagnostic" "$work/error"
 }
 
+package_client=$work/uncontracted.cj
+sed 's/if (left > right)/if (left != right)/' "$work/generic-bubble-sort.cj" > "$package_client"
+bad_package 'overloaded binary operator' "${imports[@]}"
+sed 's/] = key/] != key/' examples/generic-bubble-sort.cj > "$package_client"
+bad_package 'no pure contract for bound operator !=' "${imports[@]}"
+sed 's/where T <: Comparable<T>/where T <: Greater<T>/g' examples/generic-bubble-sort.cj > "$package_client"
+bad_package 'no pure contract for bound operator <=' "${imports[@]}"
+sed 's/Ordering.LT/Ordering.Unknown/g' tests/ordering.cj > "$package_client"
+bad_package 'unknown Ordering case' "${imports[@]}"
+
+package_client=examples/reverse.cj
 bad_package 'model for std.core not found' --import-path "$stdlib"
 bad_package 'sources for std.core not found' --import-path models
 model=models/std/std.core.model.cj
@@ -85,6 +98,118 @@ rm "$work/std/std.core.model.cj"
 build/cj2fcj --import-path "$work" --import-path "$stdlib" examples/reverse.cj > "$work/flat.json"
 cmp "$work/reverse.fcj.json" "$work/flat.json"
 
+# Use actual local declarations, not the snapshot or a guessed [] overload.
+package_client=examples/bubble-sort.cj
+bad_package 'annotated source for std.collection.ArrayList not found' --import-path models
+bad_package 'compiled module for std.collection not found' --import-path models --import-path "$stdlib"
+bad_package 'model for std.core not found' --import-path "$stdlib" --import-path "$modules"
+mkdir "$work/std/collection"
+interface=$work/std/collection/list_interface.cj
+cp "$stdlib/std/collection/list_interface.cj" "$interface"
+list=$stdlib/std/collection/array_list.cj
+copy=$work/std/collection/array_list.cj
+sed 's/operator func \[\](index: Int64): T/operator func [](index: Int64): Int64/' "$list" > "$copy"
+bad_package 'no matching member signature' --import-path "$work" "${imports[@]}"
+# Commenting a contract out must remove it, not leave a second input syntax.
+package_client=$work/get.cj
+printf 'import std.collection.ArrayList\nfunc getFirst(a: ArrayList<Bool>): Bool { a[0] }\n' > "$package_client"
+awk 'index($0, "@Given") && !removed { skip=1 }
+     skip && index($0, "@") && !index($0, "@Frozen") { sub(/@/, "//@") }
+     skip && index($0, "@Frozen") { skip=0; removed=1 }
+     { print }' "$list" > "$copy"
+bad_package 'no source contract for the resolved member' --import-path "$work" "${imports[@]}"
+
+# Both predicate bodies must resolve against the real declarations.
+sed 's/@Predicate/\/\/@Predicate/' "$list" > "$copy"
+bad_package 'expected exactly one @Predicate' --import-path "$work" "${imports[@]}"
+sed 's/@Ghost type Q = Seq<T>/@Ghost type Q = Seq<Bool>/' "$list" > "$copy"
+bad_package 'expected associated type representation' --import-path "$work" "${imports[@]}"
+sed 's/func contents(/func other(/' "$list" > "$copy"
+bad_package 'associated declarations do not match' --import-path "$work" "${imports[@]}"
+rm "$copy" "$interface"
+rmdir "$work/std/collection"
+mkdir "$work/std/core"
+sed 's/this.start + this.len <=/this.start + this.missing <=/' "$stdlib/std/core/array.cj" > "$work/std/core/array.cj"
+bad_package 'invalid @Predicate field' --import-path "$work" "${imports[@]}"
+package_client=examples/generic-bubble-sort.cj
+cp "$stdlib/std/core/array.cj" "$work/std/core/array.cj"
+sed 's/this.order(other)/this.order(missing)/' "$stdlib/std/core/comparable.cj" > "$work/std/core/comparable.cj"
+bad_package "unbound name 'missing'" --import-path "$work" "${imports[@]}"
+# Omitting EQ from <= must break the client proof, even with the same operator name.
+sed 's/Ordering.LT || this.order(other) = Ordering.EQ/Ordering.LT/' "$stdlib/std/core/comparable.cj" > "$work/std/core/comparable.cj"
+build/cj2fcj --import-path "$work" "${imports[@]}" tests/ordering.cj > "$work/strict.json"
+"${java[@]}" fcj.Main "$work/strict.json" "$work/strict.cj" "$work/strict.vpr"
+if silicon "$work/strict"; then echo "accepted <= without ties" >&2; exit 1; fi
+grep -F 'Assert might fail' "$work/strict.log" || { tail -12 "$work/strict.log"; exit 1; }
+
+# Select another real interface and operator, with a precondition and a
+# nontrivial result definition. Neither operand order nor polarity is implicit.
+cat > "$work/std/core/comparable.cj" <<'CJ'
+package std.core
+public interface Less<T> {
+    @Pure func allowed(other: T): Bool
+    @Pure func ranks(other: T): Bool
+    @Requires[this.allowed(other)]
+    @Ensures[result = !other.ranks(this)]
+    operator func <(other: T): Bool
+}
+CJ
+cat > "$work/bound.cj" <<'CJ'
+import std.collection.ArrayList
+@Requires[x.allowed(y)]
+@Ensures[result = !y.ranks(x)]
+@Ensures[result = (x < y)]
+public func ordered<E>(a: ArrayList<E>, x: E, y: E): Bool where E <: Less<E> { x < y }
+CJ
+bound_client() {
+    build/cj2fcj --import-path "$work" "${imports[@]}" "$1" > "$work/bound.json"
+    "${java[@]}" fcj.Main "$work/bound.json" "$work/bound.out.cj" "$work/bound.vpr"
+}
+bound_client "$work/bound.cj"
+silicon "$work/bound" || { tail -12 "$work/bound.log"; exit 1; }
+build/cj2fcj --import-path "$work" "${imports[@]}" "$work/bound.out.cj" > "$work/bound.roundtrip"
+cmp "$work/bound.json" "$work/bound.roundtrip"
+# Test the two call paths independently: neither may assume its precondition.
+for path in executable assertion; do
+    if [[ $path == executable ]]; then
+        sed '/^@/d' "$work/bound.cj" > "$work/unguarded.cj"
+    else
+        sed '/^@Requires/d; /ranks/d; s/{ x < y }/{ true }/' "$work/bound.cj" > "$work/unguarded.cj"
+    fi
+    bound_client "$work/unguarded.cj"
+    if silicon "$work/bound"; then echo "unchecked $path operator precondition" >&2; exit 1; fi
+    grep -i 'precondition.*might not hold' "$work/bound.log" || { tail -12 "$work/bound.log"; exit 1; }
+done
+rm "$work/std/core/array.cj" "$work/std/core/comparable.cj"
+rmdir "$work/std/core"
+package_client=examples/bubble-sort.cj
+sed 's/contents: Seq<T>/contents: Seq<Bool>/' "$model" > "$work/std/std.core.model.cj"
+bad_package 'expected RawArray.contents' --import-path "$work" --import-path "$stdlib" --import-path "$modules"
+
+package_client=$work/view.cj
+for contract in 'acc(a.contents)' '!a.state(q)' 'a.state(1)' 'a.valid()' 'a.missing(q)' \
+                'a.state([])' 'q.size = 0' 'q = [1]' 'ArrayList<Int64>.contents([1]).size = 1' \
+                'ArrayList<Bool>.contents(q).size = 0' 'ArrayList<Int64>.other(q).size = 0'; do
+    printf 'import std.collection.ArrayList\n@Given[q: ArrayList<Int64>.Q]\n@Requires[%s]\nfunc f(a: ArrayList<Int64>): Unit {}\n' \
+        "$contract" > "$package_client"
+    bad_package '@Requires:' "${imports[@]}"
+done
+
+for state in Q 'ArrayList<Bool>.Q' 'ArrayList<Int64>.Missing'; do
+    printf 'import std.collection.ArrayList\n@Given[q: %s]\nfunc f(a: ArrayList<Int64>): Unit {}\n' \
+        "$state" > "$package_client"
+    bad_package 'unknown specification type' "${imports[@]}"
+done
+member_client() {
+    printf 'import std.collection.ArrayList\n@Given[q: ArrayList<Int64>.Q]\nfunc f(a: ArrayList<Int64>): Unit {\n%s\n}\n' \
+        "$1" > "$package_client"
+    bad_package "$2" "${imports[@]}"
+}
+member_client 'a[0] = 1' 'missing ghost input'
+member_client '@CallProof[given q = [1]](a[0] = 1)' '@CallProof:'
+member_client '@CallProof[given q = q; bind typo as next](a[0] = 1)' "unknown bind 'typo'"
+member_client $'if (true) { @CallProof[given q = q; bind r as next](a[0] = 1) }\n@Assert(next = q)' "unbound name 'next'"
+
 run_native() {
     # The Nix SDK's interpreter and the shell's RUNPATH may use different glibc versions.
     if [[ -n ${NIX_CC:-} ]]; then
@@ -96,16 +221,24 @@ run_native() {
     fi
 }
 
-# The macro package depends on std.core. Erase from typed IR before
-# bootstrapping the package and link its native primitive implementations.
-for example in bubble-sort reverse returns; do
+# Use the same typed erasure for ordinary clients and package-private tests.
+for example in bubble-sort generic-bubble-sort ordering reverse returns; do
     "${java[@]}" fcj.Main --erase < "$work/$example.fcj.json" > "$work/$example.erased.cj"
 done
-core=$(realpath "$stdlib/std/core")
+core=()
+for file in "$stdlib"/std/core/*.cj; do
+    core+=("$PWD/build/native/std/core/${file##*/}")
+done
 client=$PWD/tests/array-clients.cj
+sort_client=$PWD/tests/sort-client.cj
+generic_client=$PWD/tests/generic-sort-client.cj
 (
     cd "$work"
-    "$CANGJIE_HOME/bin/cjc" --no-prelude "$core"/*.cj bubble-sort.erased.cj reverse.erased.cj returns.erased.cj "$client" \
+    "$CANGJIE_HOME/bin/cjc" --import-path "$modules" -L"$modules/std" bubble-sort.erased.cj "$sort_client" -o sort
+    run_native ./sort
+    "$CANGJIE_HOME/bin/cjc" --import-path "$modules" -L"$modules/std" generic-bubble-sort.erased.cj ordering.erased.cj "$generic_client" -o generic
+    run_native ./generic
+    "$CANGJIE_HOME/bin/cjc" --no-prelude "${core[@]}" reverse.erased.cj returns.erased.cj "$client" \
         -lcangjie-std-coreFFI -o clients
     run_native ./clients
 )
@@ -130,7 +263,7 @@ source_file=$PWD/examples/arithmetic.cj
 (
     cd "$work"
     for input in "$source_file" arithmetic.cj; do
-        "$CANGJIE_HOME/bin/cjc" --int-overflow throwing "$input" main.cj -o run
+        "$CANGJIE_HOME/bin/cjc" --import-path "$modules" -L"$modules/std" --int-overflow throwing "$input" main.cj -o run
         actual=$(run_native ./run)
         [[ $actual == $'9223372036854775807\n-9223372036854775808\n42\n3\n9\n3\ntrue\nfalse\n1\n-2\n2\n0' ]] ||
             { echo "unexpected output from $input: $actual" >&2; exit 1; }
@@ -155,6 +288,7 @@ reject() {
     test ! -s "$work/bad.json"
     grep -F "$2" "$work/error" || { cat "$work/error" >&2; exit 1; }
 }
+reject $'import formal.*\nfunc wrong(): Unit {}' 'expected a single contracted class import'
 reject 'func bad(): Int64 { true }' 'Cangjie compilation failed'
 reject $'func good(): Int64 { 1 }\nfunc bad(x: Int64): Int64 { x & x }' 'unsupported:'
 reject $'func bad(x: Int64): Int64 { var y = x; y &= x; y }' 'unsupported:'
@@ -202,6 +336,42 @@ bad_ir() {
     grep -F "$1" "$work/error" || { cat "$work/error" >&2; exit 1; }
     test ! -e "$work/bad.vpr"
 }
+jq '.functions[0].typeParameter = "E"' "$work/generic-bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'type parameter must match the generic model'
+jq '(.. | objects | select(.kind == "boundCall").value) = "!="' \
+    "$work/generic-bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'no bound member contract for !='
+jq '(.. | objects | select(.kind == "ordering").value) = "Unknown"' \
+    "$work/ordering.fcj.json" > "$work/bad.json"
+bad_ir 'invalid Ordering case: Unknown'
+jq '(.. | objects | select(.kind == "boundMethod").value) = ">"' \
+    "$work/ordering.fcj.json" > "$work/bad.json"
+bad_ir 'wrong bound member kind for >'
+jq '(.model.intrinsics[] | select(.member == "operator").annotations[0].tree.children) |= [.[0], .[0]]' \
+    "$work/generic-bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'result outside postcondition'
+jq 'walk(if type == "object" and .kind == "intrinsic" and .args[0].type == "T" then
+    {kind:"binary", type:"Bool", op:">", left:.args[0], right:.args[1]} else . end)' \
+    "$work/generic-bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'invalid operands: T > T'
+# A forged field read must not turn a predicate argument into independent state.
+jq '(.functions[0].annotations[] | select(.name == "Requires").tree.children[1]) =
+    {kind:"field",value:"contents",type:"Seq<Int>",id:.functions[0].params[0].id}' \
+    "$work/bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'cannot access raw storage through a predicate'
+jq '.model.predicates |= reverse' "$work/bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'expected class and struct predicate declarations'
+jq '.model.associated.representation = "Seq<Bool>"' "$work/bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'invalid associated type representation'
+jq '(.functions[0].annotations[] | select(.name == "Given").tree.children[0].type) = "ArrayList<Bool>.Q"' \
+    "$work/bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'unknown specification type: ArrayList<Bool>.Q'
+jq '(.functions[0].annotations[] | select(.name == "Ensures").tree | .. | objects |
+     select(.kind == "observe").value) = "unknown"' "$work/bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'unknown static observation unknown'
+jq '(.functions[0].body | .. | objects | select(.kind == "bind").children[0].type) = "Seq<Int64>"' \
+    "$work/bubble-sort.fcj.json" > "$work/bad.json"
+bad_ir 'witness type mismatch'
 for clause in 'Requires[g(x) > 0]' 'Ensures[g(x) = result]' 'Decreases[g(x)]'; do
     printf '%s\n' "@$clause" '@Pure func f(x: Int): Int { x }' '@Pure func g(x: Int): Int { f(x) }' > "$work/cycle.cj"
     build/cj2fcj "$work/cycle.cj" > "$work/bad.json"
@@ -354,11 +524,8 @@ for corrupt in '.functions[0].visibility = "unknown"' \
 done
 
 diff -u examples/macros.cj "$work/macros.cj"
-formal=$PWD/../cangjie/formal.cj
-(
-    cd "$work"
-    mkdir formal
-    "$CANGJIE_HOME/bin/cjc" "$formal" --compile-macro -o formal
-    "$CANGJIE_HOME/bin/cjc" --import-path formal -Lformal macros.cj --output-type=staticlib -o libmacros.a
-    "$CANGJIE_HOME/bin/cjc" --import-path formal -Lformal pure.cj --output-type=staticlib -o libpure.a
-)
+for example in macros pure; do
+    "${java[@]}" fcj.Main --erase < "$work/$example.fcj.json" > "$work/$example.erased.cj"
+    "$CANGJIE_HOME/bin/cjc" --import-path "$modules" "$work/$example.erased.cj" \
+        --output-dir "$work" --output-type=staticlib -o "lib$example.a"
+done

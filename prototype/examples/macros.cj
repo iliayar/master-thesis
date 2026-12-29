@@ -1,5 +1,3 @@
-import formal.*
-
 @Given[history: Seq<Int>]
 @Requires[0 <= x && x < 10]
 @Ensures[result = old(x) + 1]

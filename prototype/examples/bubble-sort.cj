@@ -1,6 +1,6 @@
-package std.core
+package sorting
 
-import formal.*
+import std.collection.ArrayList
 
 // Number of occurrences in the first n positions, not just membership.
 @Requires[0 <= n && n <= xs.size]
@@ -11,24 +11,29 @@ import formal.*
     }
 }
 
-// key is arbitrary and erased. The same execution preserves the count of
-// every value, including values repeated in the input.
-@Given[key: Int]
-@Requires[acc(a.contents) && a.contents.size <= Int64.Max]
-@Ensures[acc(a.contents) && a.contents.size = old(a.contents).size]
-@Ensures[forall p: Int, q: Int :: 0 <= p && p < q && q < a.contents.size ==> a.contents[p] <= a.contents[q]]
-@Ensures[occurrences(a.contents, a.contents.size, key) = occurrences(old(a.contents), old(a.contents).size, key)]
-func bubbleSort(a: RawArray<Int64>): Unit {
-    let n = arraySize(a)
+@Pure func sorted(xs: Seq<Int>): Bool {
+    forall p: Int, q: Int :: 0 <= p && p < q && q < xs.size ==> xs[p] <= xs[q]
+}
+
+@Given[before: ArrayList<Int64>.Q]
+@Requires[a.state(before)]
+@Ensures[exists after: ArrayList<Int64>.Q :: a.state(after) &&
+    ArrayList<Int64>.contents(after).size = ArrayList<Int64>.contents(before).size &&
+    sorted(ArrayList<Int64>.contents(after)) &&
+    (forall key: Int ::
+        occurrences(ArrayList<Int64>.contents(after), ArrayList<Int64>.contents(after).size, key) =
+        occurrences(ArrayList<Int64>.contents(before), ArrayList<Int64>.contents(before).size, key))]
+public func bubbleSort(a: ArrayList<Int64>): Unit {
+    let n = a.size
     var limit = n
     while (limit > 1) {
         var j: Int64 = 0
         while (j < limit - 1) {
-            let left = arrayGetUnchecked(a, j)
-            let right = arrayGetUnchecked(a, j + 1)
+            let left = a[j]
+            let right = a[j + 1]
             if (left > right) {
-                arraySetUnchecked(a, j, right)
-                arraySetUnchecked(a, j + 1, left)
+                a[j] = right
+                a[j + 1] = left
             }
             j = j + 1
         }

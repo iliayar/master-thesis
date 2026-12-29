@@ -1,5 +1,3 @@
-import formal.*
-
 @Ensures[result = ()]
 func emptyUnit(): Unit {}
 

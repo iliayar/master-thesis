@@ -2,13 +2,55 @@ package fcj
 
 import Spec._
 import viper.silver.{ast => v}
+import viper.silver.plugin.standard.adt.{Adt, AdtConstructor, AdtConstructorApp, AdtDiscriminatorApp, AdtType}
 
 private[fcj] object SilverSpec {
+  // One symbolic element sort per generic client. It has no arithmetic
+  // or ordering axioms: the caller must supply any laws used by the proof.
+  private val elementDomainName = "Element"
+  val elementType: v.DomainType = v.DomainType(elementDomainName, Map.empty[v.TypeVar, v.Type])(Nil)
+  private def boundObservation(name: String): String = "element_" + name
+  def operatorName(op: FormalCangjie.Op): String = "operator_" + op
+  def methodName(name: String): String = "bound_method_" + name
+  def elementDomain(bound: FormalCangjie.Bound): v.Domain = {
+    val observations = bound.observations.toVector.sortBy(_._1).map { case (name, result) =>
+      val params = Seq(v.LocalVarDecl("x", elementType)(), v.LocalVarDecl("y", elementType)())
+      v.DomainFunc(boundObservation(name), params, typ(result))(domainName = elementDomainName)
+    }
+    v.Domain(elementDomainName, observations, Nil)()
+  }
+
+  // The ADT fixes the cases of std.core.Ordering, not how elements compare.
+  lazy val orderingType: AdtType = AdtType("Ordering", Map.empty[v.TypeVar, v.Type])(Nil)
+  lazy val orderingAdt: Adt = {
+    val constructors = orderingCases.map { name =>
+      AdtConstructor(name, Nil)(v.NoPosition, v.NoInfo, orderingType, orderingType.adtName, v.NoTrafos)
+    }
+    Adt(orderingType.adtName, constructors)()
+  }
+  private lazy val orderingValues = orderingAdt.constructors.iterator.map { c =>
+    c.name -> AdtConstructorApp(c, Nil, Map.empty[v.TypeVar, v.Type])()
+  }.toMap
+
   def typ(tpe: Type): v.Type = tpe match {
     case IntType | Int64Type | StringType => v.Int
     case BoolType => v.Bool
+    case OrderingType => orderingType
     case UnitType | RefType => v.Ref
     case SeqType(element) => v.SeqType(typ(element))
+    case _: ElementType => elementType
+    case state: StateType => v.DomainType(stateName(state), Map.empty[v.TypeVar, v.Type])(Nil)
+  }
+
+  // A program imports one instantiated model. Only its observation is
+  // available on abstract states, with no axioms about the representation.
+  private def stateName(state: StateType): String = "state_" + state.name
+  private def observationName(name: String): String = "observe_" + name
+  def stateDomain(a: FormalCangjie.Associated): v.Domain = {
+    val domain = stateName(a.state)
+    val q = v.LocalVarDecl("q", typ(a.state))()
+    val observe = v.DomainFunc(observationName(a.observation), Seq(q), typ(a.representation))(domainName = domain)
+    v.Domain(domain, Seq(observe), Nil)()
   }
 
   def pureName(name: String): String = "pure_" + name
@@ -93,10 +135,67 @@ private[fcj] object SilverSpec {
       v.Let(magnitude, result, withSign(magnitude.localVar, negative))())())()
   }
 
+  private def fieldPermission(loc: v.FieldAccess, name: String, declared: Type): v.Exp = {
+    val permission = v.FieldAccessPredicate(loc, None)()
+    domain(declared, loc, name).fold[v.Exp](permission)(valid => v.And(permission, valid)())
+  }
+
+  private def predicateName(name: String, inline: Boolean): String =
+    (if (inline) "inline_" else "pred_") + name
+
+  private final case class MemberValue(values: Vector[v.Exp], permission: Option[v.Exp])
+
+  // An inline struct has no heap identity. Its predicate takes the field
+  // values in declaration order; their locations belong to the outer class.
+  def predicates(declarations: Vector[FormalCangjie.Predicate]): (Vector[v.Field], Vector[v.Predicate]) = {
+    if (declarations.isEmpty) return (Vector.empty, Vector.empty)
+    val outer = declarations.head
+    val structs = declarations.tail
+    val owner = v.LocalVarDecl("owner", v.Ref)()
+    val fields = Vector.newBuilder[v.Field]
+
+    def declared(tpe: String): Type = if (tpe == "Int64") Int64Type else RefType
+
+    def predicate(p: FormalCangjie.Predicate, receiver: Vector[v.LocalVarDecl],
+                  members: Map[String, MemberValue], bounds: Vector[v.Exp], inline: Boolean): v.Predicate = {
+      val body = expression(p.body, pure = false, members = members)
+      val checked = (bounds ++ validity(p.param)).foldRight(body)((check, rest) => v.And(check, rest)())
+      v.Predicate(predicateName(p.name, inline), receiver :+ decl(p.param), Some(checked))()
+    }
+
+    val members = outer.fields.iterator.zipWithIndex.map { case ((name, tpe), index) =>
+      def field(path: String, spelling: String): (v.FieldAccess, v.Exp) = {
+        val t = declared(spelling)
+        val f = v.Field(s"rep_${index}_$path", typ(t))()
+        fields += f
+        val loc = v.FieldAccess(owner.localVar, f)()
+        (loc, fieldPermission(loc, f.name, t))
+      }
+      val locations = structs.find(_.owner == tpe.takeWhile(_ != '<')) match {
+        case Some(struct) => struct.fields.map { case (child, t) => field(s"${name}_$child", t) }
+        case None => Vector(field(name, tpe))
+      }
+      val (values, permissions) = locations.unzip
+      name -> MemberValue(values, Some(permissions.reduceLeft((a, b) => v.And(a, b)())))
+    }.toMap
+    val nonNull = v.NeCmp(owner.localVar, v.NullLit()())()
+    val root = predicate(outer, Vector(owner), members, Vector(nonNull), inline = false)
+    val nested = structs.map { p =>
+      val params = p.fields.map { case (name, t) => v.LocalVarDecl("member_" + name, typ(declared(t)))() }
+      val bindings = p.fields.zip(params)
+      val values = bindings.iterator.map { case ((name, _), arg) =>
+        name -> MemberValue(Vector(arg.localVar), None)
+      }.toMap
+      val bounds = bindings.flatMap { case ((name, t), arg) => domain(declared(t), arg.localVar, name) }
+      predicate(p, params, values, bounds, inline = true)
+    }
+    (fields.result(), root +: nested)
+  }
+
   def term(e: Expr): v.Exp = expression(e, pure = false)
   def pureTerm(e: Expr): v.Exp = expression(e, pure = true)
 
-  private def expression(e: Expr, pure: Boolean): v.Exp = {
+  private def expression(e: Expr, pure: Boolean, members: Map[String, MemberValue] = Map.empty): v.Exp = {
     var nextDivision = 0
     def access(field: Field): v.FieldAccess =
       v.FieldAccess(lower(field.receiver), ghostField(field.name, field.tpe))()
@@ -106,23 +205,39 @@ private[fcj] object SilverSpec {
       case Result(tpe) => if (pure) v.Result(typ(tpe))() else v.LocalVar("ret", typ(tpe))()
       case PureCall(name, args, tpe) =>
         v.FuncApp(pureName(name), args.map(lower))(v.NoPosition, v.NoInfo, typ(tpe), v.NoTrafos)
+      case BoundObserve(name, receiver, argument, tpe) =>
+        v.DomainFuncApp(boundObservation(name), Seq(lower(receiver), lower(argument)), Map.empty[v.TypeVar, v.Type])(
+          v.NoPosition, v.NoInfo, typ(tpe), elementDomainName, v.NoTrafos)
+      case BoundCall(op, left, right, tpe) =>
+        v.FuncApp(operatorName(op), Seq(lower(left), lower(right)))(v.NoPosition, v.NoInfo, typ(tpe), v.NoTrafos)
+      case BoundMethod(name, receiver, argument, tpe) =>
+        v.FuncApp(methodName(name), Seq(lower(receiver), lower(argument)))(v.NoPosition, v.NoInfo, typ(tpe), v.NoTrafos)
+      case Observe(state, name, argument, tpe) =>
+        v.DomainFuncApp(observationName(name), Seq(lower(argument)), Map.empty[v.TypeVar, v.Type])(
+          v.NoPosition, v.NoInfo, typ(tpe), stateName(state), v.NoTrafos)
       case Number(n) => v.IntLit(n)()
       case Bool(true) => v.TrueLit()()
       case Bool(false) => v.FalseLit()()
+      case OrderingValue(name) => orderingValues(name)
       case Text(spelling) => v.IntLit(stringCode(spelling))()
       case UnitValue => v.NullLit()()
       case Sequence(elements, tpe) =>
         if (elements.isEmpty) v.EmptySeq(typ(tpe.element))()
         else v.ExplicitSeq(elements.map(lower))()
       case Index(base, index, _) => v.SeqIndex(lower(base), lower(index))()
+      case Range(base, start, end) => v.SeqDrop(v.SeqTake(lower(base), lower(end))(), lower(start))()
       case Update(base, index, value) => v.SeqUpdate(lower(base), lower(index), lower(value))()
       case field: Field => access(field)
-      case Access(field) =>
-        val loc = access(field)
-        val permission = v.FieldAccessPredicate(loc, None)()
-        domain(field.declared, loc, field.name).fold[v.Exp](permission) { valid =>
-          v.And(permission, valid)()
+      case Access(field) => fieldPermission(access(field), field.name, field.declared)
+      case Member(name, _) => members(name).values.head
+      case Own(member) => members(member.name).permission.get
+      case PredicateCall(receiver, name, argument) =>
+        val args = receiver match {
+          case member: Member => members(member.name).values
+          case _ => Vector(lower(receiver))
         }
+        val target = predicateName(name, inline = receiver.isInstanceOf[Member])
+        v.PredicateAccessPredicate(v.PredicateAccess(args :+ lower(argument), target)(), None)()
       case Old(value) => v.Old(lower(value))()
       case Conditional(condition, yes, no) => v.CondExp(lower(condition), lower(yes), lower(no))()
       case Unary(op, operand, _) =>
@@ -133,6 +248,12 @@ private[fcj] object SilverSpec {
           case "!" => v.Not(value)()
           case "| |" => v.SeqLength(value)()
         }
+      // For nullary cases equality is a tag test. The discriminator also
+      // triggers Silver's ADT exhaustiveness rule for an unknown value.
+      case Binary("=", value, OrderingValue(tag), _) =>
+        AdtDiscriminatorApp(orderingAdt, tag, lower(value), Map.empty[v.TypeVar, v.Type])()
+      case Binary("=", OrderingValue(tag), value, _) =>
+        AdtDiscriminatorApp(orderingAdt, tag, lower(value), Map.empty[v.TypeVar, v.Type])()
       case Binary(op, left, right, _) =>
         val a = lower(left)
         val b = lower(right)

@@ -1,7 +1,5 @@
 package std.core
 
-import formal.*
-
 // A second reference names the same storage. There is only one permission.
 @Requires[acc(a.contents) && a.contents.size <= Int64.Max]
 @Ensures[acc(a.contents) && a.contents.size = old(a.contents).size]

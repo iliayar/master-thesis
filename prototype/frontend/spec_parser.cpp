@@ -122,6 +122,10 @@ struct Parser {
             }
             expect(">");
             type += '>';
+            if (take(".")) {
+                type += '.';
+                type += identifier();
+            }
         }
     }
 
@@ -229,7 +233,23 @@ struct Parser {
         if (peek() == '"') return stringLiteral();
         if (take("true")) return node(start, "bool", "true");
         if (take("false")) return node(start, "bool", "false");
-        if (nameStart(peek())) return node(start, "ref", identifier());
+        if (nameStart(peek())) {
+            auto name = identifier();
+            // The prototype imports one element specialization. Commit to a
+            // static selection only at ">.": otherwise '<' is comparison.
+            const auto saved = pos;
+            if (take("<") && nameStart(peek())) {
+                const auto first = pos;
+                while (namePart(peek())) ++pos;
+                auto arg = source.substr(first, pos - first);
+                trivia();
+                if (take(">") && starts(".")) {
+                    return node(start, "type", std::string(name) + "<" + std::string(arg) + ">");
+                }
+            }
+            pos = saved;
+            return node(start, "ref", name);
+        }
         if (take("(")) {
             if (take(")")) return node(start, "unit");
             auto inner = expression();
@@ -252,11 +272,12 @@ struct Parser {
         auto base = atom();
         for (;;) {
             const size_t start = pos;
-            if (take(".")) {
+            if (!starts("..") && take(".")) {
                 base = node(start, "select", identifier(), std::move(base));
             } else if (take("[")) {
                 auto index = expression();
                 if (take(":=")) base = node(start, "update", {}, std::move(base), std::move(index), expression());
+                else if (take("..")) base = node(start, "range", {}, std::move(base), std::move(index), expression());
                 else base = node(start, "index", {}, std::move(base), std::move(index));
                 expect("]");
             } else if (take("(")) {
@@ -428,6 +449,11 @@ struct Parser {
         expect("func");
         const auto start = pos;
         auto function = node(start, "pure", identifier());
+        string_view parameter, bound;
+        if (take("<")) {
+            parameter = identifier();
+            expect(">");
+        }
         expect("(");
         if (!take(")")) {
             binders(function);
@@ -435,9 +461,23 @@ struct Parser {
         }
         expect(":");
         typeName(function.type);
+        if (!parameter.empty()) {
+            expect("where");
+            expect(parameter);
+            expect("<:");
+            bound = identifier();
+            expect("<");
+            expect(parameter);
+            expect(">");
+        }
         expect("{");
         function.children.push_back(expression());
         function.children.push_back(std::move(contracts));
+        if (!parameter.empty()) {
+            auto binder = node(start, "typeParameter", parameter);
+            binder.type = bound;
+            function.children.push_back(std::move(binder));
+        }
         expect("}");
         return function;
     }
@@ -462,8 +502,14 @@ struct Parser {
             values(result, "output");
             return result;
         }
+        if (name == "Ghost") {
+            auto decl = statement();
+            if (decl.kind != "let" && decl.kind != "var") specError(macro, 0, "expected a ghost local");
+            return node(0, "proof", {}, std::move(decl));
+        }
         if (name == "Proof") return proof(false);
-        if (name == "Requires" || name == "Ensures" || name == "Invariant" || name == "Assert") {
+        if (name == "Predicate" || name == "Observation" || name == "Requires" || name == "Ensures" ||
+            name == "Invariant" || name == "Assert") {
             return expression();
         }
         specError(macro, 0, "unknown macro @" + name);

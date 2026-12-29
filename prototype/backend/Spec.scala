@@ -6,10 +6,14 @@ object Spec {
   case object IntType extends Type
   case object Int64Type extends Type
   case object BoolType extends Type
+  case object OrderingType extends Type
+  val orderingCases = Vector("LT", "GT", "EQ")
   case object StringType extends Type
   case object UnitType extends Type
   case object RefType extends Type
   final case class SeqType(element: Type) extends Type
+  final case class ElementType(name: String) extends Type
+  final case class StateType(owner: String, name: String) extends Type
   private[fcj] def lifted(t: Type): Type = t match {
     case Int64Type => IntType
     case SeqType(element) => SeqType(lifted(element))
@@ -32,8 +36,17 @@ object Spec {
   final case class Ref(binding: Binder) extends Expr { def tpe: Type = binding.tpe }
   final case class Field(receiver: Expr, name: String, tpe: Type, declared: Type) extends Expr
   final case class Access(field: Field) extends Expr { def tpe: Type = BoolType }
+  final case class Member(name: String, tpe: Type) extends Expr
+  final case class Own(member: Member) extends Expr { def tpe: Type = BoolType }
+  final case class PredicateCall(receiver: Expr, name: String, argument: Expr) extends Expr { def tpe: Type = BoolType }
+  final case class Range(base: Expr, start: Expr, end: Expr) extends Expr { def tpe: Type = base.tpe }
   final case class Result(tpe: Type) extends Expr
   final case class PureCall(name: String, args: Vector[Expr], tpe: Type) extends Expr
+  final case class Observe(state: StateType, name: String, argument: Expr, tpe: SeqType) extends Expr
+  final case class BoundObserve(name: String, receiver: Expr, argument: Expr, tpe: Type) extends Expr
+  final case class BoundCall(op: FormalCangjie.Op, left: Expr, right: Expr, tpe: Type) extends Expr
+  final case class BoundMethod(name: String, receiver: Expr, argument: Expr, tpe: Type) extends Expr
+  final case class OrderingValue(name: String) extends Expr { def tpe: Type = OrderingType }
   final case class Number(value: BigInt) extends Expr { def tpe: Type = IntType }
   final case class Bool(value: Boolean) extends Expr { def tpe: Type = BoolType }
   final case class Text(spelling: String) extends Expr { def tpe: Type = StringType }

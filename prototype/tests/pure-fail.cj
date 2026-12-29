@@ -1,5 +1,3 @@
-import formal.*
-
 @Requires[0 < x]
 @Pure func positive(x: Int): Int { x }
 

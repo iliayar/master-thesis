@@ -1,8 +1,8 @@
-FLAGS="--debug-macro --import-path out -Woff all -Lout -g -j1"
-
-[ -d out ] && rm -rf out
-mkdir -p out
-
-cjc $FLAGS formal.cj --compile-macro -o out
-cjc $FLAGS test.cj --output-type=exe -o main
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+make -s -C ../prototype erase-annotations INPUT="$PWD/test.cj" > "$work/test.cj"
+cjc "$work/test.cj" --output-type=exe -o main
 

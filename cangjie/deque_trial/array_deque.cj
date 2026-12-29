@@ -13,8 +13,6 @@
  */
 package std.collection
 
-import formal.*
-
 // FormalCangjie trial of std.collection.ArrayDeque, runtime 1e426a3198a4.
 // The executable code below is upstream, including the failing copy in grow.
 // Replay: python3 experiments/stdlib/deque/replay.py /path/to/cangjie_runtime

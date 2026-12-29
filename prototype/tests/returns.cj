@@ -1,7 +1,5 @@
 package std.core
 
-import formal.*
-
 @Requires[acc(a.contents)]
 @Ensures[result = a && acc(result.contents)]
 @Ensures[result.contents = old(a.contents)]

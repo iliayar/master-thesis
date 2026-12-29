@@ -58,7 +58,15 @@ void loadPackage(Frontend& compiler, const std::string& package, const std::vect
             if (path.extension() != ".cj" || path.stem().extension() == ".model" || !entry.is_regular_file()) continue;
             auto file = std::filesystem::canonical(path).string();
             if (compiler.bufferCache.count(file)) continue;
-            compiler.bufferCache.emplace(file, readSource(file));
+            auto code = readSource(file);
+            // The checked client is already cached above. Remove library
+            // predicates, observations and contracts before package-private Sema.
+            if (package == CORE_PACKAGE_NAME && (code.find("Predicate") != std::string::npos ||
+                code.find("Pure") != std::string::npos || code.find("Requires") != std::string::npos ||
+                code.find("Ensures") != std::string::npos)) {
+                code = fcj::eraseAnnotations(file, std::move(code));
+            }
+            compiler.bufferCache.emplace(file, std::move(code));
             found = true;
         }
         if (!found) continue;
@@ -95,7 +103,10 @@ void translate(const std::string& path, const char** envp, const std::string& mo
     }
     Frontend compiler(invocation, diagnostics);
     compiler.bufferCache.emplace(path, std::move(code));
-    if (!package.empty()) loadPackage(compiler, package, options.importPaths);
+    if (package == CORE_PACKAGE_NAME || (!package.empty() &&
+        !FileUtil::FindSerializationFile(package, ".model.cj", options.importPaths).empty())) {
+        loadPackage(compiler, package, options.importPaths);
+    }
     if (!compiler.Compile(CompileStage::SEMA) || diagnostics.GetErrorCount() != 0) {
         throw std::runtime_error("Cangjie compilation failed");
     }
@@ -111,7 +122,7 @@ int main(int argc, const char** argv, const char** envp)
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--import-path" && i + 1 < argc) roots.emplace_back(argv[++i]);
-        else if ((arg == "--inspect" || arg == "--proofs") && mode.empty()) mode = arg;
+        else if ((arg == "--inspect" || arg == "--proofs" || arg == "--erase-annotations") && mode.empty()) mode = arg;
         else if (!arg.empty() && arg.front() != '-' && path.empty()) path = arg;
         else {
             path.clear();
@@ -119,11 +130,15 @@ int main(int argc, const char** argv, const char** envp)
         }
     }
     if (path.empty()) {
-        std::cerr << "usage: cj2fcj [--inspect|--proofs] [--import-path dir]... source.cj\n";
+        std::cerr << "usage: cj2fcj [--inspect|--proofs|--erase-annotations] [--import-path dir]... source.cj\n";
         return 2;
     }
     try {
-        translate(std::filesystem::canonical(path).string(), envp, mode, roots);
+        if (mode == "--erase-annotations") {
+            std::cout << fcj::eraseAnnotations(path, readSource(path));
+        } else {
+            translate(std::filesystem::canonical(path).string(), envp, mode, roots);
+        }
     } catch (const std::exception& error) {
         std::cerr << path << ": " << error.what() << '\n';
         return 1;

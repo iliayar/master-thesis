@@ -25,13 +25,13 @@ func collectionToString<C, T>(col: C): String where C <: Collection<T>, T <: ToS
 """
 
 
-def run_native(work: Path, text: str, corrected: bool, macro_dir: Path):
+def run_native(work: Path, text: str, corrected: bool):
     """Use exactly the supplied copy line; corrected selects the oracle only."""
-    work, macro_dir = work.resolve(), macro_dir.resolve()
+    work = work.resolve()
     name = 'corrected' if corrected else 'pinned'
     src, exe = work / f'{name}.cj', work / name
     # Do not import std.collection.*: ArrayDeque and its iterator must always
-    # resolve to the declarations in text. Keep its formal.* import and macros.
+    # resolve to the declarations in text.
     package = 'package std.collection\n'
     if text.count(package) != 1:
         raise ValueError('expected pinned std.collection package declaration')
@@ -39,7 +39,7 @@ def run_native(work: Path, text: str, corrected: bool, macro_dir: Path):
                         'import std.collection.ConcurrentModificationException\n')
     text = text.replace('.getUnchecked(', '.replayGet(').replace('.setUnchecked(', '.replaySet(')
     src.write_text(text + '\n' + ADAPTER + '\n' + (HERE / 'client.cj').read_text())
-    subprocess.run([os.environ.get('CJC', 'cjc'), '--import-path', macro_dir, f'-L{macro_dir}',
+    subprocess.run([os.environ.get('CJC', 'cjc'),
                     '--int-overflow', 'throwing', src, '-o', exe], cwd=work, check=True, timeout=60)
     trace = subprocess.check_output([exe], cwd=work, text=True, timeout=10)
     after = '[20, 30, 40]' if corrected else '[0, 0, 20]'

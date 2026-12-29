@@ -19,7 +19,7 @@ object Main {
     val helpers = for {
       f <- program.pure.iterator
       key <- f.agentSite.iterator
-    } yield key -> JsObject("kind" -> JsString("Pure"), "payload" -> JsString(SpecSource.pure(f)))
+    } yield key -> JsObject("kind" -> JsString("Pure"), "payload" -> JsString(SpecSource.pure(f, program.model.flatMap(_.bound))))
     val grouped = (helpers ++ items).toVector.groupMap(_._1)(_._2)
     JsObject(grouped.iterator.map { case (site, entries) => site -> JsArray(entries) }.toMap)
   }
@@ -27,7 +27,7 @@ object Main {
   def main(args: Array[String]): Unit = {
     def reportModel(program: FormalCangjie.Program): Unit = {
       program.model.foreach(m => System.err.println(
-        s"Conditional client check: assuming ${m.pkg}.${m.tpe} contracts, not verifying their implementation."))
+        s"Conditional client check: assuming ${m.pkg}.${m.tpe} contracts${m.boundAssumption}, not verifying their implementation."))
     }
     val fromStdin = args.length == 1 && Set("--view", "--view-viper", "--erase", "--edits")(args(0))
     if (!fromStdin && args.length != 3) {

@@ -9,10 +9,13 @@ private[fcj] object SpecSource {
     case IntType => "Int"
     case Int64Type => "Int64"
     case BoolType => "Bool"
+    case OrderingType => "Ordering"
     case StringType => "String"
     case UnitType => "Unit"
     case RefType => "Ref"
     case SeqType(element) => s"Seq<${typ(element)}>"
+    case ElementType(name) => name
+    case StateType(owner, name) => s"$owner.$name"
   }
 
   private def binder(b: Binder): String = s"${b.name}: ${typ(b.declared)}"
@@ -34,12 +37,28 @@ private[fcj] object SpecSource {
 
   def expr(e: Expr, minimum: Int = 0): String = {
     def group(level: Int, text: String): String = if (level < minimum) s"($text)" else text
+    def infix(op: String, left: Expr, right: Expr): String = {
+      val p = precedence(op)
+      val rightAssoc = op == "==>"
+      val l = expr(left, if (rightAssoc) p + 1 else p)
+      val r = expr(right, if (rightAssoc) p else p + 1)
+      group(p, s"$l $op $r")
+    }
     e match {
       case Ref(binding) => binding.name
       case Field(receiver, name, _, _) => s"${expr(receiver)}.$name"
       case Access(field) => s"acc(${expr(field)})"
+      case Member(name, _) => s"this.$name"
+      case Own(member) => s"acc(${expr(member)})"
+      case PredicateCall(receiver, name, argument) => s"${expr(receiver)}.$name(${expr(argument)})"
+      case Range(base, start, end) => s"${expr(base, 10)}[${expr(start)}..${expr(end)}]"
       case Result(_) => "result"
       case PureCall(name, args, _) => s"$name(${expressions(args)})"
+      case Observe(state, name, argument, _) => s"${state.owner}.$name(${expr(argument)})"
+      case BoundObserve(name, receiver, argument, _) => s"${expr(receiver, 10)}.$name(${expr(argument)})"
+      case BoundMethod(name, receiver, argument, _) => s"${expr(receiver, 10)}.$name(${expr(argument)})"
+      case OrderingValue(name) => s"Ordering.$name"
+      case BoundCall(op, left, right, _) => infix(op.symbol, left, right)
       case Number(value) => value.toString
       case Bool(value) => value.toString
       case Text(spelling) => spelling
@@ -51,12 +70,7 @@ private[fcj] object SpecSource {
       case Unary("| |", operand, _) => s"${expr(operand, 10)}.size"
       case Unary(op, operand, _) => group(9, op + expr(operand, 10))
       case Binary(op @ ("div" | "mod"), left, right, _) => s"$op(${expr(left)}, ${expr(right)})"
-      case Binary(op, left, right, _) =>
-        val p = precedence(op)
-        val rightAssoc = op == "==>"
-        val l = expr(left, if (rightAssoc) p + 1 else p)
-        val r = expr(right, if (rightAssoc) p else p + 1)
-        group(p, s"$l $op $r")
+      case Binary(op, left, right, _) => infix(op, left, right)
       case Quantified(kind, params, triggers, body) =>
         val patterns = triggers.iterator.map(ts => s"{${expressions(ts)}} ").mkString
         group(0, s"$kind ${binders(params)} :: $patterns${expr(body)}")
@@ -64,9 +78,17 @@ private[fcj] object SpecSource {
     }
   }
 
-  def pure(f: FormalCangjie.PureFunction, modifier: String = ""): String = {
+  def signature(name: String, parameter: Option[String], bound: Option[FormalCangjie.Bound],
+                params: String, result: String): String =
+    parameter match {
+      case Some(t) => s"func $name<$t>($params): $result where $t <: ${bound.get.name}<$t>"
+      case None => s"func $name($params): $result"
+    }
+
+  def pure(f: FormalCangjie.PureFunction, bound: Option[FormalCangjie.Bound], modifier: String = ""): String = {
     val contracts = f.annotations.iterator.map(a => s"${a.name}[${clause(a.tree)}]\n").mkString
-    s"${contracts}${modifier}func ${f.name}(${binders(f.params)}): ${typ(f.returnType)} { ${expr(f.body)} }"
+    val header = signature(f.name, f.typeParameter, bound, binders(f.params), typ(f.returnType))
+    s"$contracts$modifier$header { ${expr(f.body)} }"
   }
 
   private def block(proof: Proof): String = s"{ ${steps(proof)} }"

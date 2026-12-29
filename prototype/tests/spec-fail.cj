@@ -1,5 +1,3 @@
-import formal.*
-
 @Given[low: Int, high: Int]
 @Requires[x >= 0]
 @Requires[low < high]

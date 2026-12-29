@@ -27,36 +27,6 @@ def tokens(text):
     return [t for t in LEX.findall(text) if not t.startswith(('//', '/*'))]
 
 
-def executable(text):
-    """Erase only the proof constructs used here. All other tokens must match."""
-    ts = tokens(text)
-    result = []
-    i = 0
-    while i < len(ts):
-        if ts[i:i+4] == ['import', 'formal', '.', '*']:
-            i += 4
-            continue
-        if ts[i] != '@' or ts[i+1] not in ('Requires', 'Ensures', 'Given', 'Predicate', 'Ghost'):
-            result.append(ts[i])
-            i += 1
-            continue
-        decl = ts[i+1] in ('Predicate', 'Ghost')
-        opening, closing = ('{', '}') if decl else ('[', ']')
-        i += 2
-        if decl and ts[i] == 'func':
-            i = ts.index('{', i)
-        if ts[i] != opening:
-            raise ValueError('unsupported proof construct')
-        depth = 1
-        i += 1
-        while depth and i < len(ts):
-            depth += (ts[i] == opening) - (ts[i] == closing)
-            i += 1
-        if depth:
-            raise ValueError('unterminated proof construct')
-    return result
-
-
 def lower(text):
     [(src, dst)] = COPY.findall(text)
     offsets = {'_head': 'h', '0': '0'}
@@ -93,19 +63,16 @@ def main():
     parser.add_argument('checkout', type=Path)
     checkout = parser.parse_args().checkout.resolve()
     pinned = subprocess.check_output(['git', '-C', checkout, 'show', f'{REV}:{SRC}'], text=True)
-    annotated = (ROOT / 'cangjie/deque_trial/array_deque.cj').read_text()
-    if executable(annotated) != tokens(pinned) or COPY.findall(pinned) != [('0', '_head')]:
+    source = ROOT / 'cangjie/deque_trial/array_deque.cj'
+    erased = subprocess.check_output(
+        ['make', '-s', '-C', ROOT / 'prototype', 'erase-annotations', f'INPUT={source}'], text=True, timeout=60)
+    if tokens(erased) != tokens(pinned) or COPY.findall(pinned) != [('0', '_head')]:
         raise ValueError('annotated class or copy site differs from the pinned implementation')
-    fixed = COPY.sub('_data.copyTo(newArr, _head, 0, _tail - _head)', annotated)
+    fixed = COPY.sub('_data.copyTo(newArr, _head, 0, _tail - _head)', erased)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        macros = work / 'macros'
-        macros.mkdir()
-        subprocess.run([os.environ.get('CJC', 'cjc'), '--compile-macro', '-Woff', 'unused',
-                        ROOT / 'cangjie/filter_trial/formal.cj', '-o', macros], cwd=work,
-                       check=True, timeout=60)
-        for text, corrected in ((annotated, False), (fixed, True)):
-            run_native(work, text, corrected, macros)
+        for text, corrected in ((erased, False), (fixed, True)):
+            run_native(work, text, corrected)
             verify(work, lower(text), corrected)
 
 

@@ -1,7 +1,5 @@
-import formal.*
-
 // From the repo root: python3 experiments/stdlib/filter/formal.py (cjc on PATH).
-// These macros erase annotations. The separately checked Viper encoding is in
+// Native replay erases annotations. The separately checked Viper encoding is in
 // experiments/stdlib/filter/; this executable is not a FormalCangjie verifier.
 
 // Closed Int64 instance of std.core.FilterIterator. Ghost Int is mathematical.

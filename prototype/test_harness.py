@@ -160,6 +160,19 @@ public func entry(x: Int64): Int64 {
             self.assertIn('sources for std.core not found', missing.stderr)
             self.assertEqual(state.read_bytes(), saved)
 
+    def test_proof_cannot_rewrite_user_ghost_local(self):
+        tools = self.tools('''public func check(x: Int64): Int64 {
+    @Ghost var saved = x
+    @Assert(saved = x)
+    return x
+}
+''')
+        step = site(tools.inspect(), 'Proof', 'check')
+        candidate = {step: [{'kind': 'Proof', 'payload': 'saved = 0'}]}
+        rejected = tools.frontend('--proofs', candidate)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn('assignment requires a mutable proof local', rejected.stderr)
+
     def test_protected_sites_and_payloads(self):
         tools = self.tools((ROOT / 'examples/repair.cj').read_text())
         program = tools.inspect()
@@ -243,6 +256,39 @@ public func entry(): Bool { true }
                 with self.assertRaises(ValueError):
                     tools.verify({helper: [{'kind': 'Pure', 'payload': payload}]})
 
+    def test_callproof_uses_member_formals_not_caller_outputs(self):
+        tools = self.tools('''import std.collection.ArrayList
+
+@Given[before: ArrayList<Bool>.Q]
+@Requires[a.state(before) && 0 < ArrayList<Bool>.contents(before).size]
+@Ensures[exists after: ArrayList<Bool>.Q :: a.state(after) &&
+    ArrayList<Bool>.contents(after) = ArrayList<Bool>.contents(before)[0 := true]]
+public func write(a: ArrayList<Bool>): Unit {
+    a[0] = true
+    let x = a[0]
+}
+''')
+        program = tools.inspect()
+        sites = program['sites']
+        calls = {s['callee']: key for key, s in sites.items() if 'CallProof' in s['kinds']}
+        setter, getter = calls['indexSet'], calls['indexGet']
+        self.assertEqual(sites[setter]['inputs'], {'q': 'ArrayList<Bool>.Q'})
+        self.assertEqual(sites[setter]['outputs'], {'r': 'ArrayList<Bool>.Q'})
+        self.assertEqual(sites[getter]['inputs'], sites[setter]['inputs'])
+        self.assertNotIn('outputs', sites[getter])
+        wrong = {setter: [{'kind': 'CallProof', 'payload': 'given q = before; bind after as next'}]}
+        with self.assertRaisesRegex(ValueError, "unknown bind 'after'; callee outputs: r"):
+            tools.verify(wrong)
+        before, after = sorted((k for k, s in sites.items() if 'Ghost' in s['kinds']), key=lambda k: sites[k]['line'])
+        proofs = {
+            before: [{'kind': 'Ghost', 'payload': 'var current = before'}],
+            setter: [{'kind': 'CallProof', 'payload': 'given q = current; bind r as next'}],
+            after: [{'kind': 'Proof', 'payload': 'current = next'}],
+            getter: [{'kind': 'CallProof', 'payload': 'given q = current'}],
+            site(program, 'Witness', 'write'): witness('after = current'),
+        }
+        self.assertEqual(tools.verify(proofs), '')
+
     def test_missing_evidence_and_helper(self):
         text = '''@Given[q: Int]
 @Requires[q = x]
@@ -254,7 +300,10 @@ public func caller(x: Int64): Int64 { h(x) }
 '''
         tools = self.tools(text)
         program = tools.inspect()
-        self.assertIn('missing ghost input', tools.frontend('--proofs', {}).stderr)
+        call = program['sites'][site(program, 'CallProof', 'h')]
+        self.assertEqual(call['callee'], 'f')
+        self.assertEqual(call['inputs'], {'q': 'Int'})
+        self.assertIn("missing ghost input 'q' of type Int", tools.frontend('--proofs', {}).stderr)
         proofs = {
             site(program, 'CallProof', 'h'): [{'kind': 'CallProof', 'payload': 'given q = x'}],
             site(program, 'Ensures', 'h'): [{'kind': 'Ensures', 'payload': 'result = x'}],
