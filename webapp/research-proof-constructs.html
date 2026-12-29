@@ -23,7 +23,7 @@
       <header class="research-intro">
         <p class="eyebrow">TARGET</p>
         <h2>Let the author supply the argument the solver cannot find</h2>
-        <p>The current dialect gives the agent assertions, loop invariants, and contracts on non-public functions. That covers safety and simple input/output properties. The stated goal is general proofs in the chosen logic, which also needs checked lemmas and limited ghost state. A tactic language or unrestricted ghost code is not required.</p>
+        <p>The <a href="/proposal-complete.html#entry-points">public entry points</a> have fixed requirements. The agent may supply assertions, loop invariants and contracts for <a href="/proposal-complete.html#dialect">eligible non-public helpers</a>. More general proofs also need checked lemmas and limited ghost state. A tactic language or unrestricted ghost code is not required.</p>
       </header>
       <nav class="research-contents" aria-label="Contents">
         <ol>
@@ -51,11 +51,11 @@
           <dt>Carrying facts through code</dt>
           <dd>Assertions and loop invariants (already in the proposal). Neither requires executable termination; operation-safety obligations stay separate.</dd>
           <dt>Naming what code computes</dt>
-          <dd>Pure functions and predicates (<code>count</code>, <code>sorted</code>) over mathematical integers, finite sequences, and the subset's enums. A sequence is a proof value, not a new executable collection. Recursive definitions need a checked decreasing measure; a pure function reading the heap needs a read footprint so callers know when its value is unchanged.</dd>
+          <dd><a href="/proposal-complete.html#pure-queries"><code>@Pure</code> functions</a> such as <code>count</code> and <code>sorted</code> operate on values, never the heap. Let an ownership predicate relate a collection to a sequence and pass the sequence to the function. It is a proof value, not a new executable collection. Recursive functions need a checked decreasing measure.</dd>
           <dt>Reusable facts</dt>
           <dd>Lemmas with checked bodies: parameters, calls to proved lemmas, local assertions, case splits, recursion on a smaller argument. Explicit witnesses for <code>exists</code> goals and arbitrary-element proofs for <code>forall</code> goals. Calculation chains and <code>assert … by</code> are optional shorthand.</dd>
           <dt>Remembering discarded values</dt>
-          <dd>Ghost locals and assignments at existing program points, e.g. a witness found inside a loop. Ghost values may read executable values but must never influence an executable branch, return, or write, and ghost computations must terminate. Defer ghost fields and ghost parameters of executable functions until a proof needs history across calls.</dd>
+          <dd>Use proof locals for a witness found inside a loop and <a href="/proposal-complete.html#ghost-outputs">ghost inputs and outputs</a> to carry it across calls. Ghost fields are user-owned. Proof computations must terminate and cannot influence executable branches, results or writes.</dd>
           <dt>Mutable classes</dt>
           <dd>A write footprint in contracts (ACSL <code>assigns</code>, or <a href="https://github.com/viperproject/gobra/blob/master/docs/tutorial.md#permissions-and-heap-manipulation">Gobra</a>-style permissions) so callers keep facts about unchanged fields, stated over locations because arguments may alias. A class invariant established by the constructor and restored before clients observe the object. Resource predicates with fold/unfold only if ownership of recursive structures must be transferred. Encoding: <a href="/research-r1-12.html#heap-access">R1.12 research</a>.</dd>
         </dl>

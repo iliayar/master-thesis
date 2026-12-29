@@ -9,12 +9,12 @@
   <script src="/katex.min.js" defer></script>
   <script src="/katex-auto-render.min.js" defer></script>
   <script src="/math.js" defer></script>
-  <title>When can an unchanged caller keep its proof? · Thesis</title>
+  <title>Agent edits and proof maintenance · Thesis</title>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to findings</a>
   <header class="masthead">
-    <div><p class="eyebrow">THESIS / RESEARCH / R1.2</p><h1>When can an unchanged caller keep its proof?</h1><p class="subtitle">What an old proof assumes about a call, and how to check those assumptions after an edit.</p></div>
+    <div><p class="eyebrow">THESIS / RESEARCH / R1.2</p><h1>Agent edits and proof maintenance</h1><p class="subtitle">Which annotations survive a source change, and when can an unchanged caller keep its proof?</p></div>
     <a class="button button-quiet" href="/research.html">All research</a>
   </header>
   <nav class="tabs research-nav" aria-label="Workspace">
@@ -25,12 +25,14 @@
     <article class="research-article">
       <header class="research-intro">
         <p class="eyebrow">R1.2 · COMPLETE PROPOSAL · DESIGN, NOT AN IMPLEMENTATION RESULT</p>
-        <h2>Keep the old call rule only if the replacement still implements it.</h2>
-        <p>A proof of a caller that used only a callee's contract remains a proof <em>under that contract</em>. It need not mention the callee's body. To use it for the edited program, establish that the current callee still supplies everything the old proof could assume, including the heap it had permission to keep. Otherwise recheck the caller. Keeping its invariant text for that recheck is useful, but is not keeping its verified result.</p>
-        <p>This note supports the <a href="/proposal-complete.html">separate complete thesis proposal</a>. It does not change the original proposal or close its review issue.</p>
+        <h2>Start with a structural diff and a clean check.</h2>
+        <p>The <a href="/proposal-complete.html#change-propagation">first implementation</a> keeps agent annotations only on unchanged functions and verifies the current scope again. This can save agent work without saving a single solver call. The alternatives below ask which extra machinery pays for itself.</p>
       </header>
       <nav class="research-contents" aria-label="Design questions">
         <ol>
+          <li><a href="#editing">How should the agent express an edit?</a></li>
+          <li><a href="#propagation">How much of a changed function should survive?</a></li>
+          <li><a href="#repair">How far should repair spread?</a></li>
           <li><a href="#substitution">Which direction must the guarantees go?</a></li>
           <li><a href="#frame">What can fail even with the same result?</a></li>
           <li><a href="#precedents">What have incremental verifiers actually reused?</a></li>
@@ -38,6 +40,45 @@
           <li><a href="#fallback">When is rechecking cheaper or necessary?</a></li>
         </ol>
       </nav>
+      <section id="editing">
+        <h2>How should the agent express an edit?</h2>
+        <p>Consider adding a loop invariant while preserving the loop guard and a user assertion immediately after it. The alternatives differ in what the agent submits, not in what it may change.</p>
+        <dl>
+          <dt>Structured operations — baseline</dt>
+          <dd>Select the loop node and request an invariant insertion. The frontend checks that the target belongs to the current tree, the operation is allowed there and the expression resolves in that scope. The agent can supply text, but both verification and display use the resulting typed expression. This limits the edit surface but requires operations for every supported proof construct.</dd>
+          <dt>Editable FormalCangjie text with validation</dt>
+          <dd>The agent edits familiar text and can make several related changes at once. Parse and resolve the result, then compare protected structure, ownership and bindings against the authoritative translation. A textual diff alone misses a new declaration that redirects an old call. <a href="https://arxiv.org/pdf/2409.13082">Yang et al., <cite>AutoVerus</cite>, §5</a> use syntax-tree comparison after erasing ghost code and separate checks on specifications.</dd>
+          <dt>Separate proof overlay</dt>
+          <dd>Store agent annotations separately and attach them to the generated program. This makes agent work easy to discard or exchange, but every attachment needs a target and scope. Two similar loops after a refactoring can make an old attachment ambiguous. An overlay can itself be edited structurally or as text.</dd>
+        </dl>
+      </section>
+      <section id="propagation">
+        <h2>How much of a changed function should survive?</h2>
+        <p>Compare the resolved trees generated from the two source revisions, excluding agent additions. A moved line need not change a function. A different overload selected at the same line does. A node identifier useful for an edit today need not identify anything in tomorrow’s tree.</p>
+        <pre><code>// Old agent annotations
+@Invariant(0 &lt;= i &amp;&amp; i &lt;= n)
+@Invariant(sum = prefixSum(a, i))
+
+// Source edit inside the loop
+sum += a[i]       // before
+sum += 2 * a[i]   // after</code></pre>
+        <dl>
+          <dt>Regenerate everything — control</dt>
+          <dd>Discard all agent annotations, including those in unrelated functions. No matching is needed. This measures the cost of proving the new revision from scratch.</dd>
+          <dt>Invalidate whole functions — baseline</dt>
+          <dd>Discard both invariants and any other agent annotations on this function. Do the same when no unique unchanged declaration can be identified, for example after a split. Regenerate protected requirements from the source. Keep annotations on unchanged functions and check them again, even if a callee changed.</dd>
+          <dt>Match individual nodes or proof goals</dt>
+          <dd>Try the old annotations at corresponding loops or calls, or match the new obligations to previous proof attempts. The index bound may still work. The old sum relation generally fails even if the loop header matches exactly. Recheck each candidate; leave ambiguous matches unattached. Measure whether fewer agent edits justify matching and replay costs.</dd>
+          <dt>Repair from the old proof and the diff</dt>
+          <dd>Give the agent the discarded proof as context rather than attaching it to new nodes. It might propose <code>sum = 2 * prefixSum(a, i)</code>. That still needs a proof, including the executable overflow checks. If the user still requires the original sum, changing the invariant cannot repair the program.</dd>
+        </dl>
+      </section>
+      <section id="repair">
+        <h2>How far should repair spread?</h2>
+        <p><strong>Baseline:</strong> recheck the current scope with the retained annotations. If a helper loses its inferred contract, an unchanged caller can lose a fact it needs. Keep the caller’s annotations and report the failed obligation. The failure does not by itself mean the caller needs an edit.</p>
+        <p><strong>Research option: preserve the old contract first.</strong> Try to prove the changed helper against its previous inferred contract before changing callers. If that fails, allow a different contract only on an <a href="/proposal-complete.html#dialect">eligible non-public helper</a>. Alternatively let the agent revise eligible helper contracts and caller proofs together. Compare the cost of local retries with the number of dependent repairs avoided. Neither policy authorizes weakening a user requirement.</p>
+        <p><strong>Research option: avoid solver work too.</strong> Reuse an identical verification task with complete dependency evidence, or check a changed contract against the old one. A proof that used only the old call rule remains conditional on that rule. To keep it, show that the replacement still supplies every guarantee and preserves the heap the caller could retain. Otherwise recheck the caller. The rest of this study concerns that stronger claim.</p>
+      </section>
       <section id="substitution">
         <h2>The caller gets to use the old contract</h2>
         <p><a href="https://doi.org/10.1145/2766446">Leavens and Naumann, <em>Behavioral Subtyping, Specification Inheritance, and Modular Reasoning</em></a>, justify reasoning about a dynamically dispatched call using the specification of the receiver's static type. Their model has sequential mutable objects, references and exceptions. The transferable idea is substitutability: an implementation selected at run time must satisfy the specification used by the client. A later source revision is not a subtype; the paper does not establish a cache rule for revisions. <a href="https://pm.inf.ethz.ch/publications/EilersMueller18.pdf">Nagini (§3)</a> provides a concrete precedent for generating additional Viper methods to check behavioral subtyping, separately from checking each method body.</p>
@@ -67,7 +108,7 @@ new: requires acc(c.value) &amp;&amp; acc(c.tag)
         <p><strong>Changed goal, same hint.</strong> <a href="https://doi.org/10.1007/978-3-642-54108-7_10">Bobot et al., <em>Preserving User Proofs across Specification Changes</em></a>, use goal shapes to match old proof attempts to new Why3 obligations. A similar goal is a destination for an attempt, not a proof of the new goal. The <a href="https://why3.org/doc/manpages.html#the-replay-command">Why3 replay manual</a> distinguishes reproducing recorded results from proving all goals. Likewise a suggested invariant, lemma application or prover script counts only after checking it against current obligations. See also <a href="/research-r1-11.html#proof-reuse">the R1.11 distinction between reuse and regeneration</a>.</p>
       </section>
       <section id="rule">
-        <h2>Proposed check: an old interface around a new modular call</h2>
+        <h2>Research option: an old interface around a new modular call</h2>
         <ol>
           <li><strong>Identify the task, not the method name.</strong> Regenerate and resolve the current source, including user-owned requirements. Record the caller's typed body, proof annotations, contract, generated obligations, bound call targets and visible specifications. Include the transitive definitions it can unfold, field/predicate encodings, domain axioms, imports and trusted contracts. An inlined body is a dependency; a genuinely hidden modular body is not. A hash indexes these inputs; it is not a test of logical equivalence.</li>
           <li><strong>Identify the verification environment.</strong> Pin the source semantics (e.g. overflow mode), translator and prelude, Silver/plugins, verification backend, solver builds and options, including enabled checks and resource policy. Keep evidence of which obligations completed successfully and under which explicit trust assumptions. A changed global axiom, a skipped check or a different dispatch target is not an unchanged task. A cache entry from an untrusted source is not proof evidence. Conservatively invalidate entries on an environment mismatch; a shorter time limit alone does not logically falsify an earlier proof.</li>
