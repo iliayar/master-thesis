@@ -22,6 +22,8 @@ object Cangjie {
     val inner = indent + "    "
     val code = new StringBuilder("{\n")
     head.foreach(a => code.append(s"$inner@${a.name}(${a.source})\n"))
+    def witnessLines(values: Vector[Annotation]): Unit =
+      values.foreach(a => code.append(s"@Witness(${a.source})\n$inner"))
     body.foreach { stmt =>
       code.append(inner)
       stmt match {
@@ -29,13 +31,15 @@ object Cangjie {
           val keyword = if (binding.mutable) "var" else "let"
           code.append(s"$keyword ${declaration(binding)} = ${expression(value)}")
         case Assign(target, value) => code.append(s"${expression(target)} = ${expression(value)}")
-        case If(condition, yes, no) =>
+        case If(condition, yes, no, witnesses) =>
+          witnessLines(witnesses)
           code.append(s"if (${expression(condition)}) ${block(yes, inner)}")
           if (no.nonEmpty) code.append(s" else ${block(no, inner)}")
         case While(condition, head, body) => code.append(s"while (${expression(condition)}) ${block(body, inner, head)}")
         case ProofStep(a) => code.append(s"@${a.name}(${a.source})")
         case Evaluate(call) => code.append(expression(call))
-        case Return(value, explicit) =>
+        case Return(value, explicit, witnesses) =>
+          witnessLines(witnesses)
           if (explicit) code.append("return ")
           code.append(expression(value))
       }

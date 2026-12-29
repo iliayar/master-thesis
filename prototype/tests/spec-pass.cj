@@ -25,6 +25,7 @@ func countToTen(start: Int64): Int64 {
 @Ensures[exists p: Int :: p = low && p < high]
 @Ensures[exists q: Int :: q = high]
 func endpoints(x: Int64): Int64 {
+    @Witness(q = high, p = low)
     return x
 }
 
@@ -41,9 +42,11 @@ func proofBranches(x: Int64): Int64 {
     return x
 }
 
+@Ensures[result = x]
 @Ensures[exists p: Int :: p > x]
 func greaterWitness(x: Int64): Int64 {
     x
+    @Witness(p = result + 1)
 }
 
 func checkWitness(x: Int64): Int64 {
@@ -52,11 +55,31 @@ func checkWitness(x: Int64): Int64 {
     n
 }
 
+@Ensures[exists p: Int :: p > result]
+func forward(x: Int64): Int64 {
+    @Witness(p = fromCall)
+    return @CallProof[bind p as fromCall](greaterWitness(x))
+}
+
+@Ensures[exists p: Int, q: Int :: p = result && q = old(x)]
+func branchWitness(x: Int64): Int64 {
+    @Witness(q = x)
+    return if (x > 0) {
+        let local = x - 1
+        @Witness(p = local)
+        local
+    } else {
+        @Witness(p = result)
+        x
+    }
+}
+
 @Given[history: Seq<Int64>]
 @Requires[|history| > 0]
 @Ensures[exists p: Int64 :: p = history[0]]
 func machineWitness(): Bool {
     @Assert(forall k: Int64 :: k + 1 <= 9223372036854775808)
+    @Witness(p = history[0])
     true
 }
 
@@ -73,6 +96,7 @@ func proofLoop(): Int64 {
 
 @Ensures[exists w: Int :: w = x && result = (x > 0)]
 func isPositive(x: Int64): Bool {
+    @Witness(w = x)
     x > 0
 }
 

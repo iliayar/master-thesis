@@ -34,11 +34,11 @@ object FormalCangjie {
   sealed trait Stmt
   final case class Declare(binding: Binding, value: Expr) extends Stmt
   final case class Assign(target: Ref, value: Expr) extends Stmt
-  final case class If(condition: Expr, whenTrue: Block, whenFalse: Block) extends Stmt
+  final case class If(condition: Expr, whenTrue: Block, whenFalse: Block, witnesses: Vector[Annotation]) extends Stmt
   final case class While(condition: Expr, annotations: Vector[Annotation], body: Block) extends Stmt
   final case class ProofStep(annotation: Annotation) extends Stmt
   final case class Evaluate(call: Call) extends Stmt
-  final case class Return(value: Expr, explicit: Boolean) extends Stmt
+  final case class Return(value: Expr, explicit: Boolean, witnesses: Vector[Annotation]) extends Stmt
 
   final case class Function(name: String, params: Vector[Binding], returnType: Type,
                             annotations: Vector[Annotation], body: Block)
@@ -53,8 +53,8 @@ object FormalCangjie {
       case Declare(_, init) => annotated(init)
       case Assign(_, value) => annotated(value)
       case Evaluate(call) => annotated(call)
-      case Return(value, _) => annotated(value)
-      case If(cond, yes, no) => annotated(cond) || hasProof(yes) || hasProof(no)
+      case Return(value, _, witnesses) => witnesses.nonEmpty || annotated(value)
+      case If(cond, yes, no, witnesses) => witnesses.nonEmpty || annotated(cond) || hasProof(yes) || hasProof(no)
       case While(cond, annotations, body) => annotations.nonEmpty || annotated(cond) || hasProof(body)
     }
     lazy val hasMacros: Boolean = functions.exists(f => f.annotations.nonEmpty || hasProof(f.body))

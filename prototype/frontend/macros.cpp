@@ -95,7 +95,8 @@ struct Capture {
             auto& node = nodes[i];
             if (node->astKind == ASTKind::MACRO_EXPAND_EXPR) {
                 auto& call = *node->GetInvocation();
-                if ((name(call) == "Assert" || name(call) == "Proof") && !call.hasAttr && call.hasParenthesis) {
+                if ((name(call) == "Assert" || name(call) == "Proof" || name(call) == "Witness") &&
+                    !call.hasAttr && call.hasParenthesis) {
                     // Check before lowering folds `return if ...` into a tail branch.
                     if (kept && nodes[kept - 1]->astKind == ASTKind::RETURN_EXPR) {
                         reject(*node, "proof step after explicit return");

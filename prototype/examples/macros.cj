@@ -6,6 +6,7 @@ import formal.*
 @Ensures[exists h: Seq<Int> :: h = history ++ [result]]
 @Decreases[10 - x]
 func advance(x: Int64): Int64 {
+    @Witness(h = history ++ [result])
     return x + 1
 }
 

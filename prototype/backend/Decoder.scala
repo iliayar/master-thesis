@@ -301,7 +301,8 @@ object Decoder {
   }
 
   // A trailing proof step must not displace a block's implicit value.
-  private def block(json: JsValue, outer: Scope, result: Option[Type])(implicit signatures: Signatures): Block = {
+  private def block(json: JsValue, outer: Scope, result: Option[Type], outputs: Binders = Map.empty)
+                   (implicit signatures: Signatures): Block = {
     val nodes = json.items
     val lastExecutable = nodes.lastIndexWhere { node =>
       val kind = node.text("kind")
@@ -315,6 +316,33 @@ object Decoder {
       val expected = if (i == lastExecutable) result else None
       val kind = node.text("kind")
       require(expected.isEmpty || kind == "return" || kind == "result" || kind == "if", "missing final return")
+      // Decode after evaluating the condition/value: the returned call may
+      // have bound a witness. Do not expose output targets as input names.
+      var missing = outputs
+      def witnesses(fields: String*): Vector[Annotation] = {
+        if (!node.asJsObject.fields.contains("witnesses")) {
+          node.shape(fields: _*)
+          return Vector.empty
+        }
+        node.shape((fields :+ "witnesses"): _*)
+        val tpe = expected.getOrElse(deserializationError("witness on a non-final statement"))
+        val after = scope.postcondition(tpe)
+        val annotations = node.field("witnesses").items
+        require(annotations.nonEmpty, "empty witness list")
+        annotations.map { a =>
+          a.shape("name", "payload", "tree")
+          val tree = a.field("tree")
+          require(a.name == "Witness" && tree.text("kind") == "witness", "expected @Witness")
+          val values = tree.parts(1, Int.MaxValue).map { item =>
+            require(item.text("kind") == "output", "expected witness assignment")
+            val rhs = item.parts(1, 1, "value", "type", "id").head
+            val formal = item.reference(missing, item.specType)
+            missing -= formal.id
+            formal -> checkedSpec(rhs, after, formal.tpe)
+          }
+          Annotation(a.name, a.text("payload"), Spec.Witnesses(values))
+        }
+      }
       def checked(key: String, tpe: Type, context: Scope = scope): Expr = {
         val expr = expression(node.field(key), context)
         require(expr.tpe == tpe, s"$kind: expected $tpe, got ${expr.tpe}")
@@ -336,9 +364,10 @@ object Decoder {
             case _ => deserializationError("assignment requires a mutable local")
           }
         case "if" =>
-          node.shape("kind", "condition", "then", "else")
-          If(checked("condition", Bool), block(node.field("then"), scope, expected),
-            block(node.field("else"), scope, expected))
+          val condition = checked("condition", Bool)
+          val evidence = witnesses("kind", "condition", "then", "else")
+          If(condition, block(node.field("then"), scope, expected, missing),
+            block(node.field("else"), scope, expected, missing), evidence)
         case "while" =>
           node.shape("kind", "condition", "annotations", "body")
           val head = annotations(node) {
@@ -360,10 +389,12 @@ object Decoder {
             case _ => deserializationError("expected a call statement")
           }
         case "return" | "result" =>
-          node.shape("kind", "value")
           require(kind != "return" || i == nodes.size - 1, "statement after explicit return")
           val tpe = expected.getOrElse(deserializationError("unexpected return"))
-          Return(checked("value", tpe), explicit = kind == "return")
+          val value = checked("value", tpe)
+          val evidence = witnesses("kind", "value")
+          require(missing.isEmpty, "missing output witness")
+          Return(value, kind == "return", evidence)
         case _ => deserializationError(s"unknown statement: $kind")
       }
     }.toVector
@@ -421,7 +452,7 @@ object Decoder {
       val sig = signatures(node.name)
       try {
         Function(node.name, sig.params, sig.result, sig.annotations,
-          block(node.field("body"), sig.scope, Some(sig.result)))
+          block(node.field("body"), sig.scope, Some(sig.result), sig.outputs))
       } catch {
         case e: IllegalArgumentException => throw new IllegalArgumentException(s"${node.name}: ${e.getMessage}", e)
       }

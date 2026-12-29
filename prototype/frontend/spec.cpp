@@ -130,7 +130,7 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
     if (kind == "string") return "String";
     if (kind == "ref") {
         const auto* binding = lookup(node.value);
-        if (node.value == "result" && macro->name == "Ensures") {
+        if (node.value == "result" && (macro->name == "Ensures" || macro->name == "Witness")) {
             if (binding || inOld) fail(node, "ambiguous or unavailable result");
             node.kind = "result";
             node.value.clear();
@@ -319,6 +319,59 @@ void SpecChecker::beginBody(const Node& fn)
 {
     current = &contracts.at(&fn);
     scope = current->entry;
+}
+
+Json SpecChecker::witness(const Macro& annotation)
+{
+    macro = &annotation;
+    auto values = parseSpec(annotation);
+    for (auto& item : values.children) {
+        const auto& outputs = current->outputs;
+        auto target = std::find_if(outputs.begin(), outputs.end(), [&](const Symbol& b) {
+            return b.name == item.value;
+        });
+        if (target == outputs.end()) fail(item, "unknown output witness '" + item.value + "'");
+        item.id = target->id;
+        item.type = target->type;
+        item.type = declaredType(item);
+        // Output names are targets only, never assumptions or available values.
+        check(item.children.front(), item.type);
+    }
+    return {{"name", annotation.name}, {"payload", annotation.payload}, {"tree", encode(values)}};
+}
+
+void SpecChecker::checkExits(const Node& fn, const Json& body) const
+{
+    if (current->outputs.empty()) return;
+    std::unordered_set<int> required;
+    for (const auto& output : current->outputs) required.insert(output.id);
+
+    // A witness on a tail if executes at the join; its branches must supply
+    // exactly the remaining outputs. Other statements cannot return here.
+    auto visit = [&](auto& self, const Json& block, std::unordered_set<int> missing) -> void {
+        for (auto it = block.rbegin(); it != block.rend(); ++it) {
+            const auto& kind = it->at("kind");
+            if (kind == "assert" || kind == "proof") continue;
+            if (it->contains("witnesses")) {
+                for (const auto& annotation : it->at("witnesses")) {
+                    for (const auto& item : annotation.at("tree").at("children")) {
+                        if (!missing.erase(item.at("id").get<int>())) reject(fn, "duplicate output witness");
+                    }
+                }
+            }
+            if (kind == "if") {
+                self(self, it->at("then"), missing);
+                self(self, it->at("else"), std::move(missing));
+            } else if (!missing.empty()) {
+                for (const auto& output : current->outputs) {
+                    if (missing.count(output.id)) reject(fn, ("missing @Witness for '" + output.name + "'").c_str());
+                }
+            }
+            return;
+        }
+        reject(fn, "missing result for output witness");
+    };
+    visit(visit, body, std::move(required));
 }
 
 Json SpecChecker::call(const Node& call, const Node& callee, const std::vector<Macro>& macros)

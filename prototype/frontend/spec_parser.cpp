@@ -317,16 +317,21 @@ struct Parser {
         expect("=");
     }
 
+    void values(SpecNode& parent, string_view kind)
+    {
+        do {
+            const size_t start = pos;
+            auto formal = identifier();
+            assignmentSign();
+            parent.children.push_back(node(start, kind, formal, expression()));
+        } while (take(","));
+    }
+
     SpecNode evidence()
     {
         auto result = node(pos, "evidence");
         if (take("given")) {
-            do {
-                const size_t start = pos;
-                auto formal = identifier();
-                assignmentSign();
-                result.children.push_back(node(start, "input", formal, expression()));
-            } while (take(","));
+            values(result, "input");
             if (!take(";")) return result;
         }
         expect("bind");
@@ -413,6 +418,11 @@ struct Parser {
             return result;
         }
         if (name == "CallProof") return evidence();
+        if (name == "Witness") {
+            auto result = node(pos, "witness");
+            values(result, "output");
+            return result;
+        }
         if (name == "Proof") return proof(false);
         if (name == "Requires" || name == "Ensures" || name == "Invariant" || name == "Assert") {
             return expression();

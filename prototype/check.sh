@@ -134,7 +134,21 @@ reject '@Decreases[true] func bad(): Bool { true }' 'expected Int, got Bool'
 reject '@Decreases[1,] func bad(): Bool { true }' '@Decreases:'
 reject $'func bad(): Bool { while (false) {\n @Invariant(1)\n }\n true }' 'expected Bool, got Int'
 
-callee=$'@Given[q: Int]\n@Ensures[exists p: Int :: p = q]\nfunc f(): Int64 { 1 }'
+bad_witness() {
+    reject $'@Ensures[exists p: Int :: p > x]\nfunc f(x: Int64): Int64 {\n    '"$1"$'\n}' "$2"
+}
+bad_witness 'x' "missing @Witness for 'p'"
+bad_witness $'@Witness(p = p)\n    x' "unbound name 'p'"
+bad_witness $'@Witness(other = x)\n    x' "unknown output witness 'other'"
+bad_witness $'@Witness(p = false)\n    x' 'expected Int, got Bool'
+bad_witness $'@Witness(p == x)\n    x' "expected assignment '='"
+bad_witness $'@Witness(p = x, p = 1)\n    x' 'duplicate output witness'
+bad_witness $'@Witness(p = x)\n    let y = x\n    y' 'expected a final return'
+bad_witness $'if (x > 0) {\n        @Witness(p = x)\n        x\n    } else { x }' "missing @Witness for 'p'"
+bad_witness $'@Witness(p = x)\n    if (x > 0) {\n        @Witness(p = x)\n        x\n    } else { x }' 'duplicate output witness'
+reject $'@Ensures[true ==> (exists p: Int :: p = x)]\nfunc f(x: Int64): Int64 {\n    @Witness(p = x)\n    x\n}' "unknown output witness 'p'"
+
+callee=$'@Given[q: Int]\n@Ensures[exists p: Int :: p = q]\nfunc f(): Int64 {\n    @Witness(p = q)\n    1\n}'
 bad_call() {
     reject $'func caller(): Int64 {\n    '"$1"$'\n}\n'"$callee" "$2"
 }
@@ -186,6 +200,9 @@ cmp "$work/typed.json" "$work/typed.roundtrip"
 
 # Scala consumes the checked tree; it cannot silently discard it on bad IR.
 for corrupt in 'del(.functions[0].body[1].tree)' \
+               'del(.functions[1].body[0].witnesses)' \
+               '.functions[1].body[0].witnesses |= (. + .)' \
+               '.functions[1].body[0].witnesses[0].tree.children[0].id = 9999' \
                'del(.functions[0].body[1].tree.children[0].id)' \
                '.functions[0].body[1].tree.type = "Int"' \
                '.functions[0].body[-1].value.id = 9999'; do

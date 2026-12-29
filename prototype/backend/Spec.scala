@@ -23,6 +23,7 @@ object Spec {
   final case class Given(params: Vector[Binder]) extends Payload
   final case class Decreases(measures: Vector[Expr]) extends Payload
   final case class Evidence(entries: Vector[Entry]) extends Payload
+  final case class Witnesses(values: Vector[(Binder, Expr)]) extends Payload
   sealed trait Entry
   final case class Input(formal: Binder, value: Expr) extends Entry
   final case class Witness(output: Binder, alias: Binder) extends Entry

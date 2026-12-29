@@ -5,6 +5,7 @@ import formal.*
 @Requires[low < high]
 @Ensures[exists p: Int :: p = high - low]
 func ordered(x: Int64): Int64 {
+    @Witness(p = high - low)
     return x
 }
 
@@ -30,22 +31,32 @@ func badPost(x: Int64): Int64 {
 
 @Ensures[exists p: Int :: p = x && p > x]
 func badWitness(x: Int64): Int64 {
+    @Witness(p = x)
     return x
 }
 
 @Ensures[exists p: Int :: p > x && p < x]
 func badChoice(x: Int64): Int64 {
+    @Witness(p = x + 1)
     x
 }
 
 @Ensures[exists p: Bool :: p && !p]
 func badExistence(): Bool {
+    @Witness(p = true)
     true
 }
 
 @Ensures[exists p: Int64 :: p = 9223372036854775808]
 func badMachineWitness(): Bool {
+    @Witness(p = 9223372036854775808)
     true
+}
+
+@Ensures[exists p: Int :: p = x + 1]
+func badProposal(x: Int64): Int64 {
+    @Witness(p = x)
+    return x
 }
 
 func badProofAssignment(): Int64 {

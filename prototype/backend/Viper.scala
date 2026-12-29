@@ -71,43 +71,6 @@ object Viper {
     v.Seqn(body.result(), locals.result())()
   }
 
-  // A defining equality or an integer bound supplies a candidate, never
-  // a premise. Keep every conjunct in the checked postcondition.
-  private def candidate(id: Int, e: Spec.Expr): Option[v.Exp] = {
-    def edge(op: String, other: Spec.Expr, left: Boolean): Option[v.Exp] = op match {
-      case "=" | "==" | ">=" | "<=" => Some(term(other))
-      case "<" | ">" =>
-        val delta = if ((op == ">") == left) 1 else -1
-        Some(v.Add(term(other), v.IntLit(delta)())())
-      case _ => None
-    }
-    e match {
-      case Spec.Binary("&&", l, r, _) => candidate(id, l).orElse(candidate(id, r))
-      case Spec.Binary(op, Spec.Ref(b), rhs, _) if b.id == id => edge(op, rhs, left = true)
-      case Spec.Binary(op, lhs, Spec.Ref(b), _) if b.id == id => edge(op, lhs, left = false)
-      case _ => None
-    }
-  }
-
-  private def witnesses(p: Post): Vector[v.Stmt] = {
-    if (p.outputs.isEmpty) return Vector.empty
-    val vars = p.outputs.map(decl)
-    val values = p.outputs.map(b => candidate(b.id, p.body))
-    val names = vars.map(_.name).toSet
-    if (values.forall(_.exists(e => !e.existsDefined { case x: v.LocalVar if names(x.name) => () }))) {
-      return vars.zip(values).map { case (x, rhs) => v.LocalVarAssign(x.localVar, rhs.get)() }
-    }
-
-    // Pure existential elimination. These outputs are fresh, unconstrained
-    // and inaccessible to executable/proof code. Prove existence *before*
-    // selecting a witness, for exactly the same predicate including validity.
-    val predicate = p.outputs.flatMap(validity).foldRight(term(p.body))((a, b) => v.And(a, b)())
-    val choices = vars.map(x => v.LocalVarDecl("choose_" + x.name, x.typ)())
-    val rename = vars.map(_.localVar).zip(choices.map(_.localVar)).toMap
-    val exists = v.Exists(choices, Nil, predicate.replace(rename))()
-    Vector(v.Assert(exists)(), v.Inhale(predicate)())
-  }
-
   private def method(f: Function, contracts: Map[String, Contract]): v.Method = {
     val contract = contracts(f.name)
     val params = f.params.map(executable)
@@ -188,6 +151,14 @@ object Viper {
         }
       }
 
+      private def assignWitnesses(annotations: Vector[Annotation]): Unit = annotations.foreach {
+        case Annotation("Witness", _, Spec.Witnesses(values)) =>
+          values.foreach { case (output, value) =>
+            body += v.LocalVarAssign(decl(output).localVar, term(value))()
+          }
+        case _ => throw new IllegalArgumentException("expected @Witness")
+      }
+
       def emit(stmts: Block): Unit = stmts.foreach {
         case Declare(binding, init) =>
           val value = evaluate(init)
@@ -197,27 +168,24 @@ object Viper {
         case Assign(target, value) =>
           val rhs = evaluate(value)
           body += v.LocalVarAssign(executable(target.binding).localVar, rhs)()
-        case If(condition, yes, no) =>
+        case If(condition, yes, no, witnesses) =>
           val guard = evaluate(condition)
           body += v.If(guard, block(yes), block(no))()
+          assignWitnesses(witnesses)
         case Evaluate(call) => evaluate(call)
         case ProofStep(Annotation("Assert", _, e: Spec.Expr)) => body += v.Assert(term(e))()
         case ProofStep(Annotation("Proof", _, p: Spec.Proof)) => body += proof(p)
         case ProofStep(_) => throw new IllegalArgumentException("expected assertion or proof")
         case While(condition, annotations, steps) => loop(condition, annotations, steps)
-        case Return(value, _) =>
+        case Return(value, _, witnesses) =>
           val rhs = evaluate(value)
           body += v.LocalVarAssign(result.localVar, rhs)()
+          assignWitnesses(witnesses)
       }
-
-      def exit(): Unit = contract.posts.foreach(p => body ++= witnesses(p))
     }
 
     val code = new BlockBuilder(params)
     code.emit(f.body)
-    // All supported returns are tail positions. Join branches and trailing
-    // proof steps before assigning the method's existential outputs once.
-    code.exit()
     val pre = bounds(params) ++ contract.inputs.flatMap(validity) ++
       clauses(f.annotations, "Requires").map(term) ++ decreases(measures(f.annotations))
     val post = bounds(Seq(result)) ++ contract.outputs.flatMap(validity) ++ contract.posts.map(p => term(p.body))

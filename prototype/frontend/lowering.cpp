@@ -185,11 +185,33 @@ Json Lowering::statement(const Node& node, bool tail)
     }
 }
 
+// Unlike an assertion, a witness is checked in the scope *after* evaluating
+// the result, regardless of which side of an implicit result it was written on.
+std::vector<Macro> extractWitnesses(const Block& body, bool returnsValue, std::vector<Macro>& steps)
+{
+    std::vector<Macro> witnesses;
+    auto kept = steps.begin();
+    for (auto it = steps.begin(); it != steps.end(); ++it) {
+        if (it->name == "Witness") {
+            if (!returnsValue || (it->before && it->before != &*body.body.back())) {
+                specError(*it, 0, "expected a final return or implicit result");
+            }
+            witnesses.push_back(std::move(*it));
+        } else {
+            if (kept != it) *kept = std::move(*it);
+            ++kept;
+        }
+    }
+    steps.erase(kept, steps.end());
+    return witnesses;
+}
+
 Json Lowering::block(const Block& body, bool returnsValue)
 {
     Json statements = Json::array();
     auto entry = specs.depth();
     auto proofs = take(body);
+    auto witnesses = extractWitnesses(body, returnsValue, proofs);
     auto next = proofs.begin();
     auto emitProofs = [&](const Node* anchor) {
         while (next != proofs.end() && next->before == anchor) {
@@ -208,6 +230,9 @@ Json Lowering::block(const Block& body, bool returnsValue)
         }
         emitProofs(&node);
         statements.push_back(statement(node, returnsValue && last));
+        if (last) {
+            for (const auto& witness : witnesses) statements.back()["witnesses"].push_back(specs.witness(witness));
+        }
     }
     emitProofs(nullptr);
     if (next != proofs.end()) reject(body, "lost or reordered proof anchor");
@@ -249,6 +274,7 @@ void writeJson(std::ostream& out, const File& file, Macros& macros)
         const auto& fn = static_cast<const FuncDecl&>(*file.decls[i]);
         lowering.specs.beginBody(fn);
         functions[i]["body"] = lowering.block(*fn.funcBody->body, true);
+        lowering.specs.checkExits(fn, functions[i]["body"]);
     }
     if (!macros.empty()) throw std::runtime_error("lost verification macro during semantic analysis");
     out << program.dump(2) << '\n';
