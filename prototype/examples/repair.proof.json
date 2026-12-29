@@ -1,0 +1,360 @@
+{
+  "original": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "countToTen",
+        "visibility": "public",
+        "params": [
+          {
+            "name": "start",
+            "type": "Int64",
+            "id": 1
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 1
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 1
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "result",
+                  "type": "Int"
+                },
+                {
+                  "kind": "number",
+                  "value": "10",
+                  "type": "Int"
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "var",
+            "name": "i",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "start",
+              "type": "Int64",
+              "id": 1
+            },
+            "id": 2
+          },
+          {
+            "kind": "while",
+            "annotations": [],
+            "condition": {
+              "kind": "binary",
+              "op": "<",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "i",
+                "type": "Int64",
+                "id": 2
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 10
+              }
+            },
+            "body": [
+              {
+                "kind": "assign",
+                "target": {
+                  "kind": "ref",
+                  "name": "i",
+                  "type": "Int64",
+                  "id": 2
+                },
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "Int64",
+                  "left": {
+                    "kind": "ref",
+                    "name": "i",
+                    "type": "Int64",
+                    "id": 2
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "return",
+            "value": {
+              "kind": "ref",
+              "name": "i",
+              "type": "Int64",
+              "id": 2
+            }
+          }
+        ]
+      }
+    ],
+    "pure": []
+  },
+  "verified": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "countToTen",
+        "visibility": "public",
+        "params": [
+          {
+            "name": "start",
+            "type": "Int64",
+            "id": 1
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 1
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 1
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "result",
+                  "type": "Int"
+                },
+                {
+                  "kind": "number",
+                  "value": "10",
+                  "type": "Int"
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "var",
+            "name": "i",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "start",
+              "type": "Int64",
+              "id": 1
+            },
+            "id": 2
+          },
+          {
+            "kind": "while",
+            "annotations": [
+              {
+                "name": "Invariant",
+                "agentSite": "countToTen:4",
+                "tree": {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "number",
+                          "value": "0",
+                          "type": "Int"
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 2
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 2
+                        },
+                        {
+                          "kind": "number",
+                          "value": "10",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "condition": {
+              "kind": "binary",
+              "op": "<",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "i",
+                "type": "Int64",
+                "id": 2
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 10
+              }
+            },
+            "body": [
+              {
+                "kind": "assign",
+                "target": {
+                  "kind": "ref",
+                  "name": "i",
+                  "type": "Int64",
+                  "id": 2
+                },
+                "value": {
+                  "kind": "binary",
+                  "op": "+",
+                  "type": "Int64",
+                  "left": {
+                    "kind": "ref",
+                    "name": "i",
+                    "type": "Int64",
+                    "id": 2
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "type": "Int64",
+                    "value": 1
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "kind": "return",
+            "value": {
+              "kind": "ref",
+              "name": "i",
+              "type": "Int64",
+              "id": 2
+            }
+          }
+        ]
+      }
+    ],
+    "pure": []
+  }
+}

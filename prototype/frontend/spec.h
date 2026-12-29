@@ -18,6 +18,7 @@ struct SpecNode {
 };
 
 SpecNode parseSpec(const Macro& macro);
+nlohmann::ordered_json encodeAnnotation(const Macro& macro, nlohmann::ordered_json tree);
 [[noreturn]] void specError(const Macro& macro, size_t offset, const std::string& message);
 
 class SpecChecker {

@@ -23,6 +23,8 @@ struct Macro {
     int column;
     // For proof steps in a block, nullptr denotes the end of that block.
     const Cangjie::AST::Node* before = nullptr;
+    // Empty for source annotations. Only ProofSites assigns a replay target.
+    std::string agentSite;
 };
 struct PureSource {
     Macro declaration;

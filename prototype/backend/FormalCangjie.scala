@@ -6,7 +6,7 @@ object FormalCangjie {
   case object Bool extends Type
 
   final case class Binding(id: Int, name: String, tpe: Type, mutable: Boolean)
-  final case class Annotation(name: String, source: String, tree: Spec.Payload)
+  final case class Annotation(name: String, agentSite: Option[String], tree: Spec.Clause)
 
   sealed abstract class Op(val symbol: String)
   case object Add extends Op("+")
@@ -41,24 +41,26 @@ object FormalCangjie {
   final case class Return(value: Expr, explicit: Boolean, witnesses: Vector[Annotation]) extends Stmt
 
   final case class Function(name: String, visibility: String, params: Vector[Binding], returnType: Type,
-                            annotations: Vector[Annotation], body: Block)
+                            annotations: Vector[Annotation], body: Block) {
+    private def evidence(expr: Expr): Iterator[Annotation] = expr match {
+      case Call(_, args, _, proof) => args.iterator.flatMap(evidence) ++ proof.iterator
+      case Binary(_, l, r) => evidence(l) ++ evidence(r)
+      case _: Integer | _: BooleanLit | _: Ref => Iterator.empty
+    }
+    private def steps(block: Block): Iterator[Annotation] = block.iterator.flatMap {
+      case ProofStep(a) => Iterator.single(a)
+      case Declare(_, init) => evidence(init)
+      case Assign(_, value) => evidence(value)
+      case Evaluate(call) => evidence(call)
+      case Return(value, _, witnesses) => evidence(value) ++ witnesses.iterator
+      case If(cond, yes, no, witnesses) => evidence(cond) ++ steps(yes) ++ steps(no) ++ witnesses.iterator
+      case While(cond, head, body) => head.iterator ++ evidence(cond) ++ steps(body)
+    }
+    def allAnnotations: Iterator[Annotation] = annotations.iterator ++ steps(body)
+  }
   final case class PureFunction(name: String, visibility: String, params: Vector[Spec.Binder], returnType: Spec.Type,
-                                annotations: Vector[Annotation], source: String, body: Spec.Expr)
+                                annotations: Vector[Annotation], body: Spec.Expr)
   final case class Program(pure: Vector[PureFunction], functions: Vector[Function]) {
-    private def annotated(expr: Expr): Boolean = expr match {
-      case Call(_, args, _, proof) => proof.isDefined || args.exists(annotated)
-      case Binary(_, l, r) => annotated(l) || annotated(r)
-      case _: Integer | _: BooleanLit | _: Ref => false
-    }
-    private def hasProof(body: Block): Boolean = body.exists {
-      case _: ProofStep => true
-      case Declare(_, init) => annotated(init)
-      case Assign(_, value) => annotated(value)
-      case Evaluate(call) => annotated(call)
-      case Return(value, _, witnesses) => witnesses.nonEmpty || annotated(value)
-      case If(cond, yes, no, witnesses) => witnesses.nonEmpty || annotated(cond) || hasProof(yes) || hasProof(no)
-      case While(cond, annotations, body) => annotations.nonEmpty || annotated(cond) || hasProof(body)
-    }
-    lazy val hasMacros: Boolean = pure.nonEmpty || functions.exists(f => f.annotations.nonEmpty || hasProof(f.body))
+    lazy val hasMacros: Boolean = pure.nonEmpty || functions.exists(_.allAnnotations.hasNext)
   }
 }

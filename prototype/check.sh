@@ -13,6 +13,7 @@ for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj exam
     example=$(basename "$input" .cj)
     base=$work/$example
     build/cj2fcj "$input" > "$base.fcj.json"
+    jq -e 'all(.. | objects; has("payload") | not)' "$base.fcj.json" > /dev/null
     "${java[@]}" fcj.Main "$base.fcj.json" "$base.cj" "$base.vpr"
     build/cj2fcj "$base.cj" > "$base.roundtrip"
     cmp "$base.fcj.json" "$base.roundtrip"
@@ -230,6 +231,10 @@ func caller(enabled: Bool): Bool {
     @Assert(9_223_372_036_854_775_808 > n)
     @Proof(let y = if (enabled) { w } else { n }; assert y = w)
     @Assert(/* = */ "x" != ")")
+    @Assert((enabled ==> false) ==> (forall k: Int :: k = k) && enabled)
+    @Assert((forall k: Int :: k = k) = (exists k: Int :: k = 0))
+    @Assert(n - (w - n) = -(w + n) && (n + w) * n = +(+n))
+    @Proof(var zs: Seq<Int64> = []; if (enabled) { zs = zs ++ [w] } else { }; assert |zs| >= 0)
     enabled
 }
 CJ
@@ -258,6 +263,8 @@ cmp "$work/typed.json" "$work/typed.roundtrip"
 
 # Scala consumes the checked tree; it cannot silently discard it on bad IR.
 for corrupt in '.functions[0].visibility = "unknown"' \
+               '.functions[0].annotations[0].payload = "true"' \
+               '.functions[0].body[1].payload = "false"' \
                'del(.functions[0].body[1].tree)' \
                '.functions[1].body[0].witnesses |= (. + .)' \
                '.functions[1].body[0].witnesses[0].tree.children[0].id = 9999' \

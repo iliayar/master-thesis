@@ -1,8 +1,11 @@
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from harness import Toolchain, apply_edits, fingerprints, migrate, ROOT
+from harness import Toolchain, agent_proofs, apply_edits, migrate, ROOT
 
 
 def site(program, kind, function):
@@ -24,13 +27,14 @@ class HarnessTest(unittest.TestCase):
         new = self.tools(caller.replace(' = ', '=') + helper.replace('{ x }', '{ x - 1 }')).inspect()
         kept = site(old, 'Assert', 'caller')
         keys = [kept, site(old, 'Ensures', 'f'), site(old, 'Assert', 'f'), site(old, 'Assert', 'gone')]
-        state = {'functions': fingerprints(old), 'proofs': {
-            k: [{'kind': old['sites'][k]['kinds'][0], 'payload': 'true'}] for k in keys}}
-        changes, proofs = migrate(state, fingerprints(new))
+        previous = {k: [{'kind': old['sites'][k]['kinds'][0], 'payload': 'true'}] for k in keys}
+        changes, proofs = migrate(old, new, previous)
         self.assertEqual(changes, {'caller': 'unchanged', 'f': 'changed', 'gone': 'removed'})
         self.assertEqual(list(proofs), [kept])
         changed = self.tools(helper + caller.replace('result = x', 'result > x')).inspect()
-        self.assertNotEqual(fingerprints(changed)['caller'], fingerprints(old)['caller'])
+        changes, proofs = migrate(old, changed, previous)
+        self.assertEqual(changes['caller'], 'changed')
+        self.assertNotIn(kept, proofs)
 
     def test_contract_eligibility_follows_visibility(self):
         text = '''private func localOnly(): Int64 { 1 }
@@ -52,14 +56,81 @@ private func specified(): Int64 { 1 }
             self.assertIn('unknown proof site', tools.frontend('--proofs', forged).stderr)
 
         key = site(program, 'Ensures', 'implicitAccess')
-        state = {'functions': fingerprints(program), 'proofs': {key: [{'kind': 'Ensures', 'payload': 'true'}]}}
+        previous = {key: [{'kind': 'Ensures', 'payload': 'true'}]}
         explicit = self.tools(text.replace('func implicitAccess', 'internal func implicitAccess')).inspect()
-        self.assertEqual(fingerprints(explicit), state['functions'])
+        self.assertEqual(migrate(program, explicit, previous)[1], previous)
         promoted = self.tools(text.replace('func implicitAccess', 'public func implicitAccess')).inspect()
-        changes, proofs = migrate(state, fingerprints(promoted))
+        changes, proofs = migrate(program, promoted, previous)
         self.assertEqual(changes['implicitAccess'], 'changed')
         self.assertEqual(proofs, {})
         self.assertNotIn(key, promoted['sites'])
+
+    def test_snapshot_replay_and_standalone_view(self):
+        source = '''@Pure func valid(x: Int): Bool { x >= 0 }
+private func h(x: Int64): Int64 { x }
+@Ensures[result = x]
+public func entry(x: Int64): Int64 {
+    @Assert(x = x)
+    h(x)
+}
+'''
+        tools = self.tools(source)
+        program = tools.inspect()
+        proofs = {
+            site(program, 'Ensures', 'h'): [{'kind': 'Ensures', 'payload': 'result = x'}],
+            site(program, 'Assert', 'entry'): [
+                {'kind': 'Assert', 'payload': 'x = x'},
+                {'kind': 'Proof', 'payload': 'assert x = x'},
+            ],
+        }
+        program.pop('sites')
+        translated = tools.frontend('--proofs', proofs)
+        self.assertEqual(translated.returncode, 0, translated.stderr)
+        verified = json.loads(translated.stdout)
+        # Neither the saved executable nor its protected postcondition is trusted.
+        entry = verified['functions'][1]
+        entry['body'][-1]['value'] = {'kind': 'literal', 'type': 'Int64', 'value': 0}
+        entry['annotations'].clear()
+        state = tools.source.with_suffix('.proof.json')
+        state.write_text(json.dumps(dict(original=program, verified=verified)))
+
+        def cli(*args):
+            return subprocess.run([sys.executable, ROOT / 'harness.py', *args], capture_output=True, text=True)
+
+        # A malformed saved AST cannot be turned into candidate source.
+        valid = state.read_bytes()
+        entry['body'][-1]['value']['kind'] = 'integer'
+        state.write_text(json.dumps(dict(original=program, verified=verified)))
+        rejected = cli(tools.source)
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertIn('unknown expression', rejected.stderr)
+        state.write_bytes(valid)
+        result = cli(tools.source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        saved = state.read_bytes()
+        restored = json.loads(saved)
+        self.assertNotIn(b'"payload":', saved)
+        self.assertEqual(restored['original'], program)
+        self.assertEqual(agent_proofs(restored['verified']), proofs)
+        self.assertEqual(restored['verified'], json.loads(translated.stdout))
+
+        tools.source.unlink()
+        view = cli('--view', state)
+        self.assertEqual(view.returncode, 0, view.stderr)
+        self.assertIn('@Pure(func valid', view.stdout)
+        self.assertIn('@Ensures[result = x]\nprivate func h', view.stdout)
+        self.assertIn('@Ensures[result = x]\npublic func entry', view.stdout)
+        self.assertEqual(view.stdout.count('@Assert(x = x)'), 2)
+        self.assertIn('@Proof(assert x = x)', view.stdout)
+
+        tools.source.write_text(source.replace('{ x }', '{ 0 }').replace('>= 0', '> 0'))
+        inspection = json.loads(cli('--inspect', tools.source).stdout)
+        self.assertEqual(inspection['changes'], {'h': 'changed', 'entry': 'unchanged', 'valid': 'changed'})
+        self.assertEqual(inspection['proofs'], {k: v for k, v in proofs.items() if k.startswith('entry:')})
+        failed = cli(tools.source)
+        self.assertEqual(failed.returncode, 1, failed.stderr)
+        self.assertIn('Postcondition of cj_entry', failed.stderr)
+        self.assertEqual(state.read_bytes(), saved)
 
     def test_protected_sites_and_payloads(self):
         tools = self.tools((ROOT / 'examples/repair.cj').read_text())
@@ -82,6 +153,7 @@ private func specified(): Int64 { 1 }
         proofs = apply_edits(program['sites'], {}, [edit])
         self.assertEqual(apply_edits(program['sites'], proofs, [dict(edit, annotations=[])]), {})
         self.assertEqual(tools.verify(proofs), '')
+        self.assertEqual(agent_proofs(json.loads(tools.checked.read_bytes())), proofs)
 
     def test_missing_evidence_and_helper(self):
         text = '''@Given[q: Int]
@@ -98,9 +170,10 @@ public func caller(x: Int64): Int64 { h(x) }
         proofs = {
             site(program, 'CallProof', 'h'): [{'kind': 'CallProof', 'payload': 'given q = x'}],
             site(program, 'Ensures', 'h'): [{'kind': 'Ensures', 'payload': 'result = x'}],
-            site(program, 'Proof', 'caller'): [{'kind': 'Proof', 'payload': 'let y = x; assert y = x'}],
+            site(program, 'Proof', 'caller'): [{'kind': 'Proof', 'payload': 'let y: Int = x; assert y = x'}],
         }
         self.assertEqual(tools.verify(proofs), '')
+        self.assertEqual(agent_proofs(json.loads(tools.checked.read_bytes())), proofs)
         proofs[site(program, 'Ensures', 'h')].append({'kind': 'Requires', 'payload': 'false'})
         self.assertIn('precondition of method cj_h might not hold', tools.verify(proofs))
         fixed = self.tools(text.replace('{ f(x) }', '{ @CallProof[given q = x](f(x)) }')).inspect()
@@ -131,6 +204,7 @@ func fixed(x: Int64): Int64 {
         self.assertIn('Postcondition of cj_choose', tools.verify(partial))
         proof = {**partial, no: witness('p = result')}
         self.assertEqual(tools.verify(proof), '')
+        self.assertEqual(agent_proofs(json.loads(tools.checked.read_bytes())), proof)
         for bad, reason in [
             ({**proof, yes: witness('p = 0')}, 'duplicate output witness'),
             ({**proof, join: witness('p = 0, q = x')}, 'duplicate output witness'),

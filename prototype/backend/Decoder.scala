@@ -51,6 +51,18 @@ object Decoder {
       keys.foreach(key => require(fields.contains(key), s"missing $key"))
       require(fields.size == keys.size, s"expected fields ${keys.mkString(", ")}")
     }
+    // Ownership is for replay only. Decode and check both kinds identically.
+    def annotationSite(tag: String): Option[String] = {
+      if (json.asJsObject.fields.contains("agentSite")) {
+        shape(tag, "tree", "agentSite")
+        val key = text("agentSite")
+        require(key.nonEmpty, "empty agent site")
+        Some(key)
+      } else {
+        shape(tag, "tree")
+        None
+      }
+    }
     def text(key: String): String = field(key) match {
       case JsString(s) => s
       case _ => deserializationError(s"expected string for $key")
@@ -282,13 +294,13 @@ object Decoder {
     })
   }
 
-  private def annotations(node: JsValue)(decode: PartialFunction[(String, JsValue), Spec.Payload]): Vector[Annotation] =
+  private def annotations(node: JsValue)(decode: PartialFunction[(String, JsValue), Spec.Clause]): Vector[Annotation] =
     node.field("annotations").items.map { a =>
-      a.shape("name", "payload", "tree")
+      val site = a.annotationSite("name")
       val name = a.name
       val tree = decode.applyOrElse((name, a.field("tree")), (_: (String, JsValue)) =>
         deserializationError(s"misplaced @$name"))
-      Annotation(name, a.text("payload"), tree)
+      Annotation(name, site, tree)
     }
 
   private def decreases(tree: JsValue, scope: Scope): Spec.Decreases = {
@@ -389,7 +401,7 @@ object Decoder {
         val annotations = node.field("witnesses").items
         require(annotations.nonEmpty, "empty witness list")
         annotations.map { a =>
-          a.shape("name", "payload", "tree")
+          val site = a.annotationSite("name")
           val tree = a.field("tree")
           require(a.name == "Witness" && tree.text("kind") == "witness", "expected @Witness")
           val values = tree.parts(1, Int.MaxValue).map { item =>
@@ -399,7 +411,7 @@ object Decoder {
             missing -= formal.id
             formal -> checkedSpec(rhs, after, formal.tpe)
           }
-          Annotation(a.name, a.text("payload"), Spec.Witnesses(values))
+          Annotation(a.name, site, Spec.Witnesses(values))
         }
       }
       def checked(key: String, tpe: Type, context: Scope = scope): Expr = {
@@ -436,11 +448,10 @@ object Decoder {
           val loop = scope.nested
           While(checked("condition", Bool, loop), head, block(node.field("body"), loop, None))
         case "assert" | "proof" =>
-          node.shape("kind", "payload", "tree")
+          val site = node.annotationSite("kind")
           val tree = node.field("tree")
-          val source = node.text("payload")
-          ProofStep(if (kind == "assert") Annotation("Assert", source, checkedSpec(tree, scope, Spec.BoolType))
-                    else Annotation("Proof", source, proof(tree, scope, top = true)))
+          ProofStep(if (kind == "assert") Annotation("Assert", site, checkedSpec(tree, scope, Spec.BoolType))
+                    else Annotation("Proof", site, proof(tree, scope, top = true)))
         case "evaluate" =>
           node.shape("kind", "value")
           expression(node.field("value"), scope) match {
@@ -458,7 +469,7 @@ object Decoder {
   }
 
   private def pureSignature(node: JsValue): PureSignature = {
-    node.shape("name", "visibility", "params", "returnType", "annotations", "payload", "body")
+    node.shape("name", "visibility", "params", "returnType", "annotations", "body")
     require(!reservedFunctions(node.name), s"reserved @Pure name: ${node.name}")
     val params = node.field("params").items.map(readBinder(_, pure = true))
     require(params.distinctBy(_.name).size == params.size, "duplicate @Pure parameter")
@@ -476,9 +487,7 @@ object Decoder {
     }
     require(contracts.count(_.name == "Decreases") <= 1, "use a single @Decreases with a tuple of measures")
     val body = checkedSpec(node.field("body"), scope.copy(pureBody = true), sig.result)
-    val source = node.text("payload")
-    require(source.trim.nonEmpty, "empty @Pure declaration")
-    PureFunction(node.name, node.visibility, sig.params, sig.result, contracts, source, body)
+    PureFunction(node.name, node.visibility, sig.params, sig.result, contracts, body)
   }
 
   private def signature(node: JsValue, resolution: Resolution): Signature = {
@@ -524,7 +533,7 @@ object Decoder {
   def decode(text: String): Program = {
     val root = text.parseJson
     root.shape("version", "pure", "functions")
-    require(root.field("version") == JsNumber(7), "expected FormalCangjie v7")
+    require(root.field("version") == JsNumber(8), "expected FormalCangjie v8")
     val pureNodes = root.field("pure").items
     val nodes = root.field("functions").items
     require(pureNodes.nonEmpty || nodes.nonEmpty, "expected at least one function")

@@ -43,6 +43,19 @@ bool emptySequence(const SpecNode& node)
 }
 } // namespace
 
+Json encodeAnnotation(const Macro& macro, Json tree)
+{
+    Json result;
+    if (macro.name == "Assert" || macro.name == "Proof") {
+        result["kind"] = macro.name == "Assert" ? "assert" : "proof";
+    } else {
+        result["name"] = macro.name;
+    }
+    if (!macro.agentSite.empty()) result["agentSite"] = macro.agentSite;
+    result["tree"] = std::move(tree);
+    return result;
+}
+
 [[noreturn]] void specError(const Macro& macro, size_t offset, const std::string& message)
 {
     auto line = macro.line;
@@ -347,14 +360,14 @@ Json SpecChecker::pureFunctions(const std::vector<PureSource>& declarations)
             } else if (name != "Requires" && name != "Ensures") {
                 specError(annotation, 0, "unexpected contract on @Pure");
             }
-            annotations.push_back({{"name", name}, {"payload", annotation.payload}, {"tree", clause(annotation)}});
+            annotations.push_back(encodeAnnotation(annotation, clause(annotation)));
         }
         macro = &source.declaration;
         auto& body = fn.children.back();
         check(body, definition->result);
         result.push_back({{"name", fn.value}, {"visibility", source.visibility},
             {"params", std::move(params)}, {"returnType", definition->result},
-            {"annotations", std::move(annotations)}, {"payload", source.declaration.payload}, {"body", encode(body)}});
+            {"annotations", std::move(annotations)}, {"body", encode(body)}});
     }
     definition = nullptr;
     scope.clear();
@@ -397,7 +410,7 @@ Json SpecChecker::finishContract(const std::vector<Macro>& macros)
                 }
             }
         }
-        list.push_back({{"name", macro->name}, {"payload", macro->payload}, {"tree", encode(node)}});
+        list.push_back(encodeAnnotation(*macro, encode(node)));
     }
     current->entry = std::move(scope);
     return list;
@@ -425,7 +438,7 @@ Json SpecChecker::witness(const Macro& annotation)
         // Output names are targets only, never assumptions or available values.
         check(item.children.front(), item.type);
     }
-    return {{"name", annotation.name}, {"payload", annotation.payload}, {"tree", encode(values)}};
+    return encodeAnnotation(annotation, encode(values));
 }
 
 void SpecChecker::checkExits(const Node& fn, Json& body, Json* sites) const
@@ -506,7 +519,7 @@ Json SpecChecker::call(const Node& call, const Node& callee, const std::vector<M
         for (auto& item : evidence.children) {
             if (item.kind == "bind") bind(item.children.front(), Origin::Witness, item.type);
         }
-        list.push_back({{"name", macro->name}, {"payload", macro->payload}, {"tree", encode(evidence)}});
+        list.push_back(encodeAnnotation(*macro, encode(evidence)));
     }
     for (const auto& param : contract.entry) {
         if (param.origin == Origin::Given && !supplied.count(param.id)) reject(call, "missing ghost input");

@@ -3,21 +3,18 @@
 From the repo root inside nix develop (with the prototype's compiler SDK):
   python3 prototype/harness.py prototype/examples/repair.cj --repair 3
   python3 prototype/harness.py prototype/examples/repair.cj
+  python3 prototype/harness.py --view prototype/examples/repair.proof.json
 
 Only --repair calls OMP (login: omp login openai-codex). It sends the entire
 file, current proof candidates and diagnostics. Keep the .proof.json sidecar
-across revisions. Mark entry points public. Contract inference is automatic
+across revisions: it stores the original and verified FormalCangjie trees.
+--view displays the saved annotated program, not a fresh verification.
+Mark entry points public. Contract inference is automatic
 for unannotated private, internal (the default) and protected functions.
-
-For manual edits use --inspect, then --apply FILE with JSON like:
-  {"revision":"<from --inspect>","edits":[{"site":"countToTen:4",
-   "annotations":[{"kind":"Invariant","payload":"i <= 10"}]}]}
-Each list replaces only that site's agent annotations; [] removes them.
 """
 
 import argparse
 import difflib
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,42 +29,54 @@ ROOT = Path(__file__).resolve().parent
 JAVA = ['java', '-XX:ActiveProcessorCount=2']
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+def same_function(before, after):
+    # Compare resolved trees, not source spelling or globally allocated IDs.
+    # A bijection preserves which references share the same binding.
+    forward, backward = {}, {}
+
+    def equal(a, b):
+        if type(a) is not type(b):
+            return False
+        if isinstance(a, list):
+            return len(a) == len(b) and all(equal(x, y) for x, y in zip(a, b))
+        if not isinstance(a, dict):
+            return a == b
+        if a.keys() != b.keys():
+            return False
+        for key, x in a.items():
+            y = b[key]
+            if key == 'id':
+                if forward.setdefault(x, y) != y or backward.setdefault(y, x) != x:
+                    return False
+            elif not equal(x, y):
+                return False
+        return True
+
+    return equal(before, after)
 
 
-def fingerprints(program):
-    # The frontend resolves calls to unique, file-local names. Types on
-    # arguments/results give the signature. Preserve binding equivalence, not
-    # globally allocated IDs or the source spelling of a checked spec tree.
-    def canonical(node):
-        if isinstance(node, list):
-            return [canonical(x) for x in node]
-        if not isinstance(node, dict):
-            return node
-        return {k: ids.setdefault(v, len(ids)) if k == 'id' else canonical(v)
-                for k, v in node.items() if k != 'payload'}
-
-    shapes = {f['name']: [] for f in program['functions']}
-    for key, site in program['sites'].items():
-        shapes[key.split(':')[0]].append(site['kinds'])
-    result = {}
-    for function in program['functions']:
-        name = function['name']
-        ids = {}
-        result[name] = digest([program['version'], canonical(function), shapes[name]])
-    return result
+def agent_proofs(verified):
+    return json.loads(required(run(backend('--edits'), input=json.dumps(verified))))
 
 
-def migrate(old, current):
-    previous = old['functions']
-    changes = {name: ('new' if name not in previous else
-                      'unchanged' if previous[name] == value else 'changed')
-               for name, value in current.items()}
-    changes.update({name: 'removed' for name in previous.keys() - current.keys()})
-    proofs = {key: items for key, items in old['proofs'].items()
-              if changes.get(key.split(':')[0]) == 'unchanged'}
-    return changes, proofs
+def migrate(previous, current, proofs):
+    def declarations(program):
+        return {f['name']: f for group in ('functions', 'pure') for f in program[group]}
+
+    old = declarations(previous) if previous else {}
+    changes = {}
+    for name, function in declarations(current).items():
+        before = old.pop(name, None)
+        if before is None:
+            changes[name] = 'new'
+        elif previous['version'] == current['version'] and same_function(before, function):
+            changes[name] = 'unchanged'
+        else:
+            changes[name] = 'changed'
+    changes.update((name, 'removed') for name in old)
+    retained = {key: items for key, items in proofs.items()
+                if changes.get(key.split(':')[0]) == 'unchanged'}
+    return changes, retained
 
 
 def apply_edits(sites, proofs, edits):
@@ -118,10 +127,15 @@ class Rejected(ValueError):
     """The proposed annotations could not be translated."""
 
 
+def backend(*args):
+    return [*JAVA, '-cp', f'{ROOT}/build/classes:{os.environ["VIPER_JAR"]}', 'fcj.Main', *args]
+
+
 class Toolchain:
     def __init__(self, work, source):
         self.work = work
         self.source = work / 'input.cj'
+        self.checked = work / 'checked.fcj.json'
         self.source.write_bytes(source)
         env = required(run(['make', '-s', '--no-print-directory', '-C', ROOT, 'harness-env']))
         home, libs = env.splitlines()[-2:]
@@ -143,13 +157,11 @@ class Toolchain:
         native = self.frontend('--proofs', proofs)
         if native.returncode:
             raise Rejected(native.stderr or f'cj2fcj exited {native.returncode}')
-        ir = self.work / 'checked.fcj.json'
         vpr = self.work / 'checked.vpr'
-        ir.write_text(native.stdout)
-        backend = run([*JAVA, '-cp', f'{ROOT}/build/classes:{self.jar}', 'fcj.Main',
-                       ir, self.work / 'checked.cj', vpr])
-        if backend.returncode:
-            raise Rejected(backend.stderr or f'fcj.Main exited {backend.returncode}')
+        self.checked.write_text(native.stdout)
+        translation = run(backend(self.checked, self.work / 'checked.cj', vpr))
+        if translation.returncode:
+            raise Rejected(translation.stderr or f'fcj.Main exited {translation.returncode}')
         silicon = run([*JAVA, '-Xss16m', '-cp', self.jar, 'viper.silicon.SiliconRunner',
                        '--z3Exe', self.z3, vpr])
         if silicon.returncode == 0 and re.search(r'^Silicon finished verification successfully', silicon.stdout, re.M):
@@ -201,30 +213,37 @@ def read_state(path):
     return path.read_bytes() if path.exists() else None
 
 
+def snapshot(data):
+    state = json.loads(data)
+    if not isinstance(state, dict) or not {'original', 'verified'} <= state.keys():
+        raise ValueError('expected a proof snapshot with original and verified FormalCangjie trees')
+    return state
+
+
+def view(path):
+    verified = snapshot(path.read_bytes())['verified']
+    required(run(['make', '-s', '-C', ROOT, 'build/classes/fcj/Main.class']))
+    sys.stdout.write(required(run(backend('--view'), input=json.dumps(verified))))
+    return 0
+
+
 def check(args, work):
     path = args.source
     state = path.with_suffix('.proof.json')
     original = path.read_bytes()
     saved = read_state(state)
-    old = json.loads(saved) if saved is not None else {'functions': {}, 'proofs': {}}
+    old = snapshot(saved) if saved is not None else None
     tools = Toolchain(work, original)
+    previous = agent_proofs(old['verified']) if old else {}
     program = tools.inspect()
-    current = fingerprints(program)
-    sites = program['sites']
-    changes, proofs = migrate(old, current)
-    revision = digest([original.decode(), sites, proofs]) if args.inspect or args.apply else None
+    sites = program.pop('sites')
+    changes, proofs = migrate(old['original'] if old else None, program, previous)
     if args.inspect:
         visibility = {f['name']: f['visibility'] for group in ('functions', 'pure') for f in program[group]}
-        print(json.dumps(dict(revision=revision, changes=changes, visibility=visibility,
-                              sites=sites, proofs=proofs), indent=2))
+        print(json.dumps(dict(changes=changes, visibility=visibility, sites=sites, proofs=proofs), indent=2))
         return 0
     print('Functions:', ', '.join(f'{k} {v}' for k, v in changes.items()))
-    if args.apply:
-        patch = json.loads(args.apply.read_text())
-        if not isinstance(patch, dict) or patch.get('revision') != revision:
-            raise ValueError('stale patch; run --inspect again')
-        proofs = apply_edits(sites, proofs, patch['edits'])
-    show_diff(old['proofs'], proofs)
+    show_diff(previous, proofs)
     try:
         error = tools.verify(proofs)
     except Rejected as exc:
@@ -256,28 +275,36 @@ def check(args, work):
         return 1
     if path.read_bytes() != original or read_state(state) != saved:
         raise RuntimeError('source or proof state changed during verification; rerun')
-    data = json.dumps(dict(functions=current, proofs=proofs), indent=2, sort_keys=True) + '\n'
-    if data.encode() != saved:
-        with tempfile.NamedTemporaryFile('w', dir=state.parent, delete=False) as tmp:
+    # Save the exact strict translation consumed by the successful check.
+    verified = json.loads(tools.checked.read_bytes())
+    data = (json.dumps(dict(original=program, verified=verified), indent=2, ensure_ascii=False) + '\n').encode()
+    if data != saved:
+        with tempfile.NamedTemporaryFile('wb', dir=state.parent, delete=False) as tmp:
             tmp.write(data)
         os.replace(tmp.name, state)
-    print(f'VERIFIED {path} (all {len(current)} functions); proofs: {state}')
+    count = len(program['functions']) + len(program['pure'])
+    print(f'VERIFIED {path} (all {count} functions); proofs: {state}')
     return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('source', type=Path)
+    parser.add_argument('source', type=Path, help='Cangjie source, or a .proof.json snapshot with --view')
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--view', action='store_true', help='print the saved annotated Cangjie source')
     modes.add_argument('--inspect', action='store_true', help='print current sites, changes and candidates as JSON')
-    modes.add_argument('--apply', type=Path, help='apply a revision-bound JSON patch before checking')
     modes.add_argument('--repair', type=int, default=0, metavar='N',
-                       help='on failure, send source and diagnostics to OMP Codex for up to N rounds')
+                       help='after a failed check, ask OMP Codex for at most N repairs (default: 0)')
     parser.add_argument('--model', default='gpt-6.1-terra', help='OMP openai-codex model ID')
     args = parser.parse_args()
-    if args.source.suffix != '.cj' or args.repair < 0:
+    if args.view:
+        if not args.source.name.endswith('.proof.json'):
+            parser.error('--view expects a .proof.json file')
+    elif args.source.suffix != '.cj' or args.repair < 0:
         parser.error('expected a .cj file and nonnegative repair budget')
     try:
+        if args.view:
+            return view(args.source)
         with tempfile.TemporaryDirectory() as work:
             return check(args, Path(work))
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as exc:

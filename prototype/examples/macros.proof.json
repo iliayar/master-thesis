@@ -1,0 +1,2256 @@
+{
+  "original": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "advance",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "x",
+            "type": "Int64",
+            "id": 1
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Given",
+            "tree": {
+              "kind": "given",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "history",
+                  "type": "Seq<Int>",
+                  "id": 2
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 1
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 1
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "result",
+                  "type": "Int"
+                },
+                {
+                  "kind": "binary",
+                  "value": "+",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "old",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "x",
+                          "type": "Int",
+                          "id": 1
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "exists",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "h",
+                  "type": "Seq<Int>",
+                  "id": 3
+                },
+                {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "h",
+                      "type": "Seq<Int>",
+                      "id": 3
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "++",
+                      "type": "Seq<Int>",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "history",
+                          "type": "Seq<Int>",
+                          "id": 2
+                        },
+                        {
+                          "kind": "sequence",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "result",
+                              "type": "Int"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "-",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "return",
+            "value": {
+              "kind": "binary",
+              "op": "+",
+              "type": "Int64",
+              "left": {
+                "kind": "ref",
+                "name": "x",
+                "type": "Int64",
+                "id": 1
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 1
+              }
+            },
+            "witnesses": [
+              {
+                "name": "Witness",
+                "tree": {
+                  "kind": "witness",
+                  "children": [
+                    {
+                      "kind": "output",
+                      "value": "h",
+                      "type": "Seq<Int>",
+                      "id": 3,
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "++",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "history",
+                              "type": "Seq<Int>",
+                              "id": 2
+                            },
+                            {
+                              "kind": "sequence",
+                              "type": "Seq<Int>",
+                              "children": [
+                                {
+                                  "kind": "result",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "run",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "start",
+            "type": "Int64",
+            "id": 4
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Given",
+            "tree": {
+              "kind": "given",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "before",
+                  "type": "Seq<Int>",
+                  "id": 5
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 4
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 4
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "forall",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 6
+                },
+                {
+                  "kind": "binary",
+                  "value": "==>",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "number",
+                              "value": "0",
+                              "type": "Int"
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 6
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 6
+                            },
+                            {
+                              "kind": "unary",
+                              "value": "| |",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "before",
+                                  "type": "Seq<Int>",
+                                  "id": 5
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "before",
+                              "type": "Seq<Int>",
+                              "id": 5
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 6
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "start",
+                          "type": "Int",
+                          "id": 4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "var",
+            "name": "i",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "start",
+              "type": "Int64",
+              "id": 4
+            },
+            "id": 8
+          },
+          {
+            "kind": "while",
+            "annotations": [
+              {
+                "name": "Invariant",
+                "tree": {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "number",
+                          "value": "0",
+                          "type": "Int"
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        },
+                        {
+                          "kind": "number",
+                          "value": "10",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Invariant",
+                "tree": {
+                  "kind": "forall",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binder",
+                      "value": "k",
+                      "type": "Int",
+                      "id": 9
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "==>",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "<=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 9
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 9
+                                },
+                                {
+                                  "kind": "unary",
+                                  "value": "| |",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "before",
+                                      "type": "Seq<Int>",
+                                      "id": 5
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "index",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "before",
+                                  "type": "Seq<Int>",
+                                  "id": 5
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 9
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "i",
+                              "type": "Int",
+                              "id": 8
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Decreases",
+                "tree": {
+                  "kind": "decreases",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "-",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "number",
+                          "value": "10",
+                          "type": "Int"
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "condition": {
+              "kind": "binary",
+              "op": "<",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "i",
+                "type": "Int64",
+                "id": 8
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 9
+              }
+            },
+            "body": [
+              {
+                "kind": "assert",
+                "tree": {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "i",
+                      "type": "Int",
+                      "id": 8
+                    },
+                    {
+                      "kind": "number",
+                      "value": "9",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "proof",
+                "tree": {
+                  "kind": "proof",
+                  "children": [
+                    {
+                      "kind": "var",
+                      "value": "next",
+                      "type": "Int",
+                      "id": 10,
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "if",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "i",
+                              "type": "Int",
+                              "id": 8
+                            },
+                            {
+                              "kind": "number",
+                              "value": "9",
+                              "type": "Int"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "proof",
+                          "children": [
+                            {
+                              "kind": "assign",
+                              "value": "next",
+                              "type": "Int",
+                              "id": 10,
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "+",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "i",
+                                      "type": "Int",
+                                      "id": 8
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "value": "1",
+                                      "type": "Int"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "assert",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "<",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "next",
+                                      "type": "Int",
+                                      "id": 10
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "value": "10",
+                                      "type": "Int"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "assign",
+                "target": {
+                  "kind": "ref",
+                  "name": "i",
+                  "type": "Int64",
+                  "id": 8
+                },
+                "value": {
+                  "kind": "call",
+                  "name": "advance",
+                  "type": "Int64",
+                  "args": [
+                    {
+                      "kind": "call",
+                      "name": "advance",
+                      "type": "Int64",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "i",
+                          "type": "Int64",
+                          "id": 8
+                        }
+                      ],
+                      "annotations": [
+                        {
+                          "name": "CallProof",
+                          "tree": {
+                            "kind": "evidence",
+                            "children": [
+                              {
+                                "kind": "input",
+                                "value": "history",
+                                "type": "Seq<Int>",
+                                "id": 2,
+                                "children": [
+                                  {
+                                    "kind": "ref",
+                                    "value": "before",
+                                    "type": "Seq<Int>",
+                                    "id": 5
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "bind",
+                                "value": "h",
+                                "type": "Seq<Int>",
+                                "id": 3,
+                                "children": [
+                                  {
+                                    "kind": "binder",
+                                    "value": "afterFirst",
+                                    "type": "Seq<Int>",
+                                    "id": 11
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "annotations": [
+                    {
+                      "name": "CallProof",
+                      "tree": {
+                        "kind": "evidence",
+                        "children": [
+                          {
+                            "kind": "input",
+                            "value": "history",
+                            "type": "Seq<Int>",
+                            "id": 2,
+                            "children": [
+                              {
+                                "kind": "ref",
+                                "value": "afterFirst",
+                                "type": "Seq<Int>",
+                                "id": 11
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "assert",
+                "tree": {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "i",
+                      "type": "Int",
+                      "id": 8
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "kind": "return",
+            "value": {
+              "kind": "ref",
+              "name": "i",
+              "type": "Int64",
+              "id": 8
+            }
+          }
+        ]
+      },
+      {
+        "name": "anchored",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "x",
+            "type": "Int64",
+            "id": 7
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 7
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 7
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "<=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                },
+                {
+                  "kind": "ref",
+                  "value": "x",
+                  "type": "Int",
+                  "id": 7
+                }
+              ]
+            }
+          },
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "<",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "x",
+                  "type": "Int",
+                  "id": 7
+                },
+                {
+                  "kind": "number",
+                  "value": "10",
+                  "type": "Int"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "evaluate",
+            "value": {
+              "kind": "call",
+              "name": "advance",
+              "type": "Int64",
+              "args": [
+                {
+                  "kind": "ref",
+                  "name": "x",
+                  "type": "Int64",
+                  "id": 7
+                }
+              ],
+              "annotations": [
+                {
+                  "name": "CallProof",
+                  "tree": {
+                    "kind": "evidence",
+                    "children": [
+                      {
+                        "kind": "input",
+                        "value": "history",
+                        "type": "Seq<Int>",
+                        "id": 2,
+                        "children": [
+                          {
+                            "kind": "sequence",
+                            "type": "Seq<Int>"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bind",
+                        "value": "h",
+                        "type": "Seq<Int>",
+                        "id": 3,
+                        "children": [
+                          {
+                            "kind": "binder",
+                            "value": "afterCall",
+                            "type": "Seq<Int>",
+                            "id": 12
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "unary",
+                  "value": "| |",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "afterCall",
+                      "type": "Seq<Int>",
+                      "id": 12
+                    }
+                  ]
+                },
+                {
+                  "kind": "number",
+                  "value": "1",
+                  "type": "Int"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "result",
+            "value": {
+              "kind": "ref",
+              "name": "x",
+              "type": "Int64",
+              "id": 7
+            }
+          },
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "index",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "afterCall",
+                      "type": "Seq<Int>",
+                      "id": 12
+                    },
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "+",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 7
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "pure": []
+  },
+  "verified": {
+    "version": 8,
+    "functions": [
+      {
+        "name": "advance",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "x",
+            "type": "Int64",
+            "id": 1
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Given",
+            "tree": {
+              "kind": "given",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "history",
+                  "type": "Seq<Int>",
+                  "id": 2
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 1
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 1
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "result",
+                  "type": "Int"
+                },
+                {
+                  "kind": "binary",
+                  "value": "+",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "old",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "x",
+                          "type": "Int",
+                          "id": 1
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Ensures",
+            "tree": {
+              "kind": "exists",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "h",
+                  "type": "Seq<Int>",
+                  "id": 3
+                },
+                {
+                  "kind": "binary",
+                  "value": "=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "h",
+                      "type": "Seq<Int>",
+                      "id": 3
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "++",
+                      "type": "Seq<Int>",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "history",
+                          "type": "Seq<Int>",
+                          "id": 2
+                        },
+                        {
+                          "kind": "sequence",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "result",
+                              "type": "Int"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Decreases",
+            "tree": {
+              "kind": "decreases",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "-",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "return",
+            "value": {
+              "kind": "binary",
+              "op": "+",
+              "type": "Int64",
+              "left": {
+                "kind": "ref",
+                "name": "x",
+                "type": "Int64",
+                "id": 1
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 1
+              }
+            },
+            "witnesses": [
+              {
+                "name": "Witness",
+                "tree": {
+                  "kind": "witness",
+                  "children": [
+                    {
+                      "kind": "output",
+                      "value": "h",
+                      "type": "Seq<Int>",
+                      "id": 3,
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "++",
+                          "type": "Seq<Int>",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "history",
+                              "type": "Seq<Int>",
+                              "id": 2
+                            },
+                            {
+                              "kind": "sequence",
+                              "type": "Seq<Int>",
+                              "children": [
+                                {
+                                  "kind": "result",
+                                  "type": "Int"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "run",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "start",
+            "type": "Int64",
+            "id": 4
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Given",
+            "tree": {
+              "kind": "given",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "before",
+                  "type": "Seq<Int>",
+                  "id": 5
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 4
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "start",
+                      "type": "Int",
+                      "id": 4
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "forall",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binder",
+                  "value": "k",
+                  "type": "Int",
+                  "id": 6
+                },
+                {
+                  "kind": "binary",
+                  "value": "==>",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "&&",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "number",
+                              "value": "0",
+                              "type": "Int"
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 6
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 6
+                            },
+                            {
+                              "kind": "unary",
+                              "value": "| |",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "before",
+                                  "type": "Seq<Int>",
+                                  "id": 5
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "index",
+                          "type": "Int",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "before",
+                              "type": "Seq<Int>",
+                              "id": 5
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "k",
+                              "type": "Int",
+                              "id": 6
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "start",
+                          "type": "Int",
+                          "id": 4
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "var",
+            "name": "i",
+            "type": "Int64",
+            "value": {
+              "kind": "ref",
+              "name": "start",
+              "type": "Int64",
+              "id": 4
+            },
+            "id": 8
+          },
+          {
+            "kind": "while",
+            "annotations": [
+              {
+                "name": "Invariant",
+                "tree": {
+                  "kind": "binary",
+                  "value": "&&",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "number",
+                          "value": "0",
+                          "type": "Int"
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "<=",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        },
+                        {
+                          "kind": "number",
+                          "value": "10",
+                          "type": "Int"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Invariant",
+                "tree": {
+                  "kind": "forall",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "binder",
+                      "value": "k",
+                      "type": "Int",
+                      "id": 9
+                    },
+                    {
+                      "kind": "binary",
+                      "value": "==>",
+                      "type": "Bool",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "&&",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "binary",
+                              "value": "<=",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "number",
+                                  "value": "0",
+                                  "type": "Int"
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 9
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "binary",
+                              "value": "<",
+                              "type": "Bool",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 9
+                                },
+                                {
+                                  "kind": "unary",
+                                  "value": "| |",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "before",
+                                      "type": "Seq<Int>",
+                                      "id": 5
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "binary",
+                          "value": "<=",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "index",
+                              "type": "Int",
+                              "children": [
+                                {
+                                  "kind": "ref",
+                                  "value": "before",
+                                  "type": "Seq<Int>",
+                                  "id": 5
+                                },
+                                {
+                                  "kind": "ref",
+                                  "value": "k",
+                                  "type": "Int",
+                                  "id": 9
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "ref",
+                              "value": "i",
+                              "type": "Int",
+                              "id": 8
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "Decreases",
+                "tree": {
+                  "kind": "decreases",
+                  "children": [
+                    {
+                      "kind": "binary",
+                      "value": "-",
+                      "type": "Int",
+                      "children": [
+                        {
+                          "kind": "number",
+                          "value": "10",
+                          "type": "Int"
+                        },
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "condition": {
+              "kind": "binary",
+              "op": "<",
+              "type": "Bool",
+              "left": {
+                "kind": "ref",
+                "name": "i",
+                "type": "Int64",
+                "id": 8
+              },
+              "right": {
+                "kind": "literal",
+                "type": "Int64",
+                "value": 9
+              }
+            },
+            "body": [
+              {
+                "kind": "assert",
+                "tree": {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "i",
+                      "type": "Int",
+                      "id": 8
+                    },
+                    {
+                      "kind": "number",
+                      "value": "9",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "proof",
+                "tree": {
+                  "kind": "proof",
+                  "children": [
+                    {
+                      "kind": "var",
+                      "value": "next",
+                      "type": "Int",
+                      "id": 10,
+                      "children": [
+                        {
+                          "kind": "ref",
+                          "value": "i",
+                          "type": "Int",
+                          "id": 8
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "if",
+                      "children": [
+                        {
+                          "kind": "binary",
+                          "value": "<",
+                          "type": "Bool",
+                          "children": [
+                            {
+                              "kind": "ref",
+                              "value": "i",
+                              "type": "Int",
+                              "id": 8
+                            },
+                            {
+                              "kind": "number",
+                              "value": "9",
+                              "type": "Int"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "proof",
+                          "children": [
+                            {
+                              "kind": "assign",
+                              "value": "next",
+                              "type": "Int",
+                              "id": 10,
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "+",
+                                  "type": "Int",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "i",
+                                      "type": "Int",
+                                      "id": 8
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "value": "1",
+                                      "type": "Int"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "assert",
+                              "children": [
+                                {
+                                  "kind": "binary",
+                                  "value": "<",
+                                  "type": "Bool",
+                                  "children": [
+                                    {
+                                      "kind": "ref",
+                                      "value": "next",
+                                      "type": "Int",
+                                      "id": 10
+                                    },
+                                    {
+                                      "kind": "number",
+                                      "value": "10",
+                                      "type": "Int"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "assign",
+                "target": {
+                  "kind": "ref",
+                  "name": "i",
+                  "type": "Int64",
+                  "id": 8
+                },
+                "value": {
+                  "kind": "call",
+                  "name": "advance",
+                  "type": "Int64",
+                  "args": [
+                    {
+                      "kind": "call",
+                      "name": "advance",
+                      "type": "Int64",
+                      "args": [
+                        {
+                          "kind": "ref",
+                          "name": "i",
+                          "type": "Int64",
+                          "id": 8
+                        }
+                      ],
+                      "annotations": [
+                        {
+                          "name": "CallProof",
+                          "tree": {
+                            "kind": "evidence",
+                            "children": [
+                              {
+                                "kind": "input",
+                                "value": "history",
+                                "type": "Seq<Int>",
+                                "id": 2,
+                                "children": [
+                                  {
+                                    "kind": "ref",
+                                    "value": "before",
+                                    "type": "Seq<Int>",
+                                    "id": 5
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "bind",
+                                "value": "h",
+                                "type": "Seq<Int>",
+                                "id": 3,
+                                "children": [
+                                  {
+                                    "kind": "binder",
+                                    "value": "afterFirst",
+                                    "type": "Seq<Int>",
+                                    "id": 11
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "annotations": [
+                    {
+                      "name": "CallProof",
+                      "tree": {
+                        "kind": "evidence",
+                        "children": [
+                          {
+                            "kind": "input",
+                            "value": "history",
+                            "type": "Seq<Int>",
+                            "id": 2,
+                            "children": [
+                              {
+                                "kind": "ref",
+                                "value": "afterFirst",
+                                "type": "Seq<Int>",
+                                "id": 11
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "assert",
+                "tree": {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "i",
+                      "type": "Int",
+                      "id": 8
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "kind": "return",
+            "value": {
+              "kind": "ref",
+              "name": "i",
+              "type": "Int64",
+              "id": 8
+            }
+          }
+        ]
+      },
+      {
+        "name": "anchored",
+        "visibility": "internal",
+        "params": [
+          {
+            "name": "x",
+            "type": "Int64",
+            "id": 7
+          }
+        ],
+        "returnType": "Int64",
+        "annotations": [
+          {
+            "name": "Requires",
+            "tree": {
+              "kind": "binary",
+              "value": "&&",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "binary",
+                  "value": "<=",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    },
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 7
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "<",
+                  "type": "Bool",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 7
+                    },
+                    {
+                      "kind": "number",
+                      "value": "10",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "body": [
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "<=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "number",
+                  "value": "0",
+                  "type": "Int"
+                },
+                {
+                  "kind": "ref",
+                  "value": "x",
+                  "type": "Int",
+                  "id": 7
+                }
+              ]
+            }
+          },
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "<",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "ref",
+                  "value": "x",
+                  "type": "Int",
+                  "id": 7
+                },
+                {
+                  "kind": "number",
+                  "value": "10",
+                  "type": "Int"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "evaluate",
+            "value": {
+              "kind": "call",
+              "name": "advance",
+              "type": "Int64",
+              "args": [
+                {
+                  "kind": "ref",
+                  "name": "x",
+                  "type": "Int64",
+                  "id": 7
+                }
+              ],
+              "annotations": [
+                {
+                  "name": "CallProof",
+                  "tree": {
+                    "kind": "evidence",
+                    "children": [
+                      {
+                        "kind": "input",
+                        "value": "history",
+                        "type": "Seq<Int>",
+                        "id": 2,
+                        "children": [
+                          {
+                            "kind": "sequence",
+                            "type": "Seq<Int>"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "bind",
+                        "value": "h",
+                        "type": "Seq<Int>",
+                        "id": 3,
+                        "children": [
+                          {
+                            "kind": "binder",
+                            "value": "afterCall",
+                            "type": "Seq<Int>",
+                            "id": 12
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "unary",
+                  "value": "| |",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "afterCall",
+                      "type": "Seq<Int>",
+                      "id": 12
+                    }
+                  ]
+                },
+                {
+                  "kind": "number",
+                  "value": "1",
+                  "type": "Int"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "result",
+            "value": {
+              "kind": "ref",
+              "name": "x",
+              "type": "Int64",
+              "id": 7
+            }
+          },
+          {
+            "kind": "assert",
+            "tree": {
+              "kind": "binary",
+              "value": "=",
+              "type": "Bool",
+              "children": [
+                {
+                  "kind": "index",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "afterCall",
+                      "type": "Seq<Int>",
+                      "id": 12
+                    },
+                    {
+                      "kind": "number",
+                      "value": "0",
+                      "type": "Int"
+                    }
+                  ]
+                },
+                {
+                  "kind": "binary",
+                  "value": "+",
+                  "type": "Int",
+                  "children": [
+                    {
+                      "kind": "ref",
+                      "value": "x",
+                      "type": "Int",
+                      "id": 7
+                    },
+                    {
+                      "kind": "number",
+                      "value": "1",
+                      "type": "Int"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "pure": []
+  }
+}

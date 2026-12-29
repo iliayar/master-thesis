@@ -89,7 +89,7 @@ struct ProofSites {
             auto kind = entry.at("kind").get<std::string>();
             if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) reject(node, "unauthorized proof kind");
             if (kind == "CallProof" && !dest.empty()) reject(node, "duplicate call evidence");
-            dest.push_back({kind, entry.at("payload").get<std::string>(), node.begin.line, node.begin.column});
+            dest.push_back({kind, entry.at("payload").get<std::string>(), node.begin.line, node.begin.column, nullptr, key});
         }
         edits.erase(it);
     }
@@ -118,7 +118,7 @@ struct Lowering {
         auto head = take(node);
         proofs.add(node, head, {"Invariant"});
         for (auto& macro : head) {
-            list.push_back({{"name", macro.name}, {"payload", macro.payload}, {"tree", specs.clause(macro)}});
+            list.push_back(encodeAnnotation(macro, specs.clause(macro)));
         }
         return list;
     }
@@ -263,8 +263,7 @@ Json Lowering::block(const Block& body, bool returnsValue)
     Json statements = Json::array();
     auto entry = specs.depth();
     auto append = [&](const Macro& step) {
-        statements.push_back({{"kind", step.name == "Assert" ? "assert" : "proof"},
-            {"payload", step.payload}, {"tree", specs.clause(step)}});
+        statements.push_back(encodeAnnotation(step, specs.clause(step)));
     };
     auto original = take(body);
     auto witnesses = extractWitnesses(body, returnsValue, original);
@@ -339,7 +338,7 @@ Json Lowering::function(const Decl& decl)
 void writeJson(std::ostream& out, const File& file, Macros& macros, std::istream* request, bool inspect)
 {
     if (file.decls.empty() && macros.pure.empty()) throw std::runtime_error("expected at least one function");
-    Json program = {{"version", 7}, {"functions", Json::array()}};
+    Json program = {{"version", 8}, {"functions", Json::array()}};
     ProofSites proofs(request, inspect);
     Lowering lowering{macros, file, {}, proofs};
     program["pure"] = lowering.specs.pureFunctions(macros.pure);

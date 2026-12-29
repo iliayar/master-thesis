@@ -1,7 +1,6 @@
 package fcj
 
-// Resolved by the frontend. References share their declaration's identity;
-// the original payload in Annotation is only for source rendering.
+// Resolved by the frontend. References share their declaration's identity.
 object Spec {
   sealed trait Type
   case object IntType extends Type
@@ -20,16 +19,16 @@ object Spec {
     val tpe: Type = lifted(declared)
   }
 
-  sealed trait Payload
-  final case class Given(params: Vector[Binder]) extends Payload
-  final case class Decreases(measures: Vector[Expr]) extends Payload
-  final case class Evidence(entries: Vector[Entry]) extends Payload
-  final case class Witnesses(values: Vector[(Binder, Expr)]) extends Payload
+  sealed trait Clause
+  final case class Given(params: Vector[Binder]) extends Clause
+  final case class Decreases(measures: Vector[Expr]) extends Clause
+  final case class Evidence(entries: Vector[Entry]) extends Clause
+  final case class Witnesses(values: Vector[(Binder, Expr)]) extends Clause
   sealed trait Entry
   final case class Input(formal: Binder, value: Expr) extends Entry
   final case class Witness(output: Binder, alias: Binder) extends Entry
 
-  sealed trait Expr extends Payload { def tpe: Type }
+  sealed trait Expr extends Clause { def tpe: Type }
   final case class Ref(binding: Binder) extends Expr { def tpe: Type = binding.tpe }
   final case class Result(tpe: Type) extends Expr
   final case class PureCall(name: String, args: Vector[Expr], tpe: Type) extends Expr
@@ -49,7 +48,7 @@ object Spec {
     def tpe: Type = yes.tpe
   }
 
-  final case class Proof(statements: Vector[Stmt]) extends Payload
+  final case class Proof(statements: Vector[Stmt]) extends Clause
   sealed trait Stmt
   final case class Assert(value: Expr) extends Stmt
   final case class Assign(target: Binder, value: Expr) extends Stmt
