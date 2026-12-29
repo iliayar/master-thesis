@@ -1,0 +1,162 @@
+import <decreases/int.vpr>
+
+function pure_powRec(b1_n: Int, b2_k: Int): Int
+  requires b2_k >= 0
+  decreases b2_k
+{
+  (let measure0 ==
+    (b2_k) in
+    (b2_k == 0 ? 1 : b1_n * pure_powRec(b1_n, b2_k - 1)))
+}
+
+function pure_squarePower(b3_b: Int, b4_h: Int): Bool
+  requires b3_b > 0 && b4_h >= 0
+  ensures result &&
+    pure_powRec(b3_b, 2 * b4_h) == pure_powRec(b3_b * b3_b, b4_h) &&
+    pure_powRec(b3_b, 2 * b4_h + 1) ==
+    b3_b * pure_powRec(b3_b * b3_b, b4_h) &&
+    pure_powRec(b3_b * b3_b, b4_h) >= 1 &&
+    (b4_h > 0 ==> pure_powRec(b3_b * b3_b, b4_h) >= b3_b * b3_b)
+  decreases b4_h
+{
+  (let measure0 ==
+    (b4_h) in
+    b4_h == 0 || pure_squarePower(b3_b, b4_h - 1))
+}
+
+method cj_pow(b5_nInit: Int, b6_kInit: Int) returns (ret: Int)
+  requires -9223372036854775808 <= b5_nInit &&
+    b5_nInit <= 9223372036854775807
+  requires -9223372036854775808 <= b6_kInit &&
+    b6_kInit <= 9223372036854775807
+  requires b5_nInit > 0 && b6_kInit >= 0 && b5_nInit < 9223372036854775807 &&
+    b6_kInit < 9223372036854775807 &&
+    pure_powRec(b5_nInit, b6_kInit) < 9223372036854775807
+  ensures -9223372036854775808 <= ret && ret <= 9223372036854775807
+  ensures ret == pure_powRec(b5_nInit, b6_kInit)
+{
+  var b7_k: Int
+  var b8_n: Int
+  var b9_r: Int
+  b7_k := b6_kInit
+  b8_n := b5_nInit
+  b9_r := 1
+  while (b7_k > 0)
+    invariant -9223372036854775808 <= b5_nInit &&
+      b5_nInit <= 9223372036854775807
+    invariant -9223372036854775808 <= b6_kInit &&
+      b6_kInit <= 9223372036854775807
+    invariant -9223372036854775808 <= b7_k && b7_k <= 9223372036854775807
+    invariant -9223372036854775808 <= b8_n && b8_n <= 9223372036854775807
+    invariant -9223372036854775808 <= b9_r && b9_r <= 9223372036854775807
+    invariant b7_k >= 0 && b8_n > 0 && b9_r > 0
+    invariant b9_r * pure_powRec(b8_n, b7_k) ==
+      pure_powRec(b5_nInit, b6_kInit)
+    invariant pure_powRec(b5_nInit, b6_kInit) < 9223372036854775807
+    decreases b7_k 
+  {
+    var tmp_1: Int
+    var tmp_3: Int
+    assert b7_k ==
+      2 *
+      (let dividend1 ==
+        (b7_k) in
+        (let divisor1 ==
+          (2) in
+          (let magnitude1 ==
+            ((dividend1 < 0 ? -dividend1 : dividend1) \
+            (divisor1 < 0 ? -divisor1 : divisor1)) in
+            (dividend1 < 0 != divisor1 < 0 ? -magnitude1 : magnitude1)))) +
+      (let dividend2 ==
+        (b7_k) in
+        (let divisor2 ==
+          (2) in
+          (let magnitude2 ==
+            ((dividend2 < 0 ? -dividend2 : dividend2) %
+            (divisor2 < 0 ? -divisor2 : divisor2)) in
+            (dividend2 < 0 ? -magnitude2 : magnitude2)))) &&
+      ((let dividend3 ==
+        (b7_k) in
+        (let divisor3 ==
+          (2) in
+          (let magnitude3 ==
+            ((dividend3 < 0 ? -dividend3 : dividend3) %
+            (divisor3 < 0 ? -divisor3 : divisor3)) in
+            (dividend3 < 0 ? -magnitude3 : magnitude3)))) ==
+      0 ||
+      (let dividend4 ==
+        (b7_k) in
+        (let divisor4 ==
+          (2) in
+          (let magnitude4 ==
+            ((dividend4 < 0 ? -dividend4 : dividend4) %
+            (divisor4 < 0 ? -divisor4 : divisor4)) in
+            (dividend4 < 0 ? -magnitude4 : magnitude4)))) ==
+      1)
+    assert pure_squarePower(b8_n, (let dividend1 ==
+        (b7_k) in
+        (let divisor1 ==
+          (2) in
+          (let magnitude1 ==
+            ((dividend1 < 0 ? -dividend1 : dividend1) \
+            (divisor1 < 0 ? -divisor1 : divisor1)) in
+            (dividend1 < 0 != divisor1 < 0 ? -magnitude1 : magnitude1)))))
+    assert 2 != 0
+    tmp_1 := (let dividend1 ==
+        (b7_k) in
+        (let divisor1 ==
+          (2) in
+          (let magnitude1 ==
+            ((dividend1 < 0 ? -dividend1 : dividend1) %
+            (divisor1 < 0 ? -divisor1 : divisor1)) in
+            (dividend1 < 0 ? -magnitude1 : magnitude1))))
+    if (tmp_1 == 1) {
+      var tmp_2: Int
+      assert b9_r * b8_n *
+        pure_powRec(b8_n * b8_n, (let dividend1 ==
+          (b7_k) in
+          (let divisor1 ==
+            (2) in
+            (let magnitude1 ==
+              ((dividend1 < 0 ? -dividend1 : dividend1) \
+              (divisor1 < 0 ? -divisor1 : divisor1)) in
+              (dividend1 < 0 != divisor1 < 0 ? -magnitude1 : magnitude1))))) ==
+        pure_powRec(b5_nInit, b6_kInit)
+      assert b9_r * b8_n <= pure_powRec(b5_nInit, b6_kInit)
+      assert -9223372036854775808 <= b9_r * b8_n &&
+        b9_r * b8_n <= 9223372036854775807
+      tmp_2 := b9_r * b8_n
+      b9_r := tmp_2
+    }
+    assert b9_r *
+      pure_powRec(b8_n * b8_n, (let dividend1 ==
+        (b7_k) in
+        (let divisor1 ==
+          (2) in
+          (let magnitude1 ==
+            ((dividend1 < 0 ? -dividend1 : dividend1) \
+            (divisor1 < 0 ? -divisor1 : divisor1)) in
+            (dividend1 < 0 != divisor1 < 0 ? -magnitude1 : magnitude1))))) ==
+      pure_powRec(b5_nInit, b6_kInit)
+    assert 2 != 0 && (b7_k != -9223372036854775808 || 2 != -1)
+    tmp_3 := (let dividend1 ==
+        (b7_k) in
+        (let divisor1 ==
+          (2) in
+          (let magnitude1 ==
+            ((dividend1 < 0 ? -dividend1 : dividend1) \
+            (divisor1 < 0 ? -divisor1 : divisor1)) in
+            (dividend1 < 0 != divisor1 < 0 ? -magnitude1 : magnitude1))))
+    b7_k := tmp_3
+    if (b7_k > 0) {
+      var tmp_4: Int
+      assert b8_n * b8_n <= pure_powRec(b8_n * b8_n, b7_k) &&
+        pure_powRec(b8_n * b8_n, b7_k) <= pure_powRec(b5_nInit, b6_kInit)
+      assert -9223372036854775808 <= b8_n * b8_n &&
+        b8_n * b8_n <= 9223372036854775807
+      tmp_4 := b8_n * b8_n
+      b8_n := tmp_4
+    }
+  }
+  ret := b9_r
+}

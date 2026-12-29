@@ -1,0 +1,275 @@
+// Client proof assuming contracts of std.collection.ArrayList<Int64>
+import <decreases/int.vpr>
+
+domain state_Q  {
+  
+  function observe_contents(q: state_Q): Seq[Int] 
+}
+
+field ghost_contents: Seq[Int]
+
+field rep_0_myData_rawptr: Ref
+
+field rep_0_myData_start: Int
+
+field rep_0_myData_len: Int
+
+field rep_1_mySize: Int
+
+function pure_occurrences(b14_xs: Seq[Int], b15_n: Int, b16_key: Int): Int
+  requires 0 <= b15_n && b15_n <= |b14_xs|
+  decreases b15_n
+{
+  (let measure0 ==
+    (b15_n) in
+    (b15_n == 0 ?
+      0 :
+      pure_occurrences(b14_xs, b15_n - 1, b16_key) +
+      (b14_xs[b15_n - 1] == b16_key ? 1 : 0)))
+}
+
+function pure_sorted(b17_xs: Seq[Int]): Bool
+  decreases
+{
+  (forall b18_p: Int, b19_q: Int ::0 <= b18_p && b18_p < b19_q &&
+    b19_q < |b17_xs| ==>
+    b17_xs[b18_p] <= b17_xs[b19_q])
+}
+
+function pure_swapCount(b20_xs: Seq[Int], b21_ys: Seq[Int], b22_i: Int, b23_m: Int,
+  b24_key: Int): Bool
+  requires 0 <= b22_i && b22_i + 1 < |b20_xs| && 0 <= b23_m &&
+    b23_m <= |b20_xs| &&
+    b21_ys ==
+    b20_xs[b22_i := b20_xs[b22_i + 1]][b22_i + 1 := b20_xs[b22_i]]
+  ensures result &&
+    pure_occurrences(b21_ys, b23_m, b24_key) ==
+    pure_occurrences(b20_xs, b23_m, b24_key) +
+    (b23_m == b22_i + 1 ?
+      (b20_xs[b22_i + 1] == b24_key ? 1 : 0) -
+      (b20_xs[b22_i] == b24_key ? 1 : 0) :
+      0)
+  decreases b23_m
+{
+  (let measure0 ==
+    (b23_m) in
+    (b23_m == 0 ?
+      true :
+      pure_swapCount(b20_xs, b21_ys, b22_i, b23_m - 1, b24_key)))
+}
+
+function impl_contents(b1_q: Seq[Int]): Seq[Int]
+  decreases
+{
+  b1_q
+}
+
+predicate pred_state(owner: Ref, b2_q: state_Q) {
+  owner != null &&
+  (acc(owner.rep_0_myData_rawptr, write) &&
+  owner.rep_0_myData_rawptr != null &&
+  (acc(owner.rep_0_myData_start, write) &&
+  (-9223372036854775808 <= owner.rep_0_myData_start &&
+  owner.rep_0_myData_start <= 9223372036854775807)) &&
+  (acc(owner.rep_0_myData_len, write) &&
+  (-9223372036854775808 <= owner.rep_0_myData_len &&
+  owner.rep_0_myData_len <= 9223372036854775807)) &&
+  (acc(owner.rep_1_mySize, write) &&
+  (-9223372036854775808 <= owner.rep_1_mySize &&
+  owner.rep_1_mySize <= 9223372036854775807)) &&
+  owner.rep_1_mySize == |observe_contents(b2_q)| &&
+  acc(inline_prefix(owner.rep_0_myData_rawptr, owner.rep_0_myData_start, owner.rep_0_myData_len,
+  observe_contents(b2_q)), write))
+}
+
+predicate inline_prefix(member_rawptr: Ref, member_start: Int, member_len: Int,
+  b3_xs: Seq[Int]) {
+  member_rawptr != null &&
+  (-9223372036854775808 <= member_start &&
+  member_start <= 9223372036854775807 &&
+  (-9223372036854775808 <= member_len && member_len <= 9223372036854775807 &&
+  ((forall index3_0: Int ::
+    { b3_xs[index3_0] }
+    0 <= index3_0 && index3_0 < |b3_xs| ==>
+    -9223372036854775808 <= b3_xs[index3_0] &&
+    b3_xs[index3_0] <= 9223372036854775807) &&
+  (acc(member_rawptr.ghost_contents, write) &&
+  (forall indexcontents_0: Int ::
+    { member_rawptr.ghost_contents[indexcontents_0] }
+    0 <= indexcontents_0 &&
+    indexcontents_0 < |member_rawptr.ghost_contents| ==>
+    -9223372036854775808 <= member_rawptr.ghost_contents[indexcontents_0] &&
+    member_rawptr.ghost_contents[indexcontents_0] <= 9223372036854775807) &&
+  0 <= member_start &&
+  |b3_xs| <= member_len &&
+  member_start + member_len <= |member_rawptr.ghost_contents| &&
+  |member_rawptr.ghost_contents| <= 9223372036854775807 &&
+  b3_xs ==
+  member_rawptr.ghost_contents[member_start..member_start + |b3_xs|]))))
+}
+
+method intrinsic_0(b4_this: Ref, b5_index: Int, b6_q: state_Q)
+  returns (ret: Int)
+  requires b4_this != null
+  requires -9223372036854775808 <= b5_index &&
+    b5_index <= 9223372036854775807
+  requires acc(pred_state(b4_this, b6_q), write) && 0 <= b5_index &&
+    b5_index < |observe_contents(b6_q)|
+  ensures -9223372036854775808 <= ret && ret <= 9223372036854775807
+  ensures acc(pred_state(b4_this, b6_q), write) &&
+    ret == observe_contents(b6_q)[b5_index]
+
+
+method intrinsic_1(b7_this: Ref, b8_index: Int, b9_value: Int, b10_q: state_Q)
+  returns (b11_r: state_Q)
+  requires b7_this != null
+  requires -9223372036854775808 <= b8_index &&
+    b8_index <= 9223372036854775807
+  requires -9223372036854775808 <= b9_value &&
+    b9_value <= 9223372036854775807
+  requires acc(pred_state(b7_this, b10_q), write) && 0 <= b8_index &&
+    b8_index < |observe_contents(b10_q)|
+  ensures acc(pred_state(b7_this, b11_r), write) &&
+    observe_contents(b11_r) ==
+    observe_contents(b10_q)[b8_index := b9_value]
+
+
+method intrinsic_2(b12_this: Ref, b13_q: state_Q) returns (ret: Int)
+  requires b12_this != null
+  requires acc(pred_state(b12_this, b13_q), write)
+  ensures -9223372036854775808 <= ret && ret <= 9223372036854775807
+  ensures acc(pred_state(b12_this, b13_q), write) &&
+    ret == |observe_contents(b13_q)|
+
+
+method cj_bubbleSort(b25_a: Ref, b26_before: state_Q)
+  returns (b27_after: state_Q)
+  requires b25_a != null
+  requires acc(pred_state(b25_a, b26_before), write)
+  ensures acc(pred_state(b25_a, b27_after), write) &&
+    |observe_contents(b27_after)| == |observe_contents(b26_before)| &&
+    pure_sorted(observe_contents(b27_after)) &&
+    (forall b28_key: Int ::pure_occurrences(observe_contents(b27_after), |observe_contents(b27_after)|,
+      b28_key) ==
+      pure_occurrences(observe_contents(b26_before), |observe_contents(b26_before)|,
+      b28_key))
+{
+  var given_1: state_Q
+  var call_2: Int
+  var b29_n: Int
+  var b30_current: state_Q
+  var b31_original: Seq[Int]
+  var b32_limit: Int
+  given_1 := b26_before
+  call_2 := intrinsic_2(b25_a, given_1)
+  b29_n := call_2
+  b30_current := b26_before
+  b31_original := observe_contents(b26_before)
+  b32_limit := b29_n
+  while (b32_limit > 1)
+    invariant b25_a != null
+    invariant -9223372036854775808 <= b29_n && b29_n <= 9223372036854775807
+    invariant -9223372036854775808 <= b32_limit &&
+      b32_limit <= 9223372036854775807
+    invariant acc(pred_state(b25_a, b30_current), write)
+    invariant 0 <= b32_limit && b32_limit <= b29_n &&
+      b29_n == |b31_original| &&
+      |observe_contents(b30_current)| == b29_n
+    invariant (forall b33_p: Int, b34_q: Int ::0 <= b33_p && b33_p < b34_q &&
+        b32_limit <= b34_q &&
+        b34_q < b29_n ==>
+        observe_contents(b30_current)[b33_p] <=
+        observe_contents(b30_current)[b34_q])
+    invariant (forall b35_key: Int ::pure_occurrences(observe_contents(b30_current),
+        b29_n, b35_key) ==
+        pure_occurrences(b31_original, b29_n, b35_key))
+    decreases b32_limit 
+  {
+    var b36_j: Int
+    var tmp_12: Int
+    b36_j := 0
+    while (b36_j < b32_limit - 1)
+      invariant b25_a != null
+      invariant -9223372036854775808 <= b29_n &&
+        b29_n <= 9223372036854775807
+      invariant -9223372036854775808 <= b32_limit &&
+        b32_limit <= 9223372036854775807
+      invariant -9223372036854775808 <= b36_j &&
+        b36_j <= 9223372036854775807
+      invariant acc(pred_state(b25_a, b30_current), write)
+      invariant 1 < b32_limit && b32_limit <= b29_n && 0 <= b36_j &&
+        b36_j < b32_limit &&
+        b29_n == |b31_original| &&
+        |observe_contents(b30_current)| == b29_n
+      invariant (forall b37_p: Int, b38_q: Int ::0 <= b37_p &&
+          b37_p < b38_q &&
+          b32_limit <= b38_q &&
+          b38_q < b29_n ==>
+          observe_contents(b30_current)[b37_p] <=
+          observe_contents(b30_current)[b38_q])
+      invariant (forall b39_p: Int ::0 <= b39_p && b39_p < b36_j ==>
+          observe_contents(b30_current)[b39_p] <=
+          observe_contents(b30_current)[b36_j])
+      invariant (forall b40_key: Int ::pure_occurrences(observe_contents(b30_current),
+          b29_n, b40_key) ==
+          pure_occurrences(b31_original, b29_n, b40_key))
+      invariant -9223372036854775808 <= b32_limit - 1 &&
+        b32_limit - 1 <= 9223372036854775807
+      decreases b32_limit - b36_j 
+    {
+      var given_3: state_Q
+      var call_4: Int
+      var b41_left: Int
+      var tmp_5: Int
+      var given_6: state_Q
+      var call_7: Int
+      var b42_right: Int
+      var tmp_11: Int
+      given_3 := b30_current
+      call_4 := intrinsic_0(b25_a, b36_j, given_3)
+      b41_left := call_4
+      assert -9223372036854775808 <= b36_j + 1 &&
+        b36_j + 1 <= 9223372036854775807
+      tmp_5 := b36_j + 1
+      given_6 := b30_current
+      call_7 := intrinsic_0(b25_a, tmp_5, given_6)
+      b42_right := call_7
+      if (b41_left > b42_right) {
+        var b43_prior: Seq[Int]
+        var given_8: state_Q
+        var b44_mid: state_Q
+        var tmp_9: Int
+        var given_10: state_Q
+        var b45_next: state_Q
+        b43_prior := observe_contents(b30_current)
+        given_8 := b30_current
+        b44_mid := intrinsic_1(b25_a, b36_j, b42_right, given_8)
+        b30_current := b44_mid
+        assert -9223372036854775808 <= b36_j + 1 &&
+          b36_j + 1 <= 9223372036854775807
+        tmp_9 := b36_j + 1
+        given_10 := b30_current
+        b45_next := intrinsic_1(b25_a, tmp_9, b41_left, given_10)
+        b30_current := b45_next
+        assert observe_contents(b30_current) ==
+          b43_prior[b36_j := b43_prior[b36_j + 1]][b36_j + 1 :=
+          b43_prior[b36_j]]
+        assert (forall b46_key: Int ::
+            { pure_occurrences(observe_contents(b30_current), b29_n, b46_key) }
+            pure_swapCount(b43_prior, observe_contents(b30_current), b36_j,
+            b29_n, b46_key) &&
+            pure_occurrences(observe_contents(b30_current), b29_n, b46_key) ==
+            pure_occurrences(b43_prior, b29_n, b46_key))
+      }
+      assert -9223372036854775808 <= b36_j + 1 &&
+        b36_j + 1 <= 9223372036854775807
+      tmp_11 := b36_j + 1
+      b36_j := tmp_11
+    }
+    assert -9223372036854775808 <= b32_limit - 1 &&
+      b32_limit - 1 <= 9223372036854775807
+    tmp_12 := b32_limit - 1
+    b32_limit := tmp_12
+  }
+  b27_after := b30_current
+}
