@@ -404,6 +404,24 @@ struct Parser {
         return result;
     }
 
+    SpecNode pureFunction()
+    {
+        expect("func");
+        const auto start = pos;
+        auto function = node(start, "pure", identifier());
+        expect("(");
+        if (!take(")")) {
+            binders(function);
+            expect(")");
+        }
+        expect(":");
+        typeName(function.type);
+        expect("{");
+        function.children.push_back(expression());
+        expect("}");
+        return function;
+    }
+
     SpecNode payload()
     {
         const auto& name = macro.name;
@@ -417,6 +435,7 @@ struct Parser {
             expressions(result);
             return result;
         }
+        if (name == "Pure") return pureFunction();
         if (name == "CallProof") return evidence();
         if (name == "Witness") {
             auto result = node(pos, "witness");

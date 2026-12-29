@@ -1,6 +1,9 @@
 package fcj
 
 import FormalCangjie._
+import org.jgrapht.alg.connectivity.KosarajuStrongConnectivityInspector
+import org.jgrapht.graph.{DefaultDirectedGraph, DefaultEdge}
+import scala.jdk.CollectionConverters._
 import spray.json._
 
 object Decoder {
@@ -9,6 +12,37 @@ object Decoder {
   private final case class Signature(params: Vector[Binding], result: Type, annotations: Vector[Annotation],
                                      scope: Scope, inputs: Binders, outputs: Binders)
   private val operators = Seq(Add, Sub, Lt, Le, Gt, Ge, Eq, Ne).map(op => op.symbol -> op).toMap
+  private val reserved = Set("true", "false", "forall", "exists", "unfolding", "in", "if", "else", "while",
+    "let", "var", "assert", "fold", "unfold", "apply", "package", "inhale", "assume", "exhale", "old", "result")
+  private val reservedFunctions = reserved ++ Set("acc", "perm", "div", "mod")
+  private final case class PureSignature(params: Vector[Spec.Binder], result: Spec.Type)
+
+  // Silver checks body recursion by decreases. Contracts and ranks must not
+  // assume the function being justified, even through another function's body.
+  private final class Resolution(val pure: Map[String, PureSignature]) {
+    val ids = collection.mutable.Set.empty[Int]
+    private lazy val graph = {
+      val g = new DefaultDirectedGraph[String, DefaultEdge](classOf[DefaultEdge])
+      pure.keysIterator.foreach(g.addVertex)
+      g
+    }
+    private val contractEdges = collection.mutable.Set.empty[(String, String)]
+
+    def dependency(from: String, to: String, body: Boolean): Unit = {
+      graph.addEdge(from, to)
+      if (!body) contractEdges += ((from, to))
+    }
+
+    def checkContracts(): Unit = if (contractEdges.nonEmpty) {
+      val components = new KosarajuStrongConnectivityInspector(graph).stronglyConnectedSets()
+      val component = components.asScala.iterator.zipWithIndex.flatMap { case (members, i) =>
+        members.asScala.iterator.map(_ -> i)
+      }.toMap
+      contractEdges.foreach { case (from, to) =>
+        require(component(from) != component(to), s"cyclic @Pure contract or measure: $from calls $to")
+      }
+    }
+  }
 
   private implicit class Fields(json: JsValue) {
     def field(key: String): JsValue = json.asJsObject.fields.getOrElse(key, deserializationError(s"missing $key"))
@@ -41,15 +75,17 @@ object Decoder {
       case other => deserializationError(s"unknown type: $other")
     }
 
-    def specType: Spec.Type = {
-      val tag = text("type")
+    def specType: Spec.Type = specTypeAt("type")
+    def specTypeAt(key: String): Spec.Type = {
+      val tag = text(key)
       var depth = 0
       while (tag.startsWith("Seq<", 4 * depth)) depth += 1
       val end = tag.length - depth
       require(end > 4 * depth && tag.endsWith(">" * depth), s"invalid specification type: $tag")
       val base: Spec.Type = tag.substring(4 * depth, end) match {
         case "Int" => Spec.IntType
-        case "Int64" if Set("binder", "let", "var")(text("kind")) => Spec.Int64Type
+        case "Int64" if key == "type" && Set("binder", "let", "var")(text("kind")) => Spec.Int64Type
+        case "Ref" => Spec.RefType
         case "Bool" => Spec.BoolType
         case "String" => Spec.StringType
         case "Unit" => Spec.UnitType
@@ -87,29 +123,36 @@ object Decoder {
     case Bool => Spec.BoolType
   }
 
+  private def readBinder(node: JsValue, pure: Boolean): Spec.Binder = {
+    node.shape("kind", "value", "type", "id")
+    require(node.text("kind") == "binder", "expected binder")
+    val b = Spec.Binder(node.id, node.identifier("value"), node.specType)
+    require(!reserved(b.name), s"reserved binding '${b.name}'")
+    require(!pure || b.tpe == b.declared, "@Pure binders must use normalized types")
+    b
+  }
+
   // IDs are unique program-wide, but only visible inside their lexical scope.
-  // Only executable refs use the existing name lookup. Spec refs follow IDs.
-  private final class Scope(ids: collection.mutable.Set[Int], var names: Map[String, Binding] = Map.empty,
-                            var visible: Binders = Map.empty, val result: Option[Spec.Type] = None) {
-    def nested: Scope = new Scope(ids, names, visible, result)
-    def postcondition(tpe: Type): Scope = new Scope(ids, names, visible, Some(lifted(tpe)))
+  // Quantifiers can shadow an outer binding; remove its ID in the inner scope.
+  private final case class Scope(resolution: Resolution, owner: Option[String] = None, pureBody: Boolean = false,
+                                 result: Option[Spec.Type] = None, var names: Map[String, Binding] = Map.empty,
+                                 var symbols: Map[String, Int] = Map.empty, var visible: Binders = Map.empty) {
+    def nested: Scope = copy()
+    def postcondition(tpe: Type): Scope = copy(result = Some(lifted(tpe)))
 
     def declare(binding: Spec.Binder): Spec.Binder = {
-      require(ids.add(binding.id), s"duplicate binding id ${binding.id}")
+      require(resolution.ids.add(binding.id), s"duplicate binding id ${binding.id}")
+      symbols.get(binding.name).foreach(id => visible -= id)
+      symbols += binding.name -> binding.id
       visible += binding.id -> binding
       binding
     }
     def executable(binding: Binding): Unit = {
-      names.get(binding.name).foreach(b => visible -= b.id)
       names += binding.name -> binding
       // Even a mutable executable local is read-only in a proof.
       declare(Spec.Binder(binding.id, binding.name, lifted(binding.tpe)))
     }
-    def binder(node: JsValue): Spec.Binder = {
-      node.shape("kind", "value", "type", "id")
-      require(node.text("kind") == "binder", "expected binder")
-      declare(Spec.Binder(node.id, node.identifier("value"), node.specType))
-    }
+    def binder(node: JsValue): Spec.Binder = declare(readBinder(node, owner.isDefined))
   }
 
   private def checkedSpec(node: JsValue, scope: Scope, expected: Spec.Type): Spec.Expr = {
@@ -147,7 +190,17 @@ object Decoder {
         node.shape("kind", "type")
         Spec.UnitValue
       case "old" =>
+        require(scope.owner.isEmpty, "old is unavailable in @Pure")
         Spec.Old(specExpr(node.parts(1, 1, "type").head, scope))
+      case "call" =>
+        val name = node.identifier("value")
+        require(!scope.symbols.contains(name), s"indirect specification call: $name")
+        val callee = scope.resolution.pure.getOrElse(name, deserializationError(s"unknown @Pure function $name"))
+        val arity = callee.params.size
+        val args = node.parts(arity, arity, "type", "value")
+        scope.owner.foreach(scope.resolution.dependency(_, name, scope.pureBody))
+        Spec.PureCall(name, args.indices.iterator.map(i => checkedSpec(args(i), scope, callee.params(i).tpe)).toVector,
+          callee.result)
       case "sequence" => tpe match {
         case seq: SeqType =>
           Spec.Sequence(node.parts(0, Int.MaxValue, "type").map(checkedSpec(_, scope, seq.element)), seq)
@@ -164,6 +217,7 @@ object Decoder {
         val parts = node.parts(2, Int.MaxValue, "type")
         val inner = scope.nested
         val params = parts.init.map(inner.binder)
+        require(params.distinctBy(_.name).size == params.size, "duplicate quantified variable")
         Spec.Quantified(kind, params, checkedSpec(parts.last, inner, BoolType))
       case "unary" =>
         val operand = specExpr(node.parts(1, 1, "type", "value").head, scope)
@@ -181,10 +235,11 @@ object Decoder {
         val right = checkedSpec(parts(1), scope, left.tpe)
         val op = node.text("value")
         val result = op match {
-          case "=" | "==" | "!=" => BoolType
+          case "=" => BoolType
+          case "==" | "!=" if left.tpe != Spec.RefType => BoolType
           case "&&" | "||" | "==>" if left.tpe == BoolType => BoolType
           case "<" | "<=" | ">" | ">=" if left.tpe == IntType => BoolType
-          case "+" | "-" | "*" | "/" | "%" if left.tpe == IntType => IntType
+          case "+" | "-" | "*" | "/" | "%" | "div" | "mod" if left.tpe == IntType => IntType
           case "++" if left.tpe.isInstanceOf[SeqType] => left.tpe
           case _ => deserializationError(s"invalid specification binary operation: $op")
         }
@@ -400,9 +455,34 @@ object Decoder {
     }.toVector
   }
 
-  private def signature(node: JsValue, ids: collection.mutable.Set[Int]): Signature = {
+  private def pureSignature(node: JsValue): PureSignature = {
+    node.shape("name", "params", "returnType", "annotations", "payload", "body")
+    require(!reservedFunctions(node.name), s"reserved @Pure name: ${node.name}")
+    val params = node.field("params").items.map(readBinder(_, pure = true))
+    require(params.distinctBy(_.name).size == params.size, "duplicate @Pure parameter")
+    PureSignature(params, node.specTypeAt("returnType"))
+  }
+
+  private def pureFunction(node: JsValue, resolution: Resolution): PureFunction = {
+    val sig = resolution.pure(node.name)
+    val scope = Scope(resolution, Some(node.name))
+    sig.params.foreach(scope.declare)
+    val contracts = annotations(node) {
+      case ("Requires", tree) => checkedSpec(tree, scope, Spec.BoolType)
+      case ("Ensures", tree) => checkedSpec(tree, scope.copy(result = Some(sig.result)), Spec.BoolType)
+      case ("Decreases", tree) => decreases(tree, scope)
+    }
+    require(contracts.count(_.name == "Decreases") <= 1, "use a single @Decreases with a tuple of measures")
+    val body = checkedSpec(node.field("body"), scope.copy(pureBody = true), sig.result)
+    val source = node.text("payload")
+    require(source.trim.nonEmpty, "empty @Pure declaration")
+    PureFunction(node.name, sig.params, sig.result, contracts, source, body)
+  }
+
+  private def signature(node: JsValue, resolution: Resolution): Signature = {
     node.shape("name", "params", "returnType", "annotations", "body")
-    val scope = new Scope(ids)
+    require(!resolution.pure.contains(node.name), s"duplicate function ${node.name}")
+    val scope = Scope(resolution)
     val params = node.field("params").items.map { p =>
       p.shape("name", "type", "id")
       val param = Binding(p.id, p.name, p.tpe(), mutable = false)
@@ -441,14 +521,18 @@ object Decoder {
 
   def decode(text: String): Program = {
     val root = text.parseJson
-    root.shape("version", "functions")
-    require(root.field("version") == JsNumber(5), "expected FormalCangjie v5")
+    root.shape("version", "pure", "functions")
+    require(root.field("version") == JsNumber(6), "expected FormalCangjie v6")
+    val pureNodes = root.field("pure").items
     val nodes = root.field("functions").items
-    require(nodes.nonEmpty, "expected at least one function")
-    val ids = collection.mutable.Set.empty[Int]
-    implicit val signatures: Signatures = nodes.iterator.map(n => n.name -> signature(n, ids)).toMap
+    require(pureNodes.nonEmpty || nodes.nonEmpty, "expected at least one function")
+    val resolution = new Resolution(pureNodes.iterator.map(n => n.name -> pureSignature(n)).toMap)
+    require(resolution.pure.size == pureNodes.size, "@Pure overloads are not supported")
+    val pure = pureNodes.map(pureFunction(_, resolution))
+    resolution.checkContracts()
+    implicit val signatures: Signatures = nodes.iterator.map(n => n.name -> signature(n, resolution)).toMap
     require(signatures.size == nodes.size, "overloads are not supported")
-    Program(nodes.map { node =>
+    Program(pure, nodes.map { node =>
       val sig = signatures(node.name)
       try {
         Function(node.name, sig.params, sig.result, sig.annotations,

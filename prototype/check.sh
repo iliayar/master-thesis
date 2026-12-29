@@ -8,7 +8,8 @@ silicon() {
     "${java[@]}" -Xss16m viper.silicon.SiliconRunner --z3Exe "$z3" "$1.vpr" > "$1.log" 2>&1
 }
 
-for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj tests/spec-pass.cj tests/spec-fail.cj; do
+for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj examples/pure.cj \
+             tests/spec-pass.cj tests/spec-fail.cj tests/pure-fail.cj; do
     example=$(basename "$input" .cj)
     base=$work/$example
     build/cj2fcj "$input" > "$base.fcj.json"
@@ -16,22 +17,23 @@ for input in examples/arithmetic.cj examples/overflow.cj examples/macros.cj test
     build/cj2fcj "$base.cj" > "$base.roundtrip"
     cmp "$base.fcj.json" "$base.roundtrip"
     if silicon "$base"; then
-        [[ $example != overflow && $example != spec-fail ]] &&
+        [[ $example != overflow && $example != *-fail ]] &&
             grep -F 'Silicon finished verification successfully' "$base.log" || { cat "$base.log"; exit 1; }
     elif [[ $example == overflow ]]; then
         grep -F 'Silicon found 1 error' "$base.log" &&
             grep -E '\[0\] Assert might fail\. Assertion .* \+ 1 <= 9223372036854775807' "$base.log" ||
             { cat "$base.log"; exit 1; }
-    elif [[ $example == spec-fail ]]; then
-        # Require a verification error in each negative method; a parser
+    elif [[ $example == *-fail ]]; then
+        # Require a verification error in each negative definition. A parser
         # failure or one unrelated error must not make the suite pass.
         grep -E '^Silicon found [0-9]+ errors' "$base.log" || { tail -60 "$base.log"; exit 1; }
-        awk '/^method cj_/ { name=$2; sub(/\(.*/, "", name) } { print name }' "$base.vpr" > "$work/methods"
-        sed -nE 's/^  \[ *[0-9]+\].*spec-fail\.vpr@([0-9]+)\..*/\1/p' "$base.log" |
-            awk 'NR==FNR { names[NR]=$1; next } { print names[$1] }' "$work/methods" - |
+        awk '/^(method cj_|function pure_)/ { name=$2; sub(/\(.*/, "", name); sub(/^(cj|pure)_/, "", name) }
+             { print name }' "$base.vpr" > "$work/definitions"
+        sed -nE 's/^  \[ *[0-9]+\].*\.vpr@([0-9]+)\..*/\1/p' "$base.log" |
+            awk 'NR==FNR { names[NR]=$1; next } { print names[$1] }' "$work/definitions" - |
             sort -u > "$work/failed"
-        sed -nE 's/^func (bad[A-Za-z]+)\(.*/cj_\1/p' "$input" | sort > "$work/expected"
-        diff -u "$work/expected" "$work/failed" || { cat "$base.log"; exit 1; }
+        sed -nE 's/^(@Pure )?func (bad[A-Za-z]+)\(.*/\2/p' "$input" | sort > "$work/expected"
+        diff -u "$work/expected" "$work/failed" || { tail -65 "$base.log"; exit 1; }
     else
         cat "$base.log"
         exit 1
@@ -95,6 +97,49 @@ reject 'func wrong(): Int64 { return @CallProof[given a](wrong(false)) }' 'Cangj
 reject '@Unknown[false] func wrong(): Int64 { 1 }' 'unsupported:'
 reject $'func wrong(b: Bool): Int64 {\n    return if (b) { 1 } else { 2 }\n    @Assert(false)\n}' 'proof step after explicit return'
 reject $'func wrong(): Int64 {\n    return 1\n    @Assert(false)\n}' 'proof step after explicit return'
+
+# Even unused declarations and every part of their contracts must be
+# heap-independent. A permission does not license a read in @Pure.
+reject '@Pure func read(c: Ref): Int { c.value }' 'heap access'
+reject '@Pure func read(c: Ref): Int { unfolding state(c) in 1 }' 'predicate unfolding'
+reject $'@Requires[acc(c.value)]\n@Pure func read(c: Ref): Int { 1 }' 'specification function'
+reject $'@Requires[c.value > 0]\n@Pure func read(c: Ref): Int { 1 }' 'heap access'
+reject $'@Ensures[perm(c.value) = 0]\n@Pure func read(c: Ref): Int { 1 }' 'specification function'
+reject $'@Decreases[c.value]\n@Pure func read(c: Ref): Int { 1 }' 'heap access'
+reject $'@Pure func indirect(c: Ref): Int { helper(c) }\n@Pure func helper(c: Ref): Int { c.f }' 'heap access'
+reject '@Pure func dispatch(c: Ref): Int { c.read() }' 'direct specification function'
+reject '@Pure func capture(): Bool { external }' "unbound name 'external'"
+reject '@Pure func change(x: Int): Int { x = 1; x }' "expected '}'"
+reject '@Pure func missing(x: Int): Int {}' 'expected expression'
+reject '@Pure func invalid(x: Int): Bool { x + 1 }' 'expected Bool, got Int'
+reject $'@Pure func f(x: Int64): Int { x }\n@Pure func f(x: UInt32): Int { x }' 'duplicate @Pure'
+reject $'@Pure func f(): Int { 0 }\nfunc f(): Int64 { 1 }' 'share a name'
+reject $'func run(): Int64 { 0 }\n@Pure func f(): Int { run() }' 'specification function'
+reject $'@Pure func erased(): Int64 { 0 }\nfunc run(): Int64 { erased() }' 'Cangjie compilation failed'
+reject $'@Pure func f(x: Int): Int { x }\n@Pure func wrong(): Int { f(false) }' 'expected Int, got Bool'
+reject $'@Pure func f(x: Int): Int { x }\n@Pure func wrong(): Int { f() }' 'wrong argument count'
+reject '@Pure func eq(x: Ref, y: Ref): Bool { x == y }' 'reference identity'
+reject '@Pure func previous(x: Int): Int { old(x) }' 'method post-state context'
+reject $'@Pure func shadow(): Int { 0 }\n@Pure func run(shadow: Int): Int { shadow() }' 'direct specification function'
+reject $'@Requires[true]\n@Pure func invalid(x: Int): Int { x }\nfunc notErased(): Bool { 1 }' 'Cangjie compilation failed'
+
+# Reject circular reasoning even when recursion passes through another
+# definition's body, and reject forged references on the IR boundary.
+bad_ir() {
+    if "${java[@]}" fcj.Main "$work/bad.json" "$work/bad.cj" "$work/bad.vpr" 2> "$work/error"; then
+        echo "accepted invalid IR, expected $1" >&2
+        exit 1
+    fi
+    grep -F "$1" "$work/error" || { cat "$work/error" >&2; exit 1; }
+    test ! -e "$work/bad.vpr"
+}
+for clause in 'Requires[g(x) > 0]' 'Ensures[g(x) = result]' 'Decreases[g(x)]'; do
+    printf '%s\n' "@$clause" '@Pure func f(x: Int): Int { x }' '@Pure func g(x: Int): Int { f(x) }' > "$work/cycle.cj"
+    build/cj2fcj "$work/cycle.cj" > "$work/bad.json"
+    bad_ir 'cyclic @Pure contract or measure'
+done
+jq '(.pure[] | select(.name == "twice").body.value) = "increment"' "$work/pure.fcj.json" > "$work/bad.json"
+bad_ir 'unknown @Pure function increment'
 
 # The compiler must never see proof names, and the native checker must never
 # fall back to treating a malformed or unresolvable macro as opaque text.
@@ -222,4 +267,5 @@ formal=$PWD/../cangjie/formal.cj
     mkdir formal
     "$CANGJIE_HOME/bin/cjc" "$formal" --compile-macro -o formal
     "$CANGJIE_HOME/bin/cjc" --import-path formal -Lformal macros.cj --output-type=staticlib -o libmacros.a
+    "$CANGJIE_HOME/bin/cjc" --import-path formal -Lformal pure.cj --output-type=staticlib -o libpure.a
 )

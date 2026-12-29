@@ -1,7 +1,7 @@
 package fcj
 
 import FormalCangjie._
-import SilverSpec.{decl, fits, term, validity}
+import SilverSpec.{decl, fits, pureTerm, term, validity}
 import viper.silver.{ast => v}
 import viper.silver.ast.pretty.FastPrettyPrinter
 import viper.silver.plugin.standard.termination.DecreasesTuple
@@ -20,14 +20,27 @@ object Viper {
   private def clauses(as: Vector[Annotation], name: String): Vector[Spec.Expr] =
     as.collect { case Annotation(`name`, _, e: Spec.Expr) => e }
 
-  private def measures(as: Vector[Annotation]): Vector[v.Exp] = {
+  private def measures(as: Vector[Annotation], lower: Spec.Expr => v.Exp = term): Vector[v.Exp] = {
     val tuples = as.collect { case Annotation("Decreases", _, Spec.Decreases(es)) => es }
     require(tuples.size <= 1, "use a single @Decreases with a tuple of measures")
-    tuples.headOption.fold(Vector.empty[v.Exp])(_.map(term))
+    tuples.headOption.fold(Vector.empty[v.Exp])(_.map(lower))
   }
 
   private def decreases(tuple: Vector[v.Exp]): Vector[v.Exp] =
     if (tuple.isEmpty) Vector.empty else Vector(DecreasesTuple(tuple)())
+
+  private def function(f: PureFunction): v.Function = {
+    val pre = f.params.flatMap(validity) ++ clauses(f.annotations, "Requires").map(pureTerm)
+    val post = SilverSpec.resultValidity(f.returnType).toVector ++ clauses(f.annotations, "Ensures").map(pureTerm)
+    val rank = measures(f.annotations, pureTerm)
+    // The plugin only compares ranks on recursive edges. Evaluate every
+    // component on entry too, so it must be defined on the entire domain.
+    val body = rank.indices.foldRight(pureTerm(f.body)) { (i, rest) =>
+      v.Let(v.LocalVarDecl(s"measure$i", v.Int)(), rank(i), rest)()
+    }
+    v.Function(SilverSpec.pureName(f.name), f.params.map(decl), SilverSpec.typ(f.returnType),
+      pre :+ DecreasesTuple(rank)(), post, Some(body))()
+  }
 
   private final case class Post(outputs: Vector[Spec.Binder], body: Spec.Expr)
   private def post(e: Spec.Expr, outputs: Vector[Spec.Binder] = Vector.empty): Post = e match {
@@ -84,6 +97,7 @@ object Viper {
       private val body = Vector.newBuilder[v.Stmt]
 
       def finish(): v.Seqn = v.Seqn(body.result(), locals.result())()
+      def checkMeasure(value: v.Exp): Unit = body += v.LocalVarAssign(fresh("measure", v.Int), value)()
       private def local(variable: v.LocalVarDecl): v.LocalVar = {
         locals += variable
         variable.localVar
@@ -185,9 +199,11 @@ object Viper {
     }
 
     val code = new BlockBuilder(params)
+    val rank = measures(f.annotations)
+    rank.foreach(code.checkMeasure)
     code.emit(f.body)
     val pre = bounds(params) ++ contract.inputs.flatMap(validity) ++
-      clauses(f.annotations, "Requires").map(term) ++ decreases(measures(f.annotations))
+      clauses(f.annotations, "Requires").map(term) ++ decreases(rank)
     val post = bounds(Seq(result)) ++ contract.outputs.flatMap(validity) ++ contract.posts.map(p => term(p.body))
     v.Method("cj_" + f.name, params ++ contract.inputs.map(decl), result +: contract.outputs.map(decl),
       pre, post, Some(code.finish()))()
@@ -222,13 +238,16 @@ object Viper {
 
   def lower(program: Program): v.Program = {
     val contracts = program.functions.iterator.map(f => f.name -> new Contract(f)).toMap
-    v.Program(Nil, Nil, Nil, Nil, program.functions.map(method(_, contracts)), Nil)()
+    v.Program(Nil, Nil, program.pure.map(function), Nil, program.functions.map(method(_, contracts)), Nil)()
   }
 
   def render(program: Program): String = {
     val silver = lower(program)
     val errors = silver.checkTransitively
     require(errors.isEmpty, errors.mkString("\n"))
-    FastPrettyPrinter.pretty(silver) + "\n"
+    // Silver auto-imports the order only for nonempty tuples. An unranked
+    // recursive call must still generate a failed decrease, not a missing domain.
+    val imports = if (program.pure.nonEmpty) "import <decreases/int.vpr>\n\n" else ""
+    imports + FastPrettyPrinter.pretty(silver) + "\n"
   }
 }

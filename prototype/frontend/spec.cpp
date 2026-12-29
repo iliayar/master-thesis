@@ -95,7 +95,7 @@ void SpecChecker::bind(SpecNode& node, Origin origin, std::string type)
     node.id = nextId++;
     // Keep the declared domain on the binder. Reads lift Int64 to mathematical
     // Int, including inside sequences, without losing the binder's range.
-    if (node.type.empty()) node.type = type;
+    if (definition || node.type.empty()) node.type = type;
     scope.push_back({node.value, std::move(type), node.id, origin});
 }
 
@@ -107,7 +107,11 @@ std::string SpecChecker::declaredType(const SpecNode& node) const
         --end;
     }
     auto base = logical(node.type.substr(first, end - first));
-    if (base != "Int" && base != "Bool" && base != "String" && base != "Unit") {
+    if (definition && (base == "Int8" || base == "Int16" || base == "Int32" || base == "IntNative" ||
+        base == "UInt8" || base == "UInt16" || base == "UInt32" || base == "UInt64" || base == "UIntNative")) {
+        base = "Int";
+    }
+    if (base != "Int" && base != "Bool" && base != "String" && base != "Unit" && base != "Ref") {
         fail(node, "unknown specification type '" + node.type + "'");
     }
     return node.type.substr(0, first) + base + node.type.substr(end);
@@ -134,7 +138,7 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
             if (binding || inOld) fail(node, "ambiguous or unavailable result");
             node.kind = "result";
             node.value.clear();
-            return current->result;
+            return definition ? definition->result : current->result;
         }
         if (!binding) fail(node, "unbound name '" + node.value + "'");
         if (inOld && binding->origin != Origin::Parameter && binding->origin != Origin::Given &&
@@ -142,20 +146,9 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
         node.id = binding->id;
         return binding->type;
     }
-    if (kind == "call") {
-        const auto& callee = args.front();
-        if (callee.kind != "ref" || callee.value != "old") {
-            fail(callee, "expected a specification function, got '" + callee.value + "'");
-        }
-        if (args.size() != 2 || inOld || macro->name == "Requires" || lookup("old")) {
-            fail(node, "expected old(expression) in a post-state context");
-        }
-        node.kind = "old";
-        args.erase(args.begin());
-        inOld = true;
-        auto type = check(args.front(), expected);
-        inOld = false;
-        return type;
+    if (kind == "call") return callType(node, expected);
+    if (definition && (kind == "select" || kind == "unfolding")) {
+        fail(node, "heap access and predicate unfolding are forbidden in @Pure");
     }
     if (kind == "sequence") {
         std::string item = sequence(expected) ? element(expected) : "";
@@ -194,7 +187,9 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
     if (kind == "binary") {
         const auto& op = node.value;
         if (op == "=" || op == "==" || op == "!=") {
-            same(args[0], args[1], "");
+            if (same(args[0], args[1], "") == "Ref" && op != "=") {
+                fail(node, "use logical '=' for reference identity");
+            }
             return "Bool";
         }
         if (op == "++") {
@@ -228,6 +223,39 @@ std::string SpecChecker::infer(SpecNode& node, const std::string& expected)
         return "Bool";
     }
     fail(node, "unsupported specification expression: " + kind);
+}
+
+std::string SpecChecker::callType(SpecNode& node, const std::string& expected)
+{
+    auto& args = node.children;
+    const auto& callee = args.front();
+    if (callee.kind != "ref" || lookup(callee.value)) fail(callee, "expected a direct specification function");
+    node.value = std::move(args.front().value);
+    args.erase(args.begin());
+    if (node.value == "old") {
+        if (definition || args.size() != 1 || inOld || macro->name == "Requires") {
+            fail(node, "expected old(expression) in a method post-state context");
+        }
+        node.kind = "old";
+        node.value.clear();
+        inOld = true;
+        auto type = check(args.front(), expected);
+        inOld = false;
+        return type;
+    }
+    if (node.value == "div" || node.value == "mod") {
+        if (args.size() != 2) fail(node, "expected two integer arguments");
+        node.kind = "binary";
+        check(args[0], "Int");
+        check(args[1], "Int");
+        return "Int";
+    }
+    auto target = pure.find(node.value);
+    if (target == pure.end()) fail(node, "expected a specification function, got '" + node.value + "'");
+    const auto& signature = target->second;
+    if (args.size() != signature.params.size()) fail(node, "wrong argument count for " + node.value);
+    for (size_t i = 0; i < args.size(); ++i) check(args[i], signature.params[i]);
+    return signature.result;
 }
 
 void SpecChecker::proof(SpecNode& node)
@@ -271,6 +299,65 @@ Json SpecChecker::clause(const Macro& annotation)
     auto node = parseSpec(annotation);
     checkClause(node);
     return encode(node);
+}
+
+Json SpecChecker::pureFunctions(const std::vector<PureSource>& declarations)
+{
+    // Resolve only direct calls to this closed set. Check every definition,
+    // including forward and mutually recursive targets, even when unused.
+    std::vector<SpecNode> functions;
+    functions.reserve(declarations.size());
+    for (const auto& source : declarations) {
+        macro = &source.declaration;
+        auto& fn = functions.emplace_back(parseSpec(*macro));
+        if (fn.value == "_" || fn.value == "old" || fn.value == "result" || fn.value == "acc" ||
+            fn.value == "perm" || fn.value == "div" || fn.value == "mod") {
+            fail(fn, "reserved @Pure name '" + fn.value + "'");
+        }
+        auto [it, unique] = pure.try_emplace(fn.value);
+        if (!unique) fail(fn, "duplicate @Pure function '" + fn.value + "'");
+        auto& signature = it->second;
+        definition = &signature;
+        signature.result = declaredType(fn);
+        for (size_t i = 0; i + 1 < fn.children.size(); ++i) {
+            signature.params.push_back(declaredType(fn.children[i]));
+        }
+    }
+
+    Json result = Json::array();
+    for (size_t i = 0; i < functions.size(); ++i) {
+        auto& fn = functions[i];
+        const auto& source = declarations[i];
+        macro = &source.declaration;
+        definition = &pure.at(fn.value);
+        scope.clear();
+        Json params = Json::array();
+        for (size_t j = 0; j < definition->params.size(); ++j) {
+            auto& param = fn.children[j];
+            bind(param, Origin::Parameter, definition->params[j]);
+            params.push_back(encode(param));
+        }
+        Json annotations = Json::array();
+        bool measure = false;
+        for (const auto& annotation : source.contracts) {
+            const auto& name = annotation.name;
+            if (name == "Decreases") {
+                if (measure) specError(annotation, 0, "duplicate @Decreases on @Pure");
+                measure = true;
+            } else if (name != "Requires" && name != "Ensures") {
+                specError(annotation, 0, "unexpected contract on @Pure");
+            }
+            annotations.push_back({{"name", name}, {"payload", annotation.payload}, {"tree", clause(annotation)}});
+        }
+        macro = &source.declaration;
+        auto& body = fn.children.back();
+        check(body, definition->result);
+        result.push_back({{"name", fn.value}, {"params", std::move(params)}, {"returnType", definition->result},
+            {"annotations", std::move(annotations)}, {"payload", source.declaration.payload}, {"body", encode(body)}});
+    }
+    definition = nullptr;
+    scope.clear();
+    return result;
 }
 
 void SpecChecker::beginContract(const Node& fn, const std::string& result)

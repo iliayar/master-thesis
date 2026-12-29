@@ -2,19 +2,77 @@
 
 #include "cangjie/AST/Walker.h"
 #include "cangjie/Frontend/CompilerInstance.h"
+#include "cangjie/Lex/Lexer.h"
 #include "cangjie/Parse/Parser.h"
+#include "cangjie/Utils/FileUtil.h"
+
+#include <algorithm>
+#include <stdexcept>
 
 namespace fcj {
 using namespace Cangjie;
 using namespace Cangjie::AST;
 
 namespace {
+struct MaskedPure {
+    Position func;
+    Position leftBrace;
+    Position end;
+    std::string payload;
+};
+
+// Bare @Pure takes a declaration, so the Cangjie parser would try to parse
+// its specification expression as executable code. Blank only the interior
+// of candidate top-level bodies, preserving every subsequent byte position.
+// Capture must match every such span to a real @Pure FuncDecl before Sema.
+std::vector<MaskedPure> maskPureBodies(CompilerInstance& compiler, const std::string& path, std::string& code)
+{
+    std::vector<MaskedPure> masks;
+    if (code.find("Pure") == std::string::npos) return masks;
+    auto& sources = compiler.GetSourceManager();
+    const auto id = sources.AddSource(path, code);
+    const auto& source = sources.GetSource(id);
+    Lexer lexer(id, source.buffer, compiler.diag, sources);
+    int depth = 0;
+    bool pure = false;
+    Position func, leftBrace;
+    for (;;) {
+        auto token = lexer.Next();
+        const auto kind = token.kind;
+        if (kind == TokenKind::END) break;
+        if (depth == 0) {
+            if (kind == TokenKind::AT && lexer.LookAhead(1).front().Value() == "Pure") pure = true;
+            if (kind == TokenKind::FUNC && pure) func = token.Begin();
+            // Contract attributes in [...] may intervene. @Pure(...) is
+            // already a token argument and needs no masking.
+            if (kind == TokenKind::LPAREN || kind == TokenKind::LCURL) pure = false;
+            if (kind == TokenKind::LCURL) leftBrace = token.Begin();
+        }
+        if (kind == TokenKind::LPAREN || kind == TokenKind::LSQUARE || kind == TokenKind::LCURL) {
+            ++depth;
+        } else if (kind == TokenKind::RPAREN || kind == TokenKind::RSQUARE || kind == TokenKind::RCURL) {
+            if (--depth != 0 || kind != TokenKind::RCURL || func.IsZero()) continue;
+            masks.push_back({func, leftBrace, token.End(), sources.GetContentBetween(func, token.End())});
+            const auto end = source.PosToOffset(token.Begin());
+            for (auto i = source.PosToOffset(leftBrace) + 1; i < end;) {
+                const auto nl = Utils::GetLineTerminatorLength(code.data() + i, code.data() + end);
+                if (nl) i += nl;
+                else code[i++] = ' ';
+            }
+            func = {};
+        }
+    }
+    return masks;
+}
+
 // Work on the parser's actual wrappers, before macro loading or conditional
 // compilation. Only the executable argument of CallProof is parsed again.
 struct Capture {
     CompilerInstance& compiler;
     File& file;
     Macros& macros;
+    std::vector<MaskedPure>& masks;
+    size_t nextMask = 0;
 
     const std::string& name(const MacroInvocation& call) const
     {
@@ -30,24 +88,93 @@ struct Capture {
         return {name(call), compiler.GetSourceManager().GetContentBetween(start, end), start.line, start.column};
     }
 
+    Macro pureDeclaration(const Decl& decl, std::vector<Macro>& contracts)
+    {
+        if (decl.astKind == ASTKind::MACRO_EXPAND_DECL) {
+            // @Pure(func ... { ... }): exclude trivia outside the declaration
+            // so that either spelling yields exactly the same raw payload.
+            const auto& args = static_cast<const MacroExpandDecl&>(decl).invocation.args;
+            auto significant = [](const Token& t) {
+                return t.kind != TokenKind::NL && t.kind != TokenKind::COMMENT;
+            };
+            auto first = std::find_if(args.begin(), args.end(), significant);
+            auto last = std::find_if(args.rbegin(), args.rend(), significant);
+            // Regenerated source uses one macro: @Pure(Requires[...] ... func ...).
+            // Split on SDK delimiters, not text: payloads may contain nested
+            // sequence indices, literals and comments.
+            while (first != args.end() && first->kind != TokenKind::FUNC) {
+                const auto& id = first->Value();
+                if (id != "Requires" && id != "Ensures" && id != "Decreases") {
+                    reject(decl, "expected a pure contract or function");
+                }
+                first = std::find_if(first + 1, args.end(), significant);
+                if (first == args.end() || first->kind != TokenKind::LSQUARE) reject(decl, "expected '['");
+                const auto start = first->End();
+                int depth = 1;
+                for (++first; first != args.end(); ++first) {
+                    if (first->kind == TokenKind::LSQUARE) ++depth;
+                    if (first->kind == TokenKind::RSQUARE && --depth == 0) break;
+                }
+                if (first == args.end()) reject(decl, "expected ']'");
+                contracts.push_back({id, compiler.GetSourceManager().GetContentBetween(start, first->Begin()),
+                    start.line, start.column});
+                first = std::find_if(first + 1, args.end(), significant);
+            }
+            if (first == args.end() || first->kind != TokenKind::FUNC || last->kind != TokenKind::RCURL) {
+                reject(decl, "expected @Pure(func ... { expression })");
+            }
+            const auto& start = first->Begin();
+            return {"Pure", compiler.GetSourceManager().GetContentBetween(start, last->End()), start.line, start.column};
+        }
+        if (decl.astKind != ASTKind::FUNC_DECL || nextMask == masks.size()) {
+            reject(decl, "@Pure requires a function definition");
+        }
+        auto& mask = masks[nextMask++];
+        const auto& body = static_cast<const FuncDecl&>(decl).funcBody;
+        if (!decl.annotations.empty() || !decl.modifiers.empty() || !body || !body->body ||
+            decl.begin != mask.func || body->body->leftCurlPos != mask.leftBrace || decl.end != mask.end) {
+            reject(decl, "expected @Pure func ... { expression }");
+        }
+        return {"Pure", std::move(mask.payload), mask.func.line, mask.func.column};
+    }
+
     void contracts(OwnedPtr<Decl>& decl)
     {
         std::vector<Macro> attributes;
+        bool pure = false;
         while (decl->astKind == ASTKind::MACRO_EXPAND_DECL) {
             auto& call = static_cast<MacroExpandDecl&>(*decl).invocation;
             const auto& id = name(call);
-            if (!decl->annotations.empty() || !call.decl || call.hasParenthesis ||
-                (id != "Requires" && id != "Ensures" && id != "Given" && id != "Decreases") ||
-                !call.hasAttr) {
-                reject(*decl, "expected a verification contract on a function");
+            if (!decl->annotations.empty() || !decl->modifiers.empty() || call.isCompileTimeVisible) {
+                reject(*decl, "unexpected annotation or modifier on a verification macro");
             }
-            attributes.push_back(capture(*decl, call));
+            if (id == "Pure") {
+                if (pure || call.hasAttr) reject(*decl, "invalid or repeated @Pure");
+                pure = true;
+                if (call.hasParenthesis) break;
+            } else {
+                if (call.hasParenthesis || !call.hasAttr ||
+                    (id != "Requires" && id != "Ensures" && id != "Given" && id != "Decreases")) {
+                    reject(*decl, "expected a verification contract on a function");
+                }
+                attributes.push_back(capture(*decl, call));
+            }
+            if (!call.decl) reject(*decl, "expected a function declaration");
             auto inner = std::move(call.decl);
             decl = std::move(inner);
         }
+        if (pure) {
+            for (const auto& attribute : attributes) {
+                if (attribute.name == "Given") reject(*decl, "@Given on a pure function");
+            }
+            auto definition = pureDeclaration(*decl, attributes);
+            macros.pure.push_back({std::move(definition), std::move(attributes)});
+            decl.reset();
+            return;
+        }
         if (attributes.empty()) return;
         if (decl->astKind != ASTKind::FUNC_DECL) reject(*decl, "contract on a non-function");
-        macros.emplace(&*decl, std::move(attributes));
+        macros.nodes.emplace(&*decl, std::move(attributes));
     }
 
     template<class T> void callProof(OwnedPtr<T>& expr)
@@ -65,7 +192,7 @@ struct Capture {
             !parser.Skip(TokenKind::END)) {
             reject(*expr, "@CallProof must wrap exactly one call");
         }
-        macros[&*executable].push_back(capture(*expr, call));
+        macros.nodes[&*executable].push_back(capture(*expr, call));
         expr = std::move(executable);
     }
 
@@ -77,7 +204,7 @@ struct Capture {
             auto& call = *nodes[count]->GetInvocation();
             if (name(call) != "Invariant" && name(call) != "Decreases") break;
             if (call.hasAttr || !call.hasParenthesis) reject(*nodes[count], "expected a loop annotation with (...)");
-            macros[&loop].push_back(capture(*nodes[count], call));
+            macros.nodes[&loop].push_back(capture(*nodes[count], call));
             ++count;
         }
         nodes.erase(nodes.begin(), nodes.begin() + count);
@@ -112,7 +239,7 @@ struct Capture {
             ++kept;
         }
         nodes.resize(kept);
-        if (!proofs.empty()) macros.emplace(&block, std::move(proofs));
+        if (!proofs.empty()) macros.nodes.emplace(&block, std::move(proofs));
     }
 
     void run()
@@ -126,6 +253,9 @@ struct Capture {
         }
         file.imports.clear();
         for (auto& decl : file.decls) contracts(decl);
+        if (nextMask != masks.size()) reject(file, "unmatched @Pure body");
+        auto& decls = file.decls;
+        decls.erase(std::remove_if(decls.begin(), decls.end(), [](const auto& decl) { return !decl; }), decls.end());
         Walker(&file, [&](Ptr<Node> node) {
             if (node->astKind == ASTKind::ANNOTATION || node->IsMacroCallNode()) {
                 reject(*node, "unknown or misplaced annotation or macro");
@@ -160,8 +290,24 @@ struct Capture {
 };
 } // namespace
 
-void captureMacros(CompilerInstance& compiler, File& file, Macros& macros)
+File* parseAndCapture(CompilerInstance& compiler, Macros& macros)
 {
-    Capture{compiler, file, macros}.run();
+    if (compiler.srcFilePaths.size() != 1) throw std::runtime_error("expected one source file");
+    const auto& path = compiler.srcFilePaths.front();
+    std::string reason;
+    auto code = FileUtil::ReadFileContent(path, reason);
+    if (!code) throw std::runtime_error(reason);
+    auto masks = maskPureBodies(compiler, path, *code);
+    if (compiler.diag.GetErrorCount()) return nullptr;
+    compiler.loadSrcFilesFromCache = true;
+    compiler.bufferCache.emplace(path, std::move(*code));
+    if (!compiler.CompilerInstance::PerformParse() || compiler.diag.GetErrorCount()) return nullptr;
+    const auto& packages = compiler.srcPkgs;
+    if (packages.size() != 1 || packages.front()->files.size() != 1) {
+        throw std::runtime_error("expected one source file");
+    }
+    auto& file = *packages.front()->files.front();
+    Capture{compiler, file, macros, masks}.run();
+    return compiler.diag.GetErrorCount() ? nullptr : &file;
 }
 } // namespace fcj

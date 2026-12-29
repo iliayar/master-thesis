@@ -50,12 +50,18 @@ object Cangjie {
 
   def render(program: Program): String = {
     val imports = if (program.hasMacros) "import formal.*\n\n" else ""
-    imports + program.functions.map { f =>
-      val contracts = f.annotations.map { a =>
-        s"@${a.name}[${a.source}]\n"
-      }.mkString
+    def contracts(as: Vector[Annotation]): String =
+      as.iterator.map(a => s"@${a.name}[${a.source}]\n").mkString
+    // Erase the contract and declaration together: cjc reparses nested
+    // declaration macros and cannot attach a contract to an empty expansion.
+    val pure = program.pure.iterator.map { f =>
+      val clauses = f.annotations.iterator.map(a => s"${a.name}[${a.source}]\n").mkString
+      s"@Pure($clauses${f.source})\n"
+    }
+    val functions = program.functions.iterator.map { f =>
       val params = f.params.map(declaration).mkString(", ")
-      s"${contracts}func ${f.name}($params): ${f.returnType} ${block(f.body, "")}\n"
-    }.mkString("\n")
+      s"${contracts(f.annotations)}func ${f.name}($params): ${f.returnType} ${block(f.body, "")}\n"
+    }
+    imports + (pure ++ functions).mkString("\n")
   }
 }

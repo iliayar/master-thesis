@@ -7,10 +7,11 @@ private[fcj] object SilverSpec {
   def typ(tpe: Type): v.Type = tpe match {
     case IntType | Int64Type | StringType => v.Int
     case BoolType => v.Bool
-    case UnitType => v.Ref
+    case UnitType | RefType => v.Ref
     case SeqType(element) => v.SeqType(typ(element))
   }
 
+  def pureName(name: String): String = "pure_" + name
   private def name(b: Binder): String = s"b${b.id}_${b.name}"
   private def variable(b: Binder): v.LocalVar = v.LocalVar(name(b), typ(b.tpe))()
   def decl(b: Binder): v.LocalVarDecl = v.LocalVarDecl(name(b), typ(b.tpe))()
@@ -19,14 +20,18 @@ private[fcj] object SilverSpec {
     v.And(v.LeCmp(v.IntLit(BigInt(Long.MinValue))(), value)(),
           v.LeCmp(value, v.IntLit(BigInt(Long.MaxValue))())())()
 
-  // Unit is the singleton null; machine integers have a range even though
-  // arithmetic on their values is unbounded. Recurse through sequence leaves.
-  def validity(b: Binder): Option[v.Exp] = {
+  def validity(b: Binder): Option[v.Exp] = domain(b.declared, variable(b), b.id.toString)
+  def resultValidity(tpe: Type): Option[v.Exp] = domain(tpe, v.Result(typ(tpe))(), "Result")
+
+  // Unit is null, opaque references are non-null, and machine integers have
+  // a range. These restrictions also apply at the leaves of nested sequences.
+  private def domain(declared: Type, expr: v.Exp, id: String): Option[v.Exp] = {
     def valid(tpe: Type, value: v.Exp, depth: Int): Option[v.Exp] = tpe match {
       case UnitType => Some(v.EqCmp(value, v.NullLit()())())
+      case RefType => Some(v.NeCmp(value, v.NullLit()())())
       case Int64Type => Some(fits(value))
       case SeqType(element) =>
-        val index = v.LocalVarDecl(s"index${b.id}_$depth", v.Int)()
+        val index = v.LocalVarDecl(s"index${id}_$depth", v.Int)()
         val i = index.localVar
         val item = v.SeqIndex(value, i)()
         valid(element, item, depth + 1).map { predicate =>
@@ -35,7 +40,7 @@ private[fcj] object SilverSpec {
         }
       case _ => None
     }
-    valid(b.declared, variable(b), 0)
+    valid(declared, expr, 0)
   }
 
   // Strings admit only equality. An injection on the finitely many literals
@@ -87,11 +92,16 @@ private[fcj] object SilverSpec {
       v.Let(magnitude, result, withSign(magnitude.localVar, negative))())())()
   }
 
-  def term(e: Expr): v.Exp = {
+  def term(e: Expr): v.Exp = expression(e, pure = false)
+  def pureTerm(e: Expr): v.Exp = expression(e, pure = true)
+
+  private def expression(e: Expr, pure: Boolean): v.Exp = {
     var nextDivision = 0
     def lower(expr: Expr): v.Exp = expr match {
       case Ref(binding) => variable(binding)
-      case Result(tpe) => v.LocalVar("ret", typ(tpe))()
+      case Result(tpe) => if (pure) v.Result(typ(tpe))() else v.LocalVar("ret", typ(tpe))()
+      case PureCall(name, args, tpe) =>
+        v.FuncApp(pureName(name), args.map(lower))(v.NoPosition, v.NoInfo, typ(tpe), v.NoTrafos)
       case Number(n) => v.IntLit(n)()
       case Bool(true) => v.TrueLit()()
       case Bool(false) => v.FalseLit()()
@@ -118,6 +128,8 @@ private[fcj] object SilverSpec {
           case "+" => v.Add(a, b)()
           case "-" => v.Sub(a, b)()
           case "*" => v.Mul(a, b)()
+          case "div" => v.Div(a, b)()
+          case "mod" => v.Mod(a, b)()
           case "/" | "%" =>
             nextDivision += 1
             signed(op, a, b, nextDivision)
@@ -136,8 +148,14 @@ private[fcj] object SilverSpec {
         val bindings = params.map(decl)
         val domain = params.iterator.flatMap(validity).reduceOption((a, b) => v.And(a, b)())
         val predicate = lower(body)
+        def all(p: v.Exp): v.Exp =
+          v.Forall(bindings, Nil, domain.fold(p)(g => v.Implies(g, p)()))()
         kind match {
-          case "forall" => v.Forall(bindings, Nil, domain.fold(predicate)(g => v.Implies(g, predicate)()))()
+          case "forall" => all(predicate)
+          // The termination plugin inhales an existential witness before
+          // checking its calls. The dual checks every possible argument
+          // without assuming that a witness (or a result) already exists.
+          case "exists" if pure => v.Not(all(v.Not(predicate)()))()
           case "exists" => v.Exists(bindings, Nil, domain.fold(predicate)(g => v.And(g, predicate)()))()
         }
     }

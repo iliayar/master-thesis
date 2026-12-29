@@ -23,8 +23,16 @@ struct Macro {
     // For proof steps in a block, nullptr denotes the end of that block.
     const Cangjie::AST::Node* before = nullptr;
 };
-using Macros = std::unordered_map<const Cangjie::AST::Node*, std::vector<Macro>>;
+struct PureSource {
+    Macro declaration;
+    std::vector<Macro> contracts;
+};
 
-void captureMacros(Cangjie::CompilerInstance& compiler, Cangjie::AST::File& file, Macros& macros);
+struct Macros {
+    std::unordered_map<const Cangjie::AST::Node*, std::vector<Macro>> nodes;
+    std::vector<PureSource> pure;
+};
+
+Cangjie::AST::File* parseAndCapture(Cangjie::CompilerInstance& compiler, Macros& macros);
 void writeJson(std::ostream& out, const Cangjie::AST::File& file, Macros& macros);
 }

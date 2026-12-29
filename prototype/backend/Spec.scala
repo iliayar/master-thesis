@@ -9,6 +9,7 @@ object Spec {
   case object BoolType extends Type
   case object StringType extends Type
   case object UnitType extends Type
+  case object RefType extends Type
   final case class SeqType(element: Type) extends Type
   private def lifted(t: Type): Type = t match {
     case Int64Type => IntType
@@ -31,6 +32,7 @@ object Spec {
   sealed trait Expr extends Payload { def tpe: Type }
   final case class Ref(binding: Binder) extends Expr { def tpe: Type = binding.tpe }
   final case class Result(tpe: Type) extends Expr
+  final case class PureCall(name: String, args: Vector[Expr], tpe: Type) extends Expr
   final case class Number(value: BigInt) extends Expr { def tpe: Type = IntType }
   final case class Bool(value: Boolean) extends Expr { def tpe: Type = BoolType }
   final case class Text(spelling: String) extends Expr { def tpe: Type = StringType }

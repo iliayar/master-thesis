@@ -42,7 +42,9 @@ object FormalCangjie {
 
   final case class Function(name: String, params: Vector[Binding], returnType: Type,
                             annotations: Vector[Annotation], body: Block)
-  final case class Program(functions: Vector[Function]) {
+  final case class PureFunction(name: String, params: Vector[Spec.Binder], returnType: Spec.Type,
+                                annotations: Vector[Annotation], source: String, body: Spec.Expr)
+  final case class Program(pure: Vector[PureFunction], functions: Vector[Function]) {
     private def annotated(expr: Expr): Boolean = expr match {
       case Call(_, args, _, proof) => proof.isDefined || args.exists(annotated)
       case Binary(_, l, r) => annotated(l) || annotated(r)
@@ -57,6 +59,6 @@ object FormalCangjie {
       case If(cond, yes, no, witnesses) => witnesses.nonEmpty || annotated(cond) || hasProof(yes) || hasProof(no)
       case While(cond, annotations, body) => annotations.nonEmpty || annotated(cond) || hasProof(body)
     }
-    lazy val hasMacros: Boolean = functions.exists(f => f.annotations.nonEmpty || hasProof(f.body))
+    lazy val hasMacros: Boolean = pure.nonEmpty || functions.exists(f => f.annotations.nonEmpty || hasProof(f.body))
   }
 }

@@ -2,6 +2,7 @@ macro package formal
 
 import std.ast.*
 
+public macro Pure(decl: Tokens): Tokens { Tokens() }
 public macro Given(spec: Tokens, decl: Tokens): Tokens { decl }
 public macro Decreases(spec: Tokens, decl: Tokens): Tokens { decl }
 public macro Decreases(spec: Tokens): Tokens { Tokens() }

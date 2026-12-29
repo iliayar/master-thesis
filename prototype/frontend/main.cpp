@@ -11,28 +11,16 @@ namespace {
 using namespace Cangjie;
 using namespace Cangjie::AST;
 
-using fcj::reject;
-
 class Frontend final : public CompilerInstance {
 public:
     using CompilerInstance::CompilerInstance;
     fcj::Macros macros;
-
-    File& source()
-    {
-        auto packages = GetSourcePackages();
-        if (packages.size() != 1 || packages.front()->files.size() != 1) {
-            throw std::runtime_error("expected one source file");
-        }
-        return *packages.front()->files.front();
-    }
+    File* source = nullptr;
 
     bool PerformParse() override
     {
-        if (!CompilerInstance::PerformParse()) return false;
-        if (diag.GetErrorCount()) return false;
-        fcj::captureMacros(*this, source(), macros);
-        return diag.GetErrorCount() == 0;
+        source = fcj::parseAndCapture(*this, macros);
+        return source != nullptr;
     }
 };
 
@@ -54,7 +42,7 @@ void translate(const std::string& path, const char** envp)
     if (!compiler.Compile(CompileStage::SEMA) || diagnostics.GetErrorCount() != 0) {
         throw std::runtime_error("Cangjie compilation failed");
     }
-    fcj::writeJson(std::cout, compiler.source(), compiler.macros);
+    fcj::writeJson(std::cout, *compiler.source, compiler.macros);
 }
 } // namespace
 

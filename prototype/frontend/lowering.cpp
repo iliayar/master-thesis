@@ -62,7 +62,7 @@ struct Lowering {
 
     std::vector<Macro> take(const Node& node)
     {
-        auto entry = macros.extract(&node);
+        auto entry = macros.nodes.extract(&node);
         if (entry.empty()) return {};
         return std::move(entry.mapped());
     }
@@ -250,6 +250,7 @@ Json Lowering::function(const Decl& decl)
         !body.retType || !body.body || body.body->body.empty()) {
         reject(fn, "expected parameters, explicit return type and function body");
     }
+    if (specs.hasPure(nameOf(fn))) reject(fn, "executable and @Pure declarations share a name");
     Json result = {{"name", nameOf(fn)}, {"params", Json::array()}, {"returnType", typeOf(*body.retType)}};
     specs.beginContract(fn, typeOf(*body.retType));
     for (const auto& param : body.paramLists[0]->params) {
@@ -265,9 +266,10 @@ Json Lowering::function(const Decl& decl)
 
 void writeJson(std::ostream& out, const File& file, Macros& macros)
 {
-    if (file.decls.empty()) throw std::runtime_error("expected at least one function");
-    Json program = {{"version", 5}, {"functions", Json::array()}};
+    if (file.decls.empty() && macros.pure.empty()) throw std::runtime_error("expected at least one function");
+    Json program = {{"version", 6}, {"functions", Json::array()}};
     Lowering lowering{macros, file, {}};
+    program["pure"] = lowering.specs.pureFunctions(macros.pure);
     auto& functions = program["functions"];
     for (const auto& decl : file.decls) functions.push_back(lowering.function(*decl));
     for (size_t i = 0; i < file.decls.size(); ++i) {
@@ -276,7 +278,7 @@ void writeJson(std::ostream& out, const File& file, Macros& macros)
         functions[i]["body"] = lowering.block(*fn.funcBody->body, true);
         lowering.specs.checkExits(fn, functions[i]["body"]);
     }
-    if (!macros.empty()) throw std::runtime_error("lost verification macro during semantic analysis");
+    if (!macros.nodes.empty()) throw std::runtime_error("lost verification macro during semantic analysis");
     out << program.dump(2) << '\n';
 }
 } // namespace fcj
